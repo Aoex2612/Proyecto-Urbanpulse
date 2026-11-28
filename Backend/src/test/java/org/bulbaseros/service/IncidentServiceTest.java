@@ -1445,4 +1445,83 @@ class IncidentServiceTest {
         verify(departamentoRepository, never()).findByPublicId(any());
         verify(incidenciaRepository).findAll(any(Specification.class));
     }
+
+    @Test
+    @DisplayName("searchIncidentsV2 paginado debe aplicar orden estable y devolver el total correcto")
+    void shouldReturnPaginatedSearchResultsWithStableSort() {
+        Page<Incidencia> page = new PageImpl<>(
+                List.of(testIncident),
+                PageRequest.of(0, 10, Sort.by(Sort.Direction.DESC, "createdAt", "id")),
+                37);
+        when(incidenciaRepository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(page);
+        when(tareasRepository.findActiveByIncidentIdsWithDetails(List.of(testIncident.getId())))
+                .thenReturn(List.of());
+
+        PageResponse<IncidentResponseV2> result = incidentService.searchIncidentsV2(
+                null, "ALUMBRADO", null, null, null, null, null, null, false, null, 0, 10);
+
+        assertEquals(1, result.getContent().size());
+        assertEquals(37L, result.getTotalElements());
+        assertEquals(4, result.getTotalPages());
+        assertEquals(0, result.getPage());
+        assertEquals(10, result.getSize());
+
+        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
+        verify(incidenciaRepository).findAll(any(Specification.class), pageableCaptor.capture());
+        Pageable captured = pageableCaptor.getValue();
+        assertEquals(0, captured.getPageNumber());
+        assertEquals(10, captured.getPageSize());
+        assertEquals(Sort.Direction.DESC, captured.getSort().getOrderFor("createdAt").getDirection());
+        assertEquals(Sort.Direction.DESC, captured.getSort().getOrderFor("id").getDirection());
+    }
+
+    @Test
+    @DisplayName("searchIncidentsV2 paginado debe devolver pagina fuera de rango con metadatos coherentes")
+    void shouldReturnEmptyPageForOutOfRangeSearchPage() {
+        Page<Incidencia> page = new PageImpl<>(
+                List.of(),
+                PageRequest.of(3, 10, Sort.by(Sort.Direction.DESC, "createdAt", "id")),
+                25);
+        when(incidenciaRepository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(page);
+
+        PageResponse<IncidentResponseV2> result = incidentService.searchIncidentsV2(
+                null, null, null, null, null, null, null, null, false, null, 3, 10);
+
+        assertTrue(result.getContent().isEmpty());
+        assertEquals(25L, result.getTotalElements());
+        assertEquals(3, result.getTotalPages());
+        assertEquals(3, result.getPage());
+    }
+
+    @Test
+    @DisplayName("searchIncidentsV2 paginado debe rechazar parametros fuera de rango")
+    void shouldRejectInvalidSearchPaginationParameters() {
+        ResponseStatusException negativePage = assertThrows(ResponseStatusException.class,
+                () -> incidentService.searchIncidentsV2(null, null, null, null, null, null, null, null,
+                        false, null, -1, 10));
+        assertEquals(HttpStatus.BAD_REQUEST, negativePage.getStatusCode());
+
+        ResponseStatusException largeSize = assertThrows(ResponseStatusException.class,
+                () -> incidentService.searchIncidentsV2(null, null, null, null, null, null, null, null,
+                        false, null, 0, 101));
+        assertEquals(HttpStatus.BAD_REQUEST, largeSize.getStatusCode());
+    }
+
+    @Test
+    @DisplayName("searchIncidentsV2 paginado con departamento inexistente debe devolver pagina vacia (C-4)")
+    void shouldReturnEmptyPageWhenDepartmentPublicIdDoesNotExist() {
+        UUID departmentPublicId = UUID.randomUUID();
+        when(userRepository.findByEmail("operador@urbanpulse.es")).thenReturn(Optional.of(testOperator));
+        when(departamentoRepository.findByPublicId(departmentPublicId)).thenReturn(Optional.empty());
+
+        PageResponse<IncidentResponseV2> result = incidentService.searchIncidentsV2(null, null, null, null,
+                null, null, null, departmentPublicId, false, "operador@urbanpulse.es", 0, 10);
+
+        assertTrue(result.getContent().isEmpty());
+        assertEquals(0L, result.getTotalElements());
+        assertEquals(0, result.getTotalPages());
+        assertEquals(0, result.getPage());
+        assertEquals(10, result.getSize());
+        verify(incidenciaRepository, never()).findAll(any(Specification.class), any(Pageable.class));
+    }
 }

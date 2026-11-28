@@ -25,9 +25,9 @@ _Checklist accionable derivada del `plan.md`. Tareas principales y subtareas peq
 - [x] Tests: contrato sin parámetros, página válida, página fuera de rango, tamaño inválido y orden estable.
 
 ## [ ] 05 · Paginación opcional en `/api/v2/incidents/search` — depende de 03 y 04 — RF: 10-11 RNF: 4-6
-- [ ] Añadir `page`/`size` opcionales a `search` y sobrecargas paginadas en `searchIncidentsV2`.
-- [ ] Aplicar los mismos criterios de validación, base 0, orden estable y `PageResponse` que en el listado.
-- [ ] Tests: búsqueda sin parámetros conserva la lista, búsqueda con criterios y paginación devuelve el total correcto, página fuera de rango y tamaño inválido.
+- [x] Añadir `page`/`size` opcionales a `search` y sobrecargas paginadas en `searchIncidentsV2`.
+- [x] Aplicar los mismos criterios de validación, base 0, orden estable y `PageResponse` que en el listado.
+- [x] Tests: búsqueda sin parámetros conserva la lista, búsqueda con criterios y paginación devuelve el total correcto, página fuera de rango y tamaño inválido.
 
 ## [ ] 06 · Servicio frontend y adaptador de paginación — depende de 02, 04 y 05 — RF: 7-11 RNF: 4
 - [ ] Añadir `getMapIncidents()` contra `/api/v2/incidents/map`.

@@ -228,11 +228,13 @@ public class IncidentControllerV2 {
      * @param priority             Prioridad técnica de la incidencia (opcional, ignorada sin acceso interno).
      * @param departmentId         Identificador público UUID del departamento (opcional, ignorado sin acceso interno).
      * @param unassignedDepartment {@code true} para incidencias sin departamento activo (opcional, ignorado sin acceso interno).
+     * @param page                 Numero de pagina basado en 0 (opcional).
+     * @param size                 Cantidad de elementos por pagina, entre 1 y 100 (opcional).
      * @param authentication       Contexto de autenticación del usuario.
-     * @return Lista de incidencias que satisfacen los criterios combinados.
+     * @return Lista completa o respuesta paginada segun corresponda.
      */
     @GetMapping("/search")
-    public ResponseEntity<List<IncidentResponseV2>> search(
+    public ResponseEntity<?> search(
             @RequestParam(value = "text", required = false) String text,
             @RequestParam(value = "category", required = false) String category,
             @RequestParam(value = "start", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime start,
@@ -242,6 +244,8 @@ public class IncidentControllerV2 {
             @RequestParam(value = "priority", required = false) PrioridadIncidencia priority,
             @RequestParam(value = "departmentId", required = false) UUID departmentId,
             @RequestParam(value = "unassignedDepartment", defaultValue = "false") boolean unassignedDepartment,
+            @RequestParam(value = "page", required = false) Integer page,
+            @RequestParam(value = "size", required = false) Integer size,
             Authentication authentication
     ) {
         EstadoIncidencia status = null;
@@ -254,7 +258,11 @@ public class IncidentControllerV2 {
         }
 
         String userEmail = authentication != null ? authentication.getName() : null;
+        if (page == null && size == null) {
+            return ResponseEntity.ok(incidentService.searchIncidentsV2(text, category, start, end, status, district,
+                    priority, departmentId, unassignedDepartment, userEmail));
+        }
         return ResponseEntity.ok(incidentService.searchIncidentsV2(text, category, start, end, status, district,
-                priority, departmentId, unassignedDepartment, userEmail));
+                priority, departmentId, unassignedDepartment, userEmail, page, size));
     }
 }

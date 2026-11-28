@@ -975,20 +975,90 @@ public class IncidentService {
                                                       PrioridadIncidencia priority, UUID departmentPublicId,
                                                       boolean unassignedDepartment, String userEmail) {
         boolean internalAccess = hasInternalAccess(userEmail);
+        IncidentFilterCriteria criteria = buildSearchCriteria(text, category, start, end, status, district,
+                priority, departmentPublicId, unassignedDepartment, internalAccess);
+        if (criteria == null) {
+            return List.of();
+        }
+        List<Incidencia> results = incidenciaRepository.findAll(IncidentSpecifications.build(criteria));
+        return incidentMapperV2.toDtoList(results, loadActiveAssignmentsByIncident(results));
+    }
+
+    /**
+     * Busca incidencias aplicando filtros multicriterio y devuelve una pagina acotada (RF-10, RF-11, RNF-4, RNF-6).
+     * <p>
+     * Conserva las reglas de acceso de la busqueda completa: los filtros internos se ignoran sin acceso y
+     * un identificador de departamento inexistente produce una pagina vacia con metadatos coherentes (C-4).
+     * La pagina es base 0, con tamano por defecto 10 y orden estable por {@code createdAt DESC, id DESC}.
+     * </p>
+     *
+     * @param text                 Texto libre para buscar en titulo y descripcion (opcional).
+     * @param category             Categoria de la incidencia (opcional).
+     * @param start                Fecha de inicio del rango de creacion (opcional).
+     * @param end                  Fecha de fin del rango de creacion (opcional).
+     * @param status               Estado del ciclo de vida (filtro interno, ignorado sin acceso).
+     * @param district             Distrito municipal (filtro publico).
+     * @param priority             Prioridad tecnica (filtro interno, ignorada sin acceso).
+     * @param departmentPublicId   Identificador publico del departamento (filtro interno, ignorado sin acceso).
+     * @param unassignedDepartment {@code true} para incidencias sin departamento activo (filtro interno).
+     * @param userEmail            Correo electronico del usuario autenticado (opcional).
+     * @param page                 Numero de pagina basado en 0, o {@code null} para la primera.
+     * @param size                 Cantidad de elementos por pagina, o {@code null} para 10.
+     * @return Respuesta paginada con las incidencias que cumplen los criterios autorizados.
+     * @throws ResponseStatusException con HTTP 400 si {@code page} es negativo o {@code size} esta fuera de [1, 100].
+     */
+    @Transactional(readOnly = true)
+    public PageResponse<IncidentResponseV2> searchIncidentsV2(String text, String category,
+                                                               OffsetDateTime start, OffsetDateTime end,
+                                                               EstadoIncidencia status, String district,
+                                                               PrioridadIncidencia priority, UUID departmentPublicId,
+                                                               boolean unassignedDepartment, String userEmail,
+                                                               Integer page, Integer size) {
+        Pageable pageable = buildStablePageable(page, size);
+        boolean internalAccess = hasInternalAccess(userEmail);
+        IncidentFilterCriteria criteria = buildSearchCriteria(text, category, start, end, status, district,
+                priority, departmentPublicId, unassignedDepartment, internalAccess);
+        if (criteria == null) {
+            return new PageResponse<>(List.of(), 0L, 0, pageable.getPageNumber(), pageable.getPageSize());
+        }
+        Page<Incidencia> resultsPage = incidenciaRepository.findAll(IncidentSpecifications.build(criteria), pageable);
+        return incidentMapperV2.toPageResponse(resultsPage,
+                loadActiveAssignmentsByIncident(resultsPage.getContent()));
+    }
+
+    /**
+     * Resuelve los criterios de busqueda, devolviendo {@code null} cuando se solicita un departamento
+     * publico inexistente (caso limite C-4).
+     *
+     * @param text                 Texto libre para buscar en titulo y descripcion (opcional).
+     * @param category             Categoria de la incidencia (opcional).
+     * @param start                Fecha de inicio del rango de creacion (opcional).
+     * @param end                  Fecha de fin del rango de creacion (opcional).
+     * @param status               Estado del ciclo de vida (filtro interno).
+     * @param district             Distrito municipal (filtro publico).
+     * @param priority             Prioridad tecnica (filtro interno).
+     * @param departmentPublicId   Identificador publico del departamento (filtro interno).
+     * @param unassignedDepartment {@code true} para incidencias sin departamento activo (filtro interno).
+     * @param internalAccess       {@code true} si el usuario puede aplicar filtros internos.
+     * @return Criterios de busqueda, o {@code null} si el departamento solicitado no existe.
+     */
+    private IncidentFilterCriteria buildSearchCriteria(String text, String category,
+                                                        OffsetDateTime start, OffsetDateTime end,
+                                                        EstadoIncidencia status, String district,
+                                                        PrioridadIncidencia priority, UUID departmentPublicId,
+                                                        boolean unassignedDepartment, boolean internalAccess) {
         Long departmentId = null;
         if (internalAccess && departmentPublicId != null) {
             Optional<Departamento> departamento = departamentoRepository == null
                     ? Optional.empty()
                     : departamentoRepository.findByPublicId(departmentPublicId);
             if (departamento.isEmpty()) {
-                return List.of();
+                return null;
             }
             departmentId = departamento.get().getId();
         }
-        IncidentFilterCriteria criteria = buildFilterCriteria(text, category, start, end, status, district,
-                priority, departmentId, unassignedDepartment, internalAccess);
-        List<Incidencia> results = incidenciaRepository.findAll(IncidentSpecifications.build(criteria));
-        return incidentMapperV2.toDtoList(results, loadActiveAssignmentsByIncident(results));
+        return buildFilterCriteria(text, category, start, end, status, district, priority, departmentId,
+                unassignedDepartment, internalAccess);
     }
 
     /**

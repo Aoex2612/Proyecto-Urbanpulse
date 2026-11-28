@@ -412,4 +412,55 @@ class IncidentControllerV2Test {
                         .param("status", "ESTADO_INEXISTENTE"))
                 .andExpect(status().isBadRequest());
     }
+
+    @Test
+    @WithMockUser(username = "operador@urbanpulse.es", roles = "OPERATOR")
+    @DisplayName("GET /api/v2/incidents/search con page y size debe retornar una respuesta paginada")
+    void searchIncidents_withPagination_shouldReturnPageResponse() throws Exception {
+        UUID publicId = UUID.randomUUID();
+        IncidentResponseV2 incident = IncidentResponseV2.builder()
+                .id(publicId.toString())
+                .title("Farola rota")
+                .category("ALUMBRADO")
+                .latitude(36.7213)
+                .longitude(-4.4214)
+                .status(EstadoIncidencia.REPORTED)
+                .priority(PrioridadIncidencia.MEDIUM)
+                .createdAt(OffsetDateTime.now())
+                .build();
+        PageResponse<IncidentResponseV2> pageResponse = new PageResponse<>(List.of(incident), 1L, 1, 0, 10);
+
+        when(incidentService.searchIncidentsV2(any(), any(), any(), any(), any(), any(), any(), any(),
+                eq(false), eq("operador@urbanpulse.es"), eq(0), eq(10)))
+                .thenReturn(pageResponse);
+
+        mockMvc.perform(get("/api/v2/incidents/search")
+                        .param("category", "ALUMBRADO")
+                        .param("page", "0")
+                        .param("size", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id").value(publicId.toString()))
+                .andExpect(jsonPath("$.content[0].title").value("Farola rota"))
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.totalPages").value(1))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(10));
+    }
+
+    @Test
+    @WithMockUser(username = "operador@urbanpulse.es", roles = "OPERATOR")
+    @DisplayName("GET /api/v2/incidents/search con size invalido debe responder 400 con ErrorResponse")
+    void searchIncidents_withInvalidSize_shouldReturnBadRequest() throws Exception {
+        when(incidentService.searchIncidentsV2(any(), any(), any(), any(), any(), any(), any(), any(),
+                eq(false), eq("operador@urbanpulse.es"), eq(0), eq(0)))
+                .thenThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "El parametro size debe estar entre 1 y 100"));
+
+        mockMvc.perform(get("/api/v2/incidents/search")
+                        .param("page", "0")
+                        .param("size", "0"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.message").value("El parametro size debe estar entre 1 y 100"));
+    }
 }
