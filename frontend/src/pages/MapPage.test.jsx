@@ -22,7 +22,8 @@ vi.mock('../utils/logger', () => ({
 
 vi.mock('../components/Map', () => ({
   IncidentsMap: ({ incidents, onSelectIncident }) => (
-    <div>
+    <div data-testid="map-markers" data-incidents={JSON.stringify(incidents)}>
+      <span data-testid="map-titles">{incidents.map((incident) => incident.title).join('|')}</span>
       <button type="button" onClick={() => onSelectIncident(incidents[0])}>
         Abrir detalle
       </button>
@@ -43,6 +44,8 @@ vi.mock('../components/Map', () => ({
 vi.mock('../services/incidentService', () => ({
   default: {
     getAllIncidents: vi.fn(),
+    getMapIncidents: vi.fn(),
+    getIncidentById: vi.fn(),
     searchIncidents: vi.fn(),
   },
 }));
@@ -108,7 +111,12 @@ describe('MapPage — filtros avanzados y RBAC', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockUser = { role: 'CITIZEN', fullName: 'Ciudadano Test' };
-    incidentService.getAllIncidents.mockResolvedValue(mockIncidents);
+    incidentService.getMapIncidents.mockResolvedValue(mockIncidents);
+    incidentService.getIncidentById.mockResolvedValue({
+      ...mockIncidents[0],
+      title: 'Bache en el Centro (detalle completo)',
+      description: 'Descripcion completa del bache del distrito Centro.',
+    });
     incidentService.searchIncidents.mockResolvedValue(mockIncidents);
     triageService.getDepartments.mockResolvedValue([]);
   });
@@ -242,8 +250,11 @@ describe('MapPage — filtros avanzados y RBAC', () => {
     expect(districtSelect).toHaveValue('Centro');
 
     fireEvent.click(screen.getByRole('button', { name: 'Abrir detalle' }));
-    expect(screen.getByRole('dialog', { name: 'Detalle de incidencia' })).toBeInTheDocument();
-    expect(screen.getByText('Bache en el Centro')).toBeInTheDocument();
+    expect(
+      await screen.findByRole('dialog', { name: 'Detalle de incidencia' })
+    ).toBeInTheDocument();
+    expect(screen.getByText('Bache en el Centro (detalle completo)')).toBeInTheDocument();
+    expect(incidentService.getIncidentById).toHaveBeenCalledWith('inc-centro');
 
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar detalle' }));
 
@@ -305,5 +316,124 @@ describe('MapPage — filtros avanzados y RBAC', () => {
     // (el selector sigue en 'Este')
     expect(districtSelect).toHaveValue('Este');
     expect(screen.queryByText(/Buscando incidencias.../i)).not.toBeInTheDocument();
+  });
+
+  it('carga el mapa con el endpoint ligero y no con el listado completo', async () => {
+    renderMap();
+
+    expect(await screen.findByTestId('map-markers')).toBeInTheDocument();
+    expect(incidentService.getMapIncidents).toHaveBeenCalledTimes(1);
+    expect(incidentService.getAllIncidents).not.toHaveBeenCalled();
+  });
+
+  it('adapta el DTO ligero y no incorpora datos personales ni colecciones al mapa', async () => {
+    incidentService.getMapIncidents.mockResolvedValueOnce([
+      {
+        ...mockIncidents[0],
+        title: 'Bache con titulo muy largo que se recorta en el servidor',
+        description: 'Descripcion que no debe viajar al mapa.',
+        citizenEmail: 'vecino@example.com',
+        activeAssignments: [{ id: 'asig-secreta' }],
+        urbanAssets: [{ id: 'activo-secreto' }],
+      },
+    ]);
+
+    renderMap();
+
+    const markers = await screen.findByTestId('map-markers');
+    expect(markers).toHaveTextContent(
+      'Bache con titulo muy largo que se recorta en el servidor'
+    );
+    expect(markers.dataset.incidents).not.toContain('citizenEmail');
+    expect(markers.dataset.incidents).not.toContain('Descripcion que no debe viajar al mapa');
+    expect(markers.dataset.incidents).not.toContain('asig-secreta');
+    expect(markers.dataset.incidents).not.toContain('activo-secreto');
+  });
+
+  it('recupera la ficha completa antes de abrir el modal y anuncia la carga', async () => {
+    let resolveDetail;
+    incidentService.getIncidentById.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveDetail = resolve;
+        })
+    );
+
+    renderMap();
+    await screen.findByTestId('map-markers');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir detalle' }));
+
+    await waitFor(() => {
+      expect(incidentService.getIncidentById).toHaveBeenCalledWith('inc-centro');
+    });
+    expect(
+      screen.queryByRole('dialog', { name: 'Detalle de incidencia' })
+    ).not.toBeInTheDocument();
+    expect(screen.getByText(/Cargando detalle completo de la incidencia/i)).toBeInTheDocument();
+
+    resolveDetail({
+      ...mockIncidents[0],
+      title: 'Detalle completo del bache',
+      description: 'Descripcion completa del bache.',
+    });
+
+    expect(
+      await screen.findByRole('dialog', { name: 'Detalle de incidencia' })
+    ).toBeInTheDocument();
+    expect(screen.getByText('Detalle completo del bache')).toBeInTheDocument();
+    expect(screen.queryByText(/Cargando detalle completo de la incidencia/i)).not.toBeInTheDocument();
+  });
+
+  it('muestra un error controlado si falla el detalle y permite reintentar', async () => {
+    const error = new Error('Detalle no disponible');
+    incidentService.getIncidentById
+      .mockRejectedValueOnce(error)
+      .mockResolvedValueOnce({ ...mockIncidents[0], title: 'Detalle tras reintento' });
+
+    renderMap();
+    await screen.findByTestId('map-markers');
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir detalle' }));
+
+    expect(
+      await screen.findByText(/No se pudo cargar el detalle de la incidencia/i)
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('dialog', { name: 'Detalle de incidencia' })
+    ).not.toBeInTheDocument();
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.stringContaining('detalle completo'),
+      expect.objectContaining({
+        operation: 'getIncidentById',
+        incidentId: 'inc-centro',
+        error,
+      })
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reintentar' }));
+
+    expect(
+      await screen.findByRole('dialog', { name: 'Detalle de incidencia' })
+    ).toBeInTheDocument();
+    expect(screen.getByText('Detalle tras reintento')).toBeInTheDocument();
+  });
+
+  it('conserva el filtro temporal con las incidencias del endpoint ligero', async () => {
+    incidentService.getMapIncidents.mockResolvedValueOnce([
+      {
+        ...mockIncidents[0],
+        id: 'inc-antigua',
+        title: 'Incidencia antigua',
+        createdAt: '2020-01-01T00:00:00.000Z',
+      },
+      mockIncidents[1],
+    ]);
+
+    renderMap();
+
+    expect(await screen.findByTestId('map-titles')).toHaveTextContent(
+      'Farola fundida en el Este'
+    );
+    expect(screen.getByTestId('map-titles')).not.toHaveTextContent('Incidencia antigua');
   });
 });

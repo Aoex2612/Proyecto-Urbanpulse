@@ -36,10 +36,10 @@ _Checklist accionable derivada del `plan.md`. Tareas principales y subtareas peq
 - [x] Tests: query params, normalización de lista y de página, y compatibilidad de los métodos existentes.
 
 ## [ ] 07 · Mapa con respuesta ligera y detalle completo — depende de 06 — RF: 1-2-3-4-5
-- [ ] `MapPage` carga con `getMapIncidents()` y adapta los campos del DTO ligero.
-- [ ] Al abrir el detalle, recupera la ficha completa con `getIncidentById(id)` antes de mostrar `IncidentDetailModal`.
-- [ ] Mantener la búsqueda multicriterio y el filtro temporal existentes.
-- [ ] Tests: carga ligera, apertura de detalle completo y conservación de filtros.
+- [x] `MapPage` carga con `getMapIncidents()` y adapta los campos del DTO ligero.
+- [x] Al abrir el detalle, recupera la ficha completa con `getIncidentById(id)` antes de mostrar `IncidentDetailModal`.
+- [x] Mantener la búsqueda multicriterio y el filtro temporal existentes.
+- [x] Tests: carga ligera, apertura de detalle completo y conservación de filtros.
 
 ## [ ] 08 · Panel de operador con paginación de servidor — depende de 06 — RF: 12-13-14-15-16 RNF: 5-6
 - [ ] Replicar el patrón de `MyIncidentsPage`: `PAGE_SIZE = 10`, `page`, `totalPages`, `totalElements`.

@@ -313,6 +313,21 @@
 }
 
 /* ==========================================================================
+   Estado de carga de la ficha completa del mapa
+   ========================================================================== */
+
+.map-detail-status {
+  margin: 0 16px;
+  padding: 8px 16px;
+  border: 1px solid #bfdbfe;
+  border-radius: 8px;
+  background-color: #eff6ff;
+  color: #1e40af;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+/* ==========================================================================
    Alerta de Error con Botón de Reintento
    ========================================================================== */
 
