@@ -19,6 +19,7 @@ _Orden y estado de las features. Es la vista de "qué hay hecho, qué toca ahora
 ## En curso 🔄
 
 - **010 · Filtros avanzados de incidencias con control de acceso RBAC** (`HU19` ampliación) — Filtros de distrito, prioridad y departamento con protección RBAC en UI y API, combinación multicriterio y limpieza integral (`features/010-filtros-avanzados-de-incidencias-rbac/`).
+- **013 · Lectura paginada y respuesta ligera de incidencias** (Issue #60) — Endpoint ligero para el mapa sin datos personales, paginación aditiva en `/incidents` y `/search`, paginación de servidor en el panel de operador y eliminación del N+1 de asignaciones (`features/013-listados-paginados/`).
 
 ## Siguiente 🔜
 

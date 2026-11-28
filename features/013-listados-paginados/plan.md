@@ -28,7 +28,7 @@ No se cambia la versión de la API ni se rompe ningún consumidor en esta entreg
 - Crear `Backend/src/main/java/org/bulbaseros/mappers/IncidentMapMapperV2.java`:
   - `toDto(Incidencia)` y `toDtoList(List<Incidencia>)` sin dependencias de repositorios.
   - Omitir incidencias con `latitude` o `longitude` nulas o fuera de rango.
-  - Truncar el título al tamaño corto acordado en la spec (valor pendiente de aprobación; se propone 80 caracteres con elipsis).
+  - Truncar el título a 80 caracteres con elipsis (`…`), valor aprobado en la spec.
 - No reutilizar `IncidentMapperV2.toDto` para el mapa: ese mapper resuelve asignaciones por incidencia y es el origen del N+1.
 
 ### 3. Endpoint ligero
@@ -54,7 +54,7 @@ No se cambia la versión de la API ni se rompe ningún consumidor en esta entreg
   - Aplicar el mismo patrón a `search`, añadiendo `page`/`size` a los parámetros ya existentes.
 - `Backend/src/main/java/org/bulbaseros/service/IncidentService.java`:
   - Sobrecargas `getActiveIncidentsV2(Integer page, Integer size)` y `searchIncidentsV2(..., Integer page, Integer size)`.
-  - Página base 0, orden descendente por `createdAt` cuando no se especifique otro.
+  - Página base 0, orden descendente por `createdAt` con `id` descendente como desempate (NFR-6).
   - Página fuera de rango: `PageResponse` vacío con metadatos coherentes.
   - `size` inválido: `400` con `ErrorResponse`, no un valor silencioso.
 - No se aplica límite por defecto cuando no hay parámetros: la respuesta actual se conserva (ADR-12).
@@ -91,7 +91,8 @@ No se cambia la versión de la API ni se rompe ningún consumidor en esta entreg
   - Replicar el patrón de `MyIncidentsPage`: `PAGE_SIZE = 10`, estado `currentPage`, `totalPages`, `totalElements`.
   - Cargar solo la página actual; al cambiar de página no recargar el catálogo completo.
   - Reiniciar en la página 1 al aplicar o modificar filtros.
-  - Enviar los filtros multicriterio como query params.
+  - Enviar los filtros multicriterio como query params, incluidos `start` y `end` (fechas) para que el filtrado y la paginación sean coherentes entre páginas.
+  - Mantener «Total» con `totalElements` y calcular los conteos por estado sobre la página actual, indicándolo en la interfaz.
   - Añadir indicador `aria-live` de carga y de página actual sobre total.
   - Si se permite más de 50 filas por página, evaluar `@tanstack/react-virtual` (peer React 19) para mantener el desplazamiento fluido.
 
@@ -103,6 +104,10 @@ No se cambia la versión de la API ni se rompe ningún consumidor en esta entreg
 - **`PageResponse` existente** — Ya se usa en `/my-incidents` y en el listado legacy; no se introduce un formato nuevo (ADR-12, ADR-03).
 - **Sin límite por defecto en búsqueda** — Se prioriza la retrocompatibilidad estricta; la acotación se pospone a una versión mayor y se registra como deuda.
 - **Paginación en servidor para el panel** — Se descarta paginar solo en cliente porque no reduce payload ni exposición y mantiene el coste de parseo.
+- **Filtros de fecha en servidor** — `start`/`end` viajan en la consulta para que el conjunto filtrado sea el mismo en todas las páginas; el filtrado de fechas solo en cliente dejaría páginas incoherentes.
+- **Orden estable con desempate por `id`** — Evita duplicados u omisiones entre páginas cuando varias incidencias comparten `createdAt` (NFR-6).
+- **Sin virtualización en esta entrega** — El panel fija 10 filas por página; RF-17 solo aplica a partir de 50 filas y no se alcanza.
+- **Estadísticas honestas** — El total usa `totalElements`; los conteos por estado se limitan a la página visible y se etiquetan como tales para no mostrar cifras globales falsas.
 
 ## Línea base (Antes / Objetivo)
 

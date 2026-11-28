@@ -1,0 +1,59 @@
+# 013 — Lectura paginada y respuesta ligera de incidencias — Tareas
+
+_Checklist accionable derivada del `plan.md`. Tareas principales y subtareas pequeñas y concretas; marca `[x]` al completarlas._
+
+## [ ] 01 · DTO y mapper ligeros de mapa — RF: 1-2-3-5 RNF: 1-3
+- [ ] Crear `IncidentMapResponseV2` con `id`, `latitude`, `longitude`, `status`, `priority`, `category`, `createdAt` y `title`; sin `description`, `citizenEmail`, `citizenName`, `citizenId`, `urbanAssets`, `urbanContext`, `activeAssignments`, `address`, `district` ni `neighborhood`.
+- [ ] Crear `IncidentMapMapperV2` con `toDto`/`toDtoList`, sin dependencias de repositorios, omitiendo coordenadas nulas o fuera de rango y truncando el título a 80 caracteres con elipsis.
+- [ ] Tests unitarios: campos devueltos, ausencia de datos personales al serializar, omisión de coordenadas inválidas y truncado del título.
+
+## [ ] 02 · Endpoint ligero `/api/v2/incidents/map` — depende de 01 — RF: 1-2-3-4-5 RNF: 3
+- [ ] Añadir `@GetMapping("/map")` antes de `/{id}` en `IncidentControllerV2`, devolviendo `List<IncidentMapResponseV2>`.
+- [ ] Añadir `getActiveIncidentsMapV2()` con `@Transactional(readOnly = true)` en `IncidentService`, reutilizando `findByStatusNotIn(CLOSED, REJECTED)` y el mapper ligero.
+- [ ] Tests de controlador y de contrato: 200, campos esperados, ausencia de `citizenEmail` y de colecciones.
+
+## [ ] 03 · Eliminación del N+1 en el mapeo de listados — RF: 18 RNF: 5
+- [ ] Añadir consulta por lote en `TareasRepository` para cargar asignaciones activas de un conjunto de incidencias con `JOIN FETCH` de departamento, técnico y asignador.
+- [ ] Añadir sobrecargas en `IncidentMapperV2` que reciban las tareas ya precargadas y no consulten el repositorio por incidencia.
+- [ ] Precargar asignaciones en una sola consulta en `getActiveIncidentsV2`, `searchIncidentsV2` y `getMyIncidentsV2`, manteniendo el método actual para el detalle puntual.
+- [ ] Tests: el mapper no invoca el repositorio por elemento y el servicio realiza un número constante de consultas.
+
+## [ ] 04 · Paginación opcional en `/api/v2/incidents` — depende de 03 — RF: 6-7-8-9 RNF: 4-6
+- [ ] Añadir `Page<Incidencia> findByStatusNotIn(Collection<EstadoIncidencia>, Pageable)` en `IncidenciaRepository`.
+- [ ] Aceptar `page`/`size` opcionales en `getActiveIncidents`; sin parámetros devolver la lista actual y con parámetros devolver `PageResponse`.
+- [ ] Validar `size` entre 1 y 100 y `page` no negativo con error 400 (`ErrorResponse`); aplicar base 0 y orden `createdAt DESC, id DESC`.
+- [ ] Tests: contrato sin parámetros, página válida, página fuera de rango, tamaño inválido y orden estable.
+
+## [ ] 05 · Paginación opcional en `/api/v2/incidents/search` — depende de 03 y 04 — RF: 10-11 RNF: 4-6
+- [ ] Añadir `page`/`size` opcionales a `search` y sobrecargas paginadas en `searchIncidentsV2`.
+- [ ] Aplicar los mismos criterios de validación, base 0, orden estable y `PageResponse` que en el listado.
+- [ ] Tests: búsqueda sin parámetros conserva la lista, búsqueda con criterios y paginación devuelve el total correcto, página fuera de rango y tamaño inválido.
+
+## [ ] 06 · Servicio frontend y adaptador de paginación — depende de 02, 04 y 05 — RF: 7-11 RNF: 4
+- [ ] Añadir `getMapIncidents()` contra `/api/v2/incidents/map`.
+- [ ] Añadir `getIncidentsPage({ page, size, ...filtros })` que use `/incidents` sin filtros y `/incidents/search` con filtros, y normalice siempre a `{ content, totalElements, totalPages, page, size }`.
+- [ ] Mantener `getAllIncidents()` y `searchIncidents()` para consumidores legacy.
+- [ ] Tests: query params, normalización de lista y de página, y compatibilidad de los métodos existentes.
+
+## [ ] 07 · Mapa con respuesta ligera y detalle completo — depende de 06 — RF: 1-2-3-4-5
+- [ ] `MapPage` carga con `getMapIncidents()` y adapta los campos del DTO ligero.
+- [ ] Al abrir el detalle, recupera la ficha completa con `getIncidentById(id)` antes de mostrar `IncidentDetailModal`.
+- [ ] Mantener la búsqueda multicriterio y el filtro temporal existentes.
+- [ ] Tests: carga ligera, apertura de detalle completo y conservación de filtros.
+
+## [ ] 08 · Panel de operador con paginación de servidor — depende de 06 — RF: 12-13-14-15-16 RNF: 5-6
+- [ ] Replicar el patrón de `MyIncidentsPage`: `PAGE_SIZE = 10`, `page`, `totalPages`, `totalElements`.
+- [ ] Cargar solo la página actual y reiniciar en la primera página al aplicar o modificar filtros.
+- [ ] Enviar todos los criterios, incluidas las fechas `start`/`end`, como query params.
+- [ ] Añadir controles de paginación e indicador `aria-live` de carga y de página actual sobre total.
+- [ ] Mantener «Total» con `totalElements` y etiquetar los conteos por estado como correspondientes a la página actual.
+- [ ] Tests: 10 filas por página, cambio de página sin recargar el catálogo, reinicio al filtrar, fechas en servidor e indicador accesible.
+
+## [ ] 09 · Medición y documentación de rendimiento — depende de 02, 04, 05, 07 y 08 — RNF: 1-2
+- [ ] Levantar PostgreSQL, sembrar el conjunto de 4.500 activas y medir payload y latencia de `/map` y de una página de listado.
+- [ ] Registrar antes/después y veredicto de NFR-1 y NFR-2 en `docs/rendimiento/experimento-4-baseline-frontend.md`.
+- [ ] Redactar `docs/013-listados-paginados/01-tarea.md` … `09-tarea.md` con decisiones y problemas encontrados.
+
+## [ ] 10 · Validación final contra los criterios de aceptación — depende de 01–09
+- [ ] Validar RF-1 a RF-18, NFR-1 a NFR-6 y los casos límite de `spec.md` (fase `sdd-validate`, no se ejecuta en subagente).
+- [ ] Ejecutar `mvn clean test`, `npm run lint` y `npm run test:coverage`.

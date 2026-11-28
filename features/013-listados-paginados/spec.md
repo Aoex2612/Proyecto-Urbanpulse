@@ -1,6 +1,6 @@
 # Spec 013 — Lectura paginada y respuesta ligera de incidencias
 
-**Estado:** Propuesta (pendiente de aprobación)
+**Estado:** Aprobada (dudas resueltas el 2026-11-28)
 
 **Origen:** Issue #60 ([Perf]: Mejora visual y de optimización del Frontend) y auditoría `docs/issue-refactor-frontend.md` (hallazgos C3, C4 y riesgos R1–R4).
 
@@ -57,7 +57,7 @@ Los listados de incidencias se sirven completos y sin límite. La medición del 
 ## Requisitos no funcionales
 
 - NFR-1: Para 4.500 incidencias activas (5.000 totales), la respuesta ligera del mapa no superará 1 MB sin comprimir (aproximadamente 200 bytes por incidencia), frente a los 4,55 MiB medidos en el listado completo.
-- NFR-2: En entorno local con 4.500 incidencias activas, la respuesta ligera del mapa tendrá un percentil 95 inferior a 1.000 ms, frente a la mediana de 9.851 ms medida en el listado completo `[NECESITA ACLARACIÓN: validar el umbral tras la primera medición]`.
+- NFR-2: En entorno local con 4.500 incidencias activas, la respuesta ligera del mapa tendrá un percentil 95 inferior a 1.000 ms, frente a la mediana de 9.851 ms medida en el listado completo. El umbral se valida con la primera medición tras la implementación y se registra en `docs/rendimiento/experimento-4-baseline-frontend.md`.
 - NFR-3: La respuesta ligera del mapa no contendrá datos personales; se verificará con una prueba automatizada que compruebe la ausencia del correo del ciudadano.
 - NFR-4: Sin parámetros de paginación, los listados conservarán su contrato actual; se verificará con pruebas de contrato.
 - NFR-5: Cada página de 10 elementos se resolverá con un número constante de consultas, con independencia del tamaño de la página.
@@ -96,9 +96,13 @@ _Condiciones verificables que deben cumplirse para dar la funcionalidad por term
 - [ ] NFR-1 a NFR-6 medidos y registrados en `docs/rendimiento/experimento-4-baseline-frontend.md`.
 - [ ] `mvn clean test`, `npm run lint` y `npm test` en verde, incluidas las pruebas de integración con PostgreSQL cuando la base de datos esté disponible.
 
-## Dudas abiertas
+## Decisiones de clarificación
 
-- `[NECESITA ACLARACIÓN]` La búsqueda sin paginación se mantiene sin límite en esta entrega para preservar la retrocompatibilidad estricta (decisión propuesta en el ADR-12). ¿Se acepta ese riesgo o se pospone la acotación a una versión mayor?
-- `[NECESITA ACLARACIÓN]` ¿La paginación debe ser base 0, alineada con el `PageResponse` actual de Spring, o base 1 de cara al usuario? Se propone base 0 en el API y presentación base 1 en la interfaz.
-- `[NECESITA ACLARACIÓN]` ¿El título corto del mapa debe truncarse a un número fijo de caracteres o devolverse completo?
-- `[NECESITA ACLARACIÓN]` ¿Se mantiene el endpoint ligero de mapa para roles internos con los mismos campos, o se necesita algún campo adicional (por ejemplo, departamento asignado)?
+- **Búsqueda sin paginación:** se mantiene sin límite en esta entrega para preservar la retrocompatibilidad estricta del ADR-12. La acotación por defecto se registra como deuda para una versión mayor.
+- **Base de paginación:** base 0 en el API (`page` y `PageResponse`) y presentación base 1 en la interfaz. La conversión se hace explícitamente en el cliente y se prueba en los límites.
+- **Título corto del mapa:** se trunca a 80 caracteres con elipsis (`…`). El título completo permanece accesible mediante la consulta de detalle.
+- **Campos del endpoint ligero para roles internos:** se devuelven los mismos campos para todos los roles. No se añade departamento asignado; el operador obtiene esa información desde la ficha completa.
+- **Filtros de fecha del panel:** `start` y `end` se envían al servidor como parte de los criterios de búsqueda, de modo que la paginación y el filtrado sean coherentes entre páginas.
+- **Estadísticas del panel:** el total refleja `totalElements` (resultados que cumplen los filtros) y los conteos por estado se calculan sobre la página actual, indicándolo en la interfaz. No se añade un endpoint de agregados en esta entrega.
+- **Orden estable:** se ordena por `createdAt` descendente con `id` descendente como desempate para garantizar NFR-6.
+- **Virtualización (RF-17):** el panel fija 10 filas por página, por lo que la condición «más de 50 filas» no se cumple y la virtualización no aplica en esta entrega.
