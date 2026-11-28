@@ -59,3 +59,6 @@ _Checklist accionable derivada del `plan.md`. Tareas principales y subtareas peq
 ## [ ] 10 · Validación final contra los criterios de aceptación — depende de 01–09
 - [ ] Validar RF-1 a RF-18, NFR-1 a NFR-6 y los casos límite de `spec.md` (fase `sdd-validate`, no se ejecuta en subagente).
 - [ ] Ejecutar `mvn clean test`, `npm run lint` y `npm run test:coverage`.
+- [ ] Corregir la detección de PostgreSQL en `ConditionalOnPostgresCondition` para que el test de integración se omita limpiamente cuando el puerto 5432 no habla el protocolo, o levantar una base real y repetir la suite.
+
+  > **Veredicto de la validación (2026-11-28): FALLIDA.** `mvn clean test` terminó con 769 tests, 0 fallos y 1 error en `IncidentPostgresIntegrationTest`; NFR-1 y NFR-2 quedan no medidos y RF-18/NFR-5 pendientes de evidencia con SQL logging. Detalle en `docs/013-listados-paginados/repare.md`. `npm run lint` y `npm run test:coverage` sí están en verde.
