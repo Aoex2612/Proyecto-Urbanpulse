@@ -2,6 +2,10 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import incidentService, {
   searchIncidents,
   getMyIncidents,
+  getMapIncidents,
+  getIncidentsPage,
+  normalizeIncidentPage,
+  getAllIncidents,
   reverseGeocode,
   getIncidentPublicComments,
 } from './incidentService';
@@ -59,6 +63,190 @@ describe('incidentService', () => {
 
       expect(api.get).toHaveBeenCalledWith('/api/v2/incidents/search', { params: {} });
       expect(result).toEqual([]);
+    });
+  });
+
+  describe('getMapIncidents', () => {
+    it('consulta el endpoint ligero del mapa y devuelve los marcadores sin transformarlos', async () => {
+      const markers = [
+        {
+          id: '38d5a9f2-1e0a-4e8e-9d0b-1c2f3a4b5c6d',
+          title: 'Farola rota',
+          category: 'ALUMBRADO',
+          latitude: 36.7213,
+          longitude: -4.4214,
+          status: 'REPORTED',
+          priority: 'MEDIUM',
+          createdAt: '2026-11-28T10:00:00Z',
+        },
+      ];
+      api.get.mockResolvedValueOnce({ data: markers });
+
+      const result = await getMapIncidents();
+
+      expect(api.get).toHaveBeenCalledTimes(1);
+      expect(api.get).toHaveBeenCalledWith('/api/v2/incidents/map');
+      expect(result).toEqual(markers);
+    });
+
+    it('esta disponible mediante la exportacion default', async () => {
+      api.get.mockResolvedValueOnce({ data: [] });
+
+      expect(await incidentService.getMapIncidents()).toEqual([]);
+    });
+  });
+
+  describe('getIncidentsPage', () => {
+    it('sin filtros consulta /incidents con page y size y normaliza la pagina', async () => {
+      const pageResponse = {
+        content: [{ id: 'abc', title: 'Farola rota' }],
+        totalElements: 23,
+        totalPages: 3,
+        page: 1,
+        size: 10,
+      };
+      api.get.mockResolvedValueOnce({ data: pageResponse });
+
+      const result = await getIncidentsPage({ page: 1, size: 10 });
+
+      expect(api.get).toHaveBeenCalledWith('/api/v2/incidents', {
+        params: { page: 1, size: 10 },
+      });
+      expect(result).toEqual(pageResponse);
+    });
+
+    it('con filtros consulta /incidents/search enviando fechas y el resto de criterios', async () => {
+      const pageResponse = {
+        content: [],
+        totalElements: 0,
+        totalPages: 0,
+        page: 0,
+        size: 10,
+      };
+      api.get.mockResolvedValueOnce({ data: pageResponse });
+
+      const result = await getIncidentsPage({
+        page: 0,
+        size: 10,
+        text: 'farola',
+        category: 'ALUMBRADO',
+        start: '2026-11-01T00:00:00Z',
+        end: '2026-11-28T23:59:59Z',
+        status: 'REPORTED',
+        district: 'Centro',
+        priority: 'HIGH',
+        departmentId: '9f1c2d3e-4a5b-4c6d-8e9f-0a1b2c3d4e5f',
+        unassignedDepartment: false,
+      });
+
+      expect(api.get).toHaveBeenCalledWith('/api/v2/incidents/search', {
+        params: {
+          page: 0,
+          size: 10,
+          text: 'farola',
+          category: 'ALUMBRADO',
+          start: '2026-11-01T00:00:00Z',
+          end: '2026-11-28T23:59:59Z',
+          status: 'REPORTED',
+          district: 'Centro',
+          priority: 'HIGH',
+          departmentId: '9f1c2d3e-4a5b-4c6d-8e9f-0a1b2c3d4e5f',
+          unassignedDepartment: false,
+        },
+      });
+      expect(result).toEqual(pageResponse);
+    });
+
+    it('omite filtros vacios y decide el endpoint solo con los criterios con valor', async () => {
+      api.get.mockResolvedValueOnce({
+        data: { content: [], totalElements: 0, totalPages: 0, page: 2, size: 10 },
+      });
+
+      await getIncidentsPage({ page: 2, size: 10, text: '', category: null, start: undefined });
+
+      expect(api.get).toHaveBeenCalledWith('/api/v2/incidents', {
+        params: { page: 2, size: 10 },
+      });
+    });
+
+    it('normaliza una respuesta legacy en forma de lista', async () => {
+      const incidents = [{ id: 'a' }, { id: 'b' }];
+      api.get.mockResolvedValueOnce({ data: incidents });
+
+      const result = await getIncidentsPage({ page: 0, size: 10 });
+
+      expect(result).toEqual({
+        content: incidents,
+        totalElements: 2,
+        totalPages: 1,
+        page: 0,
+        size: 10,
+      });
+    });
+
+    it('esta disponible mediante la exportacion default', async () => {
+      api.get.mockResolvedValueOnce({
+        data: { content: [], totalElements: 0, totalPages: 0, page: 0, size: 10 },
+      });
+
+      expect(await incidentService.getIncidentsPage()).toEqual({
+        content: [],
+        totalElements: 0,
+        totalPages: 0,
+        page: 0,
+        size: 10,
+      });
+      expect(api.get).toHaveBeenCalledWith('/api/v2/incidents', { params: {} });
+    });
+  });
+
+  describe('normalizeIncidentPage', () => {
+    it('aporta valores por defecto cuando faltan metadatos', () => {
+      expect(normalizeIncidentPage(undefined, 3, 25)).toEqual({
+        content: [],
+        totalElements: 0,
+        totalPages: 0,
+        page: 3,
+        size: 25,
+      });
+    });
+
+    it('respeta los metadatos devueltos por el servidor', () => {
+      expect(normalizeIncidentPage({
+        content: [{ id: 'x' }],
+        totalElements: 41,
+        totalPages: 5,
+        page: 4,
+        size: 10,
+      })).toEqual({
+        content: [{ id: 'x' }],
+        totalElements: 41,
+        totalPages: 5,
+        page: 4,
+        size: 10,
+      });
+    });
+
+    it('trata una lista vacia como pagina sin elementos', () => {
+      expect(normalizeIncidentPage([], 0, 10)).toEqual({
+        content: [],
+        totalElements: 0,
+        totalPages: 0,
+        page: 0,
+        size: 10,
+      });
+    });
+  });
+
+  describe('getAllIncidents', () => {
+    it('conserva el contrato legacy sin enviar parametros de paginacion', async () => {
+      const incidents = [{ id: 'legacy-1' }];
+      api.get.mockResolvedValueOnce({ data: incidents });
+
+      const result = await getAllIncidents();
+
+      expect(api.get).toHaveBeenCalledWith('/api/v2/incidents');
+      expect(result).toEqual(incidents);
     });
   });
 

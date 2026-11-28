@@ -30,10 +30,10 @@ _Checklist accionable derivada del `plan.md`. Tareas principales y subtareas peq
 - [x] Tests: búsqueda sin parámetros conserva la lista, búsqueda con criterios y paginación devuelve el total correcto, página fuera de rango y tamaño inválido.
 
 ## [ ] 06 · Servicio frontend y adaptador de paginación — depende de 02, 04 y 05 — RF: 7-11 RNF: 4
-- [ ] Añadir `getMapIncidents()` contra `/api/v2/incidents/map`.
-- [ ] Añadir `getIncidentsPage({ page, size, ...filtros })` que use `/incidents` sin filtros y `/incidents/search` con filtros, y normalice siempre a `{ content, totalElements, totalPages, page, size }`.
-- [ ] Mantener `getAllIncidents()` y `searchIncidents()` para consumidores legacy.
-- [ ] Tests: query params, normalización de lista y de página, y compatibilidad de los métodos existentes.
+- [x] Añadir `getMapIncidents()` contra `/api/v2/incidents/map`.
+- [x] Añadir `getIncidentsPage({ page, size, ...filtros })` que use `/incidents` sin filtros y `/incidents/search` con filtros, y normalice siempre a `{ content, totalElements, totalPages, page, size }`.
+- [x] Mantener `getAllIncidents()` y `searchIncidents()` para consumidores legacy.
+- [x] Tests: query params, normalización de lista y de página, y compatibilidad de los métodos existentes.
 
 ## [ ] 07 · Mapa con respuesta ligera y detalle completo — depende de 06 — RF: 1-2-3-4-5
 - [ ] `MapPage` carga con `getMapIncidents()` y adapta los campos del DTO ligero.
