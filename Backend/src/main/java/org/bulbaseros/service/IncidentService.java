@@ -792,6 +792,49 @@ public class IncidentService {
         return incidentMapMapperV2.toDtoList(activeIncidents);
     }
 
+    /**
+     * Recupera una pagina de incidencias activas con el contrato canonico de paginacion (RF-6 a RF-9).
+     * <p>
+     * La pagina es base 0, el tamano por defecto es 10 cuando solo se envia {@code page} y la pagina
+     * por defecto es 0 cuando solo se envia {@code size}. Se ordena por {@code createdAt} descendente
+     * con {@code id} descendente como desempate para garantizar estabilidad entre paginas (NFR-6).
+     * Una pagina fuera de rango devuelve {@code content} vacio con los metadatos reales del total.
+     * </p>
+     *
+     * @param page Numero de pagina basado en 0, o {@code null} para usar la primera.
+     * @param size Cantidad de elementos por pagina, o {@code null} para usar 10.
+     * @return Respuesta paginada con las incidencias activas.
+     * @throws ResponseStatusException con HTTP 400 si {@code page} es negativo o {@code size} esta fuera de [1, 100].
+     */
+    @Transactional(readOnly = true)
+    public PageResponse<IncidentResponseV2> getActiveIncidentsV2(Integer page, Integer size) {
+        Pageable pageable = buildStablePageable(page, size);
+        Page<Incidencia> activePage = incidenciaRepository.findByStatusNotIn(
+                List.of(EstadoIncidencia.CLOSED, EstadoIncidencia.REJECTED), pageable);
+        return incidentMapperV2.toPageResponse(activePage, loadActiveAssignmentsByIncident(activePage.getContent()));
+    }
+
+    /**
+     * Construye el {@link Pageable} con la validacion comun de los listados paginados.
+     *
+     * @param page Numero de pagina recibido, opcional.
+     * @param size Tamano de pagina recibido, opcional.
+     * @return Pageable con pagina base 0, tamano validado y orden estable.
+     * @throws ResponseStatusException con HTTP 400 si los parametros estan fuera de rango.
+     */
+    private Pageable buildStablePageable(Integer page, Integer size) {
+        int effectivePage = page != null ? page : 0;
+        int effectiveSize = size != null ? size : 10;
+        if (effectivePage < 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El parametro page debe ser mayor o igual que 0");
+        }
+        if (effectiveSize < 1 || effectiveSize > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El parametro size debe estar entre 1 y 100");
+        }
+        return PageRequest.of(effectivePage, effectiveSize,
+                Sort.by(Sort.Direction.DESC, "createdAt", "id"));
+    }
+
     @Transactional(readOnly = true)
     public IncidentResponseV2 getIncidentByPublicId(UUID publicId) {
         if (publicId == null) {

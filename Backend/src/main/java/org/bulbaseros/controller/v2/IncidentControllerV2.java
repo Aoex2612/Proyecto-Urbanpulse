@@ -64,9 +64,27 @@ public class IncidentControllerV2 {
         this.userRepository = userRepository;
     }
 
+    /**
+     * Devuelve el listado de incidencias activas, en forma completa o paginada segun los parametros recibidos.
+     * <p>
+     * Sin {@code page} ni {@code size} se conserva el contrato historico (lista completa y sin limite,
+     * ADR-12). Si se envia alguno de los dos, se devuelve un {@link PageResponse} con base 0, tamano
+     * entre 1 y 100 y orden estable por fecha de creacion descendente con identificador como desempate.
+     * Los valores invalidos se rechazan con HTTP 400 y un {@code ErrorResponse} estructurado.
+     * </p>
+     *
+     * @param page Numero de pagina basado en 0 (opcional).
+     * @param size Cantidad de elementos por pagina, entre 1 y 100 (opcional).
+     * @return Lista completa o respuesta paginada segun corresponda.
+     */
     @GetMapping
-    public ResponseEntity<List<IncidentResponseV2>> getActiveIncidents() {
-        return ResponseEntity.ok(incidentService.getActiveIncidentsV2());
+    public ResponseEntity<?> getActiveIncidents(
+            @RequestParam(name = "page", required = false) Integer page,
+            @RequestParam(name = "size", required = false) Integer size) {
+        if (page == null && size == null) {
+            return ResponseEntity.ok(incidentService.getActiveIncidentsV2());
+        }
+        return ResponseEntity.ok(incidentService.getActiveIncidentsV2(page, size));
     }
 
     @GetMapping("/my-incidents")

@@ -21,8 +21,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -102,6 +104,67 @@ class IncidentControllerV2Test {
                 .andExpect(jsonPath("$[0].id").value(publicId.toString()))
                 .andExpect(jsonPath("$[0].title").value("Farola rota"))
                 .andExpect(jsonPath("$[0].status").value("REPORTED"));
+    }
+
+    @Test
+    @WithMockUser(username = "ciudadano@malaga.es", roles = "CITIZEN")
+    @DisplayName("GET /api/v2/incidents con page y size debe retornar una respuesta paginada")
+    void getActiveIncidents_withPagination_shouldReturnPageResponse() throws Exception {
+        UUID publicId = UUID.randomUUID();
+        IncidentResponseV2 incident = IncidentResponseV2.builder()
+                .id(publicId.toString())
+                .title("Farola rota")
+                .category("ALUMBRADO")
+                .latitude(36.7213)
+                .longitude(-4.4214)
+                .status(EstadoIncidencia.REPORTED)
+                .priority(PrioridadIncidencia.MEDIUM)
+                .createdAt(OffsetDateTime.now())
+                .build();
+        PageResponse<IncidentResponseV2> pageResponse = new PageResponse<>(List.of(incident), 1L, 1, 0, 10);
+
+        when(incidentService.getActiveIncidentsV2(0, 10)).thenReturn(pageResponse);
+
+        mockMvc.perform(get("/api/v2/incidents")
+                        .param("page", "0")
+                        .param("size", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id").value(publicId.toString()))
+                .andExpect(jsonPath("$.content[0].title").value("Farola rota"))
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.totalPages").value(1))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(10));
+    }
+
+    @Test
+    @WithMockUser(username = "ciudadano@malaga.es", roles = "CITIZEN")
+    @DisplayName("GET /api/v2/incidents con size invalido debe responder 400 con ErrorResponse")
+    void getActiveIncidents_withInvalidSize_shouldReturnBadRequest() throws Exception {
+        when(incidentService.getActiveIncidentsV2(0, 0)).thenThrow(
+                new ResponseStatusException(HttpStatus.BAD_REQUEST, "El parametro size debe estar entre 1 y 100"));
+
+        mockMvc.perform(get("/api/v2/incidents")
+                        .param("page", "0")
+                        .param("size", "0"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.error").value("400 BAD_REQUEST"))
+                .andExpect(jsonPath("$.message").value("El parametro size debe estar entre 1 y 100"));
+    }
+
+    @Test
+    @WithMockUser(username = "ciudadano@malaga.es", roles = "CITIZEN")
+    @DisplayName("GET /api/v2/incidents con page negativa debe responder 400")
+    void getActiveIncidents_withNegativePage_shouldReturnBadRequest() throws Exception {
+        when(incidentService.getActiveIncidentsV2(-1, 10)).thenThrow(
+                new ResponseStatusException(HttpStatus.BAD_REQUEST, "El parametro page debe ser mayor o igual que 0"));
+
+        mockMvc.perform(get("/api/v2/incidents")
+                        .param("page", "-1")
+                        .param("size", "10"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
     }
 
     @Test

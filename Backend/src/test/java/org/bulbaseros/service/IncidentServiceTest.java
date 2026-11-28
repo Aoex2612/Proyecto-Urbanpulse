@@ -297,6 +297,63 @@ class IncidentServiceTest {
     }
 
     @Test
+    @DisplayName("getActiveIncidentsV2 paginado debe aplicar orden estable por createdAt y id")
+    void shouldReturnActiveIncidentsPageWithStableSort() {
+        Page<Incidencia> page = new PageImpl<>(
+                List.of(testIncident), PageRequest.of(0, 10, Sort.by(Sort.Direction.DESC, "createdAt", "id")), 1);
+        when(incidenciaRepository.findByStatusNotIn(any(), any(Pageable.class))).thenReturn(page);
+        when(tareasRepository.findActiveByIncidentIdsWithDetails(List.of(testIncident.getId())))
+                .thenReturn(List.of());
+
+        PageResponse<IncidentResponseV2> result = incidentService.getActiveIncidentsV2(0, 10);
+
+        assertEquals(1, result.getContent().size());
+        assertEquals(1L, result.getTotalElements());
+        assertEquals(1, result.getTotalPages());
+        assertEquals(0, result.getPage());
+        assertEquals(10, result.getSize());
+
+        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
+        verify(incidenciaRepository).findByStatusNotIn(any(), pageableCaptor.capture());
+        Pageable captured = pageableCaptor.getValue();
+        assertEquals(0, captured.getPageNumber());
+        assertEquals(10, captured.getPageSize());
+        assertEquals(Sort.Direction.DESC, captured.getSort().getOrderFor("createdAt").getDirection());
+        assertEquals(Sort.Direction.DESC, captured.getSort().getOrderFor("id").getDirection());
+    }
+
+    @Test
+    @DisplayName("getActiveIncidentsV2 paginado debe devolver pagina fuera de rango con metadatos coherentes")
+    void shouldReturnEmptyContentForOutOfRangePage() {
+        Page<Incidencia> page = new PageImpl<>(
+                List.of(), PageRequest.of(2, 10, Sort.by(Sort.Direction.DESC, "createdAt", "id")), 25);
+        when(incidenciaRepository.findByStatusNotIn(any(), any(Pageable.class))).thenReturn(page);
+
+        PageResponse<IncidentResponseV2> result = incidentService.getActiveIncidentsV2(2, 10);
+
+        assertTrue(result.getContent().isEmpty());
+        assertEquals(25L, result.getTotalElements());
+        assertEquals(3, result.getTotalPages());
+        assertEquals(2, result.getPage());
+    }
+
+    @Test
+    @DisplayName("getActiveIncidentsV2 paginado debe rechazar page negativa y size fuera de rango")
+    void shouldRejectInvalidPaginationParameters() {
+        ResponseStatusException negativePage = assertThrows(ResponseStatusException.class,
+                () -> incidentService.getActiveIncidentsV2(-1, 10));
+        assertEquals(HttpStatus.BAD_REQUEST, negativePage.getStatusCode());
+
+        ResponseStatusException zeroSize = assertThrows(ResponseStatusException.class,
+                () -> incidentService.getActiveIncidentsV2(0, 0));
+        assertEquals(HttpStatus.BAD_REQUEST, zeroSize.getStatusCode());
+
+        ResponseStatusException largeSize = assertThrows(ResponseStatusException.class,
+                () -> incidentService.getActiveIncidentsV2(0, 101));
+        assertEquals(HttpStatus.BAD_REQUEST, largeSize.getStatusCode());
+    }
+
+    @Test
     @DisplayName("searchIncidentsV2 debe precargar asignaciones en una sola consulta por lote")
     void shouldLoadAssignmentsInSingleBatchForSearchV2() {
         when(incidenciaRepository.findAll(any(Specification.class))).thenReturn(List.of(testIncident));

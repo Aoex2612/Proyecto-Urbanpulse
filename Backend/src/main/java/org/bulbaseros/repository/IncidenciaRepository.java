@@ -43,6 +43,19 @@ public interface IncidenciaRepository extends JpaRepository<Incidencia, Long>, J
     List<Incidencia> findByStatusNotIn(Collection<EstadoIncidencia> statuses);
 
     /**
+     * Recupera de forma paginada las incidencias activas excluyendo los estados indicados.
+     * <p>
+     * El {@link Pageable} recibido debe incluir una ordenacion estable por {@code createdAt}
+     * descendente con {@code id} descendente como desempate (NFR-6).
+     * </p>
+     *
+     * @param statuses Coleccion de estados que deben excluirse del resultado.
+     * @param pageable Paginacion y ordenacion aplicables a la consulta.
+     * @return Pagina de entidades {@link Incidencia} con los estados permitidos.
+     */
+    Page<Incidencia> findByStatusNotIn(Collection<EstadoIncidencia> statuses, Pageable pageable);
+
+    /**
      * Recupera todas las incidencias cuyo estado expresado como cadena de texto no se encuentre
      * en la lista de estados proporcionada.
      * <p>

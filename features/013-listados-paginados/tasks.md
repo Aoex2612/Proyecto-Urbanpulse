@@ -19,10 +19,10 @@ _Checklist accionable derivada del `plan.md`. Tareas principales y subtareas peq
 - [x] Tests: el mapper no invoca el repositorio por elemento y el servicio realiza un número constante de consultas.
 
 ## [ ] 04 · Paginación opcional en `/api/v2/incidents` — depende de 03 — RF: 6-7-8-9 RNF: 4-6
-- [ ] Añadir `Page<Incidencia> findByStatusNotIn(Collection<EstadoIncidencia>, Pageable)` en `IncidenciaRepository`.
-- [ ] Aceptar `page`/`size` opcionales en `getActiveIncidents`; sin parámetros devolver la lista actual y con parámetros devolver `PageResponse`.
-- [ ] Validar `size` entre 1 y 100 y `page` no negativo con error 400 (`ErrorResponse`); aplicar base 0 y orden `createdAt DESC, id DESC`.
-- [ ] Tests: contrato sin parámetros, página válida, página fuera de rango, tamaño inválido y orden estable.
+- [x] Añadir `Page<Incidencia> findByStatusNotIn(Collection<EstadoIncidencia>, Pageable)` en `IncidenciaRepository`.
+- [x] Aceptar `page`/`size` opcionales en `getActiveIncidents`; sin parámetros devolver la lista actual y con parámetros devolver `PageResponse`.
+- [x] Validar `size` entre 1 y 100 y `page` no negativo con error 400 (`ErrorResponse`); aplicar base 0 y orden `createdAt DESC, id DESC`.
+- [x] Tests: contrato sin parámetros, página válida, página fuera de rango, tamaño inválido y orden estable.
 
 ## [ ] 05 · Paginación opcional en `/api/v2/incidents/search` — depende de 03 y 04 — RF: 10-11 RNF: 4-6
 - [ ] Añadir `page`/`size` opcionales a `search` y sobrecargas paginadas en `searchIncidentsV2`.
