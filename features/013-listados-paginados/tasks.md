@@ -3,9 +3,9 @@
 _Checklist accionable derivada del `plan.md`. Tareas principales y subtareas pequeñas y concretas; marca `[x]` al completarlas._
 
 ## [ ] 01 · DTO y mapper ligeros de mapa — RF: 1-2-3-5 RNF: 1-3
-- [ ] Crear `IncidentMapResponseV2` con `id`, `latitude`, `longitude`, `status`, `priority`, `category`, `createdAt` y `title`; sin `description`, `citizenEmail`, `citizenName`, `citizenId`, `urbanAssets`, `urbanContext`, `activeAssignments`, `address`, `district` ni `neighborhood`.
-- [ ] Crear `IncidentMapMapperV2` con `toDto`/`toDtoList`, sin dependencias de repositorios, omitiendo coordenadas nulas o fuera de rango y truncando el título a 80 caracteres con elipsis.
-- [ ] Tests unitarios: campos devueltos, ausencia de datos personales al serializar, omisión de coordenadas inválidas y truncado del título.
+- [x] Crear `IncidentMapResponseV2` con `id`, `latitude`, `longitude`, `status`, `priority`, `category`, `createdAt` y `title`; sin `description`, `citizenEmail`, `citizenName`, `citizenId`, `urbanAssets`, `urbanContext`, `activeAssignments`, `address`, `district` ni `neighborhood`.
+- [x] Crear `IncidentMapMapperV2` con `toDto`/`toDtoList`, sin dependencias de repositorios, omitiendo coordenadas nulas o fuera de rango y truncando el título a 80 caracteres con elipsis.
+- [x] Tests unitarios: campos devueltos, ausencia de datos personales al serializar, omisión de coordenadas inválidas y truncado del título.
 
 ## [ ] 02 · Endpoint ligero `/api/v2/incidents/map` — depende de 01 — RF: 1-2-3-4-5 RNF: 3
 - [ ] Añadir `@GetMapping("/map")` antes de `/{id}` en `IncidentControllerV2`, devolviendo `List<IncidentMapResponseV2>`.
