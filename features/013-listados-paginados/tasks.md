@@ -42,12 +42,12 @@ _Checklist accionable derivada del `plan.md`. Tareas principales y subtareas peq
 - [x] Tests: carga ligera, apertura de detalle completo y conservación de filtros.
 
 ## [ ] 08 · Panel de operador con paginación de servidor — depende de 06 — RF: 12-13-14-15-16 RNF: 5-6
-- [ ] Replicar el patrón de `MyIncidentsPage`: `PAGE_SIZE = 10`, `page`, `totalPages`, `totalElements`.
-- [ ] Cargar solo la página actual y reiniciar en la primera página al aplicar o modificar filtros.
-- [ ] Enviar todos los criterios, incluidas las fechas `start`/`end`, como query params.
-- [ ] Añadir controles de paginación e indicador `aria-live` de carga y de página actual sobre total.
-- [ ] Mantener «Total» con `totalElements` y etiquetar los conteos por estado como correspondientes a la página actual.
-- [ ] Tests: 10 filas por página, cambio de página sin recargar el catálogo, reinicio al filtrar, fechas en servidor e indicador accesible.
+- [x] Replicar el patrón de `MyIncidentsPage`: `PAGE_SIZE = 10`, `page`, `totalPages`, `totalElements`.
+- [x] Cargar solo la página actual y reiniciar en la primera página al aplicar o modificar filtros.
+- [x] Enviar todos los criterios, incluidas las fechas `start`/`end`, como query params.
+- [x] Añadir controles de paginación e indicador `aria-live` de carga y de página actual sobre total.
+- [x] Mantener «Total» con `totalElements` y etiquetar los conteos por estado como correspondientes a la página actual.
+- [x] Tests: 10 filas por página, cambio de página sin recargar el catálogo, reinicio al filtrar, fechas en servidor e indicador accesible.
 
 ## [ ] 09 · Medición y documentación de rendimiento — depende de 02, 04, 05, 07 y 08 — RNF: 1-2
 - [ ] Levantar PostgreSQL, sembrar el conjunto de 4.500 activas y medir payload y latencia de `/map` y de una página de listado.

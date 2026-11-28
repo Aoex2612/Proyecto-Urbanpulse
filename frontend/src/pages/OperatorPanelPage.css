@@ -691,3 +691,44 @@
 .btn-triage-duplicate:hover:not(:disabled) {
   background-color: #d97706;
 }
+
+/* Paginación de servidor del panel de operador */
+.operator-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 16px 20px;
+  background-color: #f8fafc;
+  border-top: 1px solid #e2e8f0;
+}
+
+.operator-pagination .pagination-btn {
+  background-color: #ffffff;
+  color: #0f172a;
+  border: 1px solid #cbd5e1;
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 0.2s ease;
+}
+
+.operator-pagination .pagination-btn:hover:not(:disabled) {
+  background-color: #0ea5e9;
+  color: #ffffff;
+  border-color: #0ea5e9;
+}
+
+.operator-pagination .pagination-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.operator-pagination .pagination-indicator {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: #0f172a;
+}

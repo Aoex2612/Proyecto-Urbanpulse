@@ -5,7 +5,7 @@
  * rechazo y colaboración mediante notas internas y avisos públicos conectados en tiempo real a PostgreSQL.
  */
 
-import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import authService from '../services/authService';
 import incidentService from '../services/incidentService';
@@ -25,15 +25,20 @@ import notificationService from '../services/notificationService';
 import './OperatorPanelPage.css';
 
 /**
+ * Cantidad fija de incidencias por pagina exigida por el panel (RF-12).
+ * @type {number}
+ */
+const PAGE_SIZE = 10;
+
+/**
  * Criterios que se resuelven en servidor y activan la busqueda multicriterio (RF-12).
- * Las fechas se mantienen en cliente.
  * @type {string[]}
  */
 const SERVER_FILTER_KEYS = ['text', 'category', 'status', 'district', 'priority', 'department'];
 
 /**
- * Transforma los criterios de la barra de filtros en parametros de `searchIncidents`.
- * Los valores vacios se envian como `undefined` para que Axios los omita.
+ * Transforma los criterios de la barra de filtros en parametros de `getIncidentsPage`.
+ * Los valores vacios se envian como `undefined` para que el adaptador los omita.
  * El departamento `unassigned` se traduce al flag `unassignedDepartment`.
  *
  * @param {Object} criteria - Criterios emitidos por `IncidentFilterBar`.
@@ -53,6 +58,19 @@ const toSearchParams = (criteria) => ({
 });
 
 /**
+ * Anade el rango de fechas a los criterios de busqueda para que la paginacion y el
+ * filtrado sean coherentes en todas las paginas (H2).
+ *
+ * @param {Object} criteria - Criterios emitidos por `IncidentFilterBar`.
+ * @returns {Object} Parametros completos de la consulta paginada.
+ */
+const toPageParams = (criteria) => ({
+  ...toSearchParams(criteria),
+  start: criteria.startDate || undefined,
+  end: criteria.endDate || undefined,
+});
+
+/**
  * Componente principal del Panel de Operador / Centro de Triaje y Operaciones Urbanas.
  *
  * @returns {import('react').JSX.Element} Vista del panel de operador protegida por RBAC conectada a PostgreSQL.
@@ -64,7 +82,11 @@ export default function OperatorPanelPage() {
   const isAdmin = user?.role === 'ADMIN';
   const canOperateTriage = isAdmin || user?.role === 'OPERATOR';
   const canExecuteFieldWork = isAdmin || isTechnician;
+  // Estado de datos paginados: la pagina se solicita al servidor en cada cambio
   const [incidents, setIncidents] = useState([]);
+  const [page, setPage] = useState(0);
+  const [totalPages, setTotalPages] = useState(1);
+  const [totalElements, setTotalElements] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [feedbackMessage, setFeedbackMessage] = useState(null);
@@ -88,10 +110,9 @@ export default function OperatorPanelPage() {
     department: '',
   });
 
-  // Resultado de la busqueda multicriterio en servidor (null = usar el conjunto completo)
-  const [searchResults, setSearchResults] = useState(null);
+  // Estado de carga de la pagina y control de respuestas obsoletas
   const [isSearching, setIsSearching] = useState(false);
-  const activeSearchRequestIdRef = useRef(0);
+  const activePageRequestIdRef = useRef(0);
 
   // Catalogo de departamentos para el selector interno (no bloqueante)
   const [departments, setDepartments] = useState([]);
@@ -99,31 +120,62 @@ export default function OperatorPanelPage() {
   const canFilterInternal = Boolean(user?.role) && user.role !== 'CITIZEN';
 
   /**
-   * Carga el listado de incidencias activas desde la API backend.
+   * Carga una unica pagina de incidencias desde el servidor, con los filtros vigentes.
+   * <p>
+   * Los resultados obsoletos se descartan para que un cambio rapido de pagina o de filtros
+   * no sobrescriba los datos de la consulta mas reciente (RF-13 y RF-14).
+   * </p>
    *
+   * @param {number} targetPage - Indice de pagina basado en cero.
+   * @param {Object} criteria - Criterios activos de la barra de filtros.
    * @returns {Promise<void>}
    */
-  const fetchIncidents = useCallback(async () => {
+  const fetchIncidents = useCallback(async (targetPage, criteria) => {
+    const requestId = ++activePageRequestIdRef.current;
     setLoading(true);
     setError(null);
+
     try {
-      const data = await incidentService.getAllIncidents();
-      setIncidents(Array.isArray(data) ? data : []);
+      const response = await incidentService.getIncidentsPage({
+        page: targetPage,
+        size: PAGE_SIZE,
+        ...toPageParams(criteria),
+      });
+      if (activePageRequestIdRef.current !== requestId) {
+        return;
+      }
+
+      const content = Array.isArray(response?.content) ? response.content : [];
+      setIncidents(content);
+      setTotalPages(typeof response?.totalPages === 'number' ? response.totalPages : 1);
+      setTotalElements(
+        typeof response?.totalElements === 'number' ? response.totalElements : content.length
+      );
     } catch (err) {
+      logger.error('Error al cargar la pagina de incidencias', {
+        operation: 'getIncidentsPage',
+        page: targetPage,
+        criteria: toPageParams(criteria),
+        error: err,
+      });
+      if (activePageRequestIdRef.current !== requestId) {
+        return;
+      }
       setError(err?.response?.data?.message || 'Error al conectar con la base de datos de incidencias.');
+      setIncidents([]);
+      setTotalPages(0);
+      setTotalElements(0);
     } finally {
-      setLoading(false);
+      if (activePageRequestIdRef.current === requestId) {
+        setLoading(false);
+        setIsSearching(false);
+      }
     }
   }, []);
 
+  // Carga de catalogos auxiliares, independiente de la paginacion
   useEffect(() => {
     let isMounted = true;
-
-    Promise.resolve().then(() => {
-      if (isMounted) {
-        fetchIncidents();
-      }
-    });
 
     // Catalogo de departamentos solo para roles internos (requiere autenticacion)
     if (canFilterInternal && typeof triageService.getDepartments === 'function') {
@@ -166,58 +218,56 @@ export default function OperatorPanelPage() {
     return () => {
       isMounted = false;
     };
-  }, [fetchIncidents, canOperateTriage, canFilterInternal]);
+  }, [canOperateTriage, canFilterInternal]);
 
-  // Criterios "de servidor" activos; las fechas se filtran en cliente
-  const hasServerCriteria = SERVER_FILTER_KEYS.some((key) => filterCriteria[key]);
-
+  /**
+   * Aplica nuevos criterios y reinicia la navegacion a la primera pagina (RF-14).
+   *
+   * @param {Object} criteria - Criterios emitidos por `IncidentFilterBar`.
+   * @returns {void}
+   */
   const handleFilterChange = useCallback((criteria) => {
-    const hasServer = SERVER_FILTER_KEYS.some((key) => criteria[key]);
-    if (hasServer) {
-      setIsSearching(true);
-      setSearchResults(null);
-    } else {
-      setIsSearching(false);
-      setSearchResults(null);
-    }
+    const hasCriteria =
+      SERVER_FILTER_KEYS.some((key) => criteria[key]) || criteria.startDate || criteria.endDate;
+    setIsSearching(Boolean(hasCriteria));
+    setPage(0);
     setFilterCriteria(criteria);
   }, []);
 
-  // Busqueda multicriterio con debounce de 300 ms, control de estado de carga y descarte de respuestas obsoletas
+  /**
+   * Consulta la pagina vigente con debounce de 300 ms. El mismo efecto sirve para cambios
+   * de pagina y de filtros, de modo que nunca se descarga el catalogo completo (RF-13).
+   */
   useEffect(() => {
-    if (!hasServerCriteria) {
-      activeSearchRequestIdRef.current += 1;
-      return undefined;
-    }
-
-    const requestId = ++activeSearchRequestIdRef.current;
-
     const timer = setTimeout(() => {
-      incidentService
-        .searchIncidents(toSearchParams(filterCriteria))
-        .then((data) => {
-          if (activeSearchRequestIdRef.current === requestId) {
-            setSearchResults(Array.isArray(data) ? data : []);
-            setIsSearching(false);
-          }
-        })
-        .catch((err) => {
-          logger.error('Error en la busqueda multicriterio de incidencias', {
-            operation: 'searchIncidents',
-            criteria: toSearchParams(filterCriteria),
-            error: err,
-          });
-          if (activeSearchRequestIdRef.current === requestId) {
-            setSearchResults(null);
-            setIsSearching(false);
-          }
-        });
+      fetchIncidents(page, filterCriteria);
     }, 300);
 
     return () => {
       clearTimeout(timer);
     };
-  }, [hasServerCriteria, filterCriteria]);
+  }, [fetchIncidents, page, filterCriteria]);
+
+  /**
+   * Retrocede una pagina, respetando los limites del resultado (RF-16).
+   *
+   * @returns {void}
+   */
+  const handlePreviousPage = () => {
+    setPage((current) => Math.max(0, current - 1));
+  };
+
+  /**
+   * Avanza una pagina, respetando los limites del resultado (RF-16).
+   *
+   * @returns {void}
+   */
+  const handleNextPage = () => {
+    setPage((current) => current + 1);
+  };
+
+  const isPreviousDisabled = page === 0 || loading;
+  const isNextDisabled = page >= (totalPages > 0 ? totalPages - 1 : 0) || loading;
 
   /**
    * Manejador para el cierre de sesión seguro del operador.
@@ -454,62 +504,7 @@ export default function OperatorPanelPage() {
     return incident.assignments.filter((a) => a.isActive !== false);
   };
 
-  // Incidencias filtradas según los criterios de IncidentFilterBar (HU19)
-  const displayedIncidents = useMemo(() => {
-    // Fallback resiliente: si no hay criterios de servidor o la busqueda falla, se usa el conjunto completo
-    const baseIncidents = (hasServerCriteria ? searchResults : null) ?? incidents;
-    return baseIncidents.filter((incident) => {
-      if (filterCriteria.text) {
-        const q = filterCriteria.text.toLowerCase();
-        const matchTitle = (incident.title || '').toLowerCase().includes(q);
-        const matchDesc = (incident.description || '').toLowerCase().includes(q);
-        if (!matchTitle && !matchDesc) return false;
-      }
-      if (filterCriteria.category && incident.category !== filterCriteria.category) {
-        return false;
-      }
-      if (filterCriteria.status && incident.status !== filterCriteria.status) {
-        return false;
-      }
-      if (filterCriteria.district) {
-        const incidentDistrict = (incident.district || '').trim().toLowerCase();
-        if (!incidentDistrict || incidentDistrict !== filterCriteria.district.trim().toLowerCase()) {
-          return false;
-        }
-      }
-      if (filterCriteria.priority && incident.priority !== filterCriteria.priority) {
-        return false;
-      }
-      if (filterCriteria.department) {
-        const activeAssignments = (
-          incident.activeAssignments ||
-          incident.assignments ||
-          []
-        ).filter((a) => a.isActive !== false);
-        if (filterCriteria.department === 'unassigned') {
-          if (activeAssignments.length > 0) return false;
-        } else if (
-          !activeAssignments.some(
-            (a) => String(a.departmentId) === String(filterCriteria.department)
-          )
-        ) {
-          return false;
-        }
-      }
-      if (filterCriteria.startDate) {
-        const created = new Date(incident.createdAt);
-        const start = new Date(filterCriteria.startDate);
-        if (created < start) return false;
-      }
-      if (filterCriteria.endDate) {
-        const created = new Date(incident.createdAt);
-        const end = new Date(filterCriteria.endDate);
-        end.setHours(23, 59, 59, 999);
-        if (created > end) return false;
-      }
-      return true;
-    });
-  }, [incidents, searchResults, hasServerCriteria, filterCriteria]);
+  // El servidor aplica los filtros y solo devuelve la pagina solicitada (RF-13 y RF-14).
 
   return (
     <div className="operator-container">
@@ -558,26 +553,26 @@ export default function OperatorPanelPage() {
                 <span className="stat-number">
                   {incidents.filter((i) => ['ASSIGNED', 'REOPENED'].includes(i.status)).length}
                 </span>
-                <span className="stat-help">Asignadas para campo</span>
+                <span className="stat-help">En la página actual</span>
               </div>
               <div className="stat-card">
                 <span className="stat-label">En Intervención</span>
                 <span className="stat-number">
                   {incidents.filter((i) => i.status === 'IN_PROGRESS').length}
                 </span>
-                <span className="stat-help">Trabajos en curso</span>
+                <span className="stat-help">En la página actual</span>
               </div>
               <div className="stat-card">
                 <span className="stat-label">Resueltas</span>
                 <span className="stat-number">
                   {incidents.filter((i) => ['RESOLVED', 'CLOSED'].includes(i.status)).length}
                 </span>
-                <span className="stat-help">Completadas en campo</span>
+                <span className="stat-help">En la página actual</span>
               </div>
               <div className="stat-card">
-                <span className="stat-label">Total Asignadas</span>
-                <span className="stat-number">{incidents.length}</span>
-                <span className="stat-help">Incidencias en tu cola</span>
+                <span className="stat-label">Total de resultados</span>
+                <span className="stat-number">{totalElements}</span>
+                <span className="stat-help">Según filtros aplicados</span>
               </div>
             </div>
           ) : (
@@ -587,7 +582,7 @@ export default function OperatorPanelPage() {
                 <span className="stat-number">
                   {incidents.filter((i) => i.status === 'REPORTED').length}
                 </span>
-                <span className="stat-help">Reportadas sin validar</span>
+                <span className="stat-help">En la página actual</span>
               </div>
               <div className="stat-card">
                 <span className="stat-label">En Tramitación</span>
@@ -597,19 +592,19 @@ export default function OperatorPanelPage() {
                       .length
                   }
                 </span>
-                <span className="stat-help">Equipos de campo asignados</span>
+                <span className="stat-help">En la página actual</span>
               </div>
               <div className="stat-card">
                 <span className="stat-label">Resueltas / Cerradas</span>
                 <span className="stat-number">
                   {incidents.filter((i) => ['RESOLVED', 'CLOSED'].includes(i.status)).length}
                 </span>
-                <span className="stat-help">Validaciones completadas</span>
+                <span className="stat-help">En la página actual</span>
               </div>
               <div className="stat-card">
-                <span className="stat-label">Total en BD</span>
-                <span className="stat-number">{incidents.length}</span>
-                <span className="stat-help">Incidencias registradas</span>
+                <span className="stat-label">Total de resultados</span>
+                <span className="stat-number">{totalElements}</span>
+                <span className="stat-help">Según filtros aplicados</span>
               </div>
             </div>
           )}
@@ -621,7 +616,7 @@ export default function OperatorPanelPage() {
             <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
               <button
                 type="button"
-                onClick={fetchIncidents}
+                onClick={() => fetchIncidents(page, filterCriteria)}
                 className="back-to-home-link"
                 style={{ cursor: 'pointer', padding: '4px 10px', fontSize: '13px' }}
                 title="Refrescar listado desde PostgreSQL"
@@ -649,13 +644,20 @@ export default function OperatorPanelPage() {
             onFilterChange={handleFilterChange}
             userRole={user?.role}
             departments={departments}
-            hasResults={displayedIncidents.length > 0}
+            hasResults={loading || isSearching || incidents.length > 0}
             isLoading={isSearching}
           />
 
           {loading ? (
-            <div style={{ padding: '32px', textAlign: 'center', color: '#6b7280' }}>
-              <p>Cargando incidencias desde PostgreSQL...</p>
+            <div
+              className="operator-loading"
+              style={{ padding: '32px', textAlign: 'center', color: '#6b7280' }}
+              role="status"
+              aria-live="polite"
+            >
+              <p>
+                Cargando página {page + 1} de {Math.max(totalPages, 1)} de incidencias...
+              </p>
             </div>
           ) : error ? (
             <div
@@ -672,7 +674,7 @@ export default function OperatorPanelPage() {
               </p>
               <button
                 type="button"
-                onClick={fetchIncidents}
+                onClick={() => fetchIncidents(page, filterCriteria)}
                 style={{ marginTop: '8px', padding: '6px 12px', cursor: 'pointer' }}
               >
                 Reintentar
@@ -701,7 +703,7 @@ export default function OperatorPanelPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {displayedIncidents.map((incident) => {
+                  {incidents.map((incident) => {
                     const activeAssignments = getActiveAssignments(incident);
                     const isProcessing = updatingId === incident.id;
 
@@ -949,6 +951,35 @@ export default function OperatorPanelPage() {
                 </tbody>
               </table>
             </div>
+          )}
+
+          {/* Controles de paginacion de servidor (RF-13, RF-15 y RF-16) */}
+          {!loading && !error && incidents.length > 0 && (
+            <nav className="operator-pagination" aria-label="Paginación de incidencias">
+              <button
+                type="button"
+                className="pagination-btn"
+                onClick={handlePreviousPage}
+                disabled={isPreviousDisabled}
+                aria-label="Página anterior"
+              >
+                &larr; Página anterior
+              </button>
+
+              <span className="pagination-indicator" aria-live="polite">
+                {`Página ${page + 1} de ${Math.max(totalPages, 1)} · ${totalElements} resultados`}
+              </span>
+
+              <button
+                type="button"
+                className="pagination-btn"
+                onClick={handleNextPage}
+                disabled={isNextDisabled}
+                aria-label="Página siguiente"
+              >
+                Página siguiente &rarr;
+              </button>
+            </nav>
           )}
         </section>
       </main>
