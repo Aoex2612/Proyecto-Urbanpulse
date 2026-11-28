@@ -52,7 +52,9 @@ _Checklist accionable derivada del `plan.md`. Tareas principales y subtareas peq
 ## [ ] 09 · Medición y documentación de rendimiento — depende de 02, 04, 05, 07 y 08 — RNF: 1-2
 - [ ] Levantar PostgreSQL, sembrar el conjunto de 4.500 activas y medir payload y latencia de `/map` y de una página de listado.
 - [ ] Registrar antes/después y veredicto de NFR-1 y NFR-2 en `docs/rendimiento/experimento-4-baseline-frontend.md`.
-- [ ] Redactar `docs/013-listados-paginados/01-tarea.md` … `09-tarea.md` con decisiones y problemas encontrados.
+- [x] Redactar `docs/013-listados-paginados/01-tarea.md` … `09-tarea.md` con decisiones y problemas encontrados.
+
+  > Nota: la medición real (subtareas 1 y 2) queda bloqueada porque PostgreSQL no está accesible en este entorno. Registrado en `docs/rendimiento/experimento-4-baseline-frontend.md` §9; NFR-1 y NFR-2 permanecen como «no medidos».
 
 ## [ ] 10 · Validación final contra los criterios de aceptación — depende de 01–09
 - [ ] Validar RF-1 a RF-18, NFR-1 a NFR-6 y los casos límite de `spec.md` (fase `sdd-validate`, no se ejecuta en subagente).

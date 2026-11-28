@@ -1,6 +1,6 @@
 # Experimento 4: Línea base de rendimiento del frontend (Issue #60)
 
-**Estado:** línea base de API v2, bundle y cobertura completada; métricas de navegador pendientes de ejecución.
+**Estado:** línea base de API v2, bundle y cobertura completada; métricas de navegador pendientes. Medición «después» de la Spec 013 intentada el 2026-11-28 y bloqueada porque PostgreSQL no está accesible en el entorno (sección 9).
 
 **Fecha de definición:** 2026-11-26
 
@@ -182,3 +182,44 @@ Los umbrales se fijan a partir de la línea base medida y se confirmarán tras l
 * La base aislada contiene 4.500 incidencias activas de 5.000 totales; las cifras se etiquetan con ese valor y no como «5.000 activas».
 * La agrupación de marcadores (ADR-11) y la paginación (ADR-12) se medirán por separado y también de forma combinada, porque afectan a ejes distintos: DOM frente a payload.
 * Este documento no incluye cambios de código de producto; es un protocolo de medición y un registro de resultados.
+
+## 9. Medición «después» de la Spec 013 (2026-11-28)
+
+**Resultado: no medido.** Se intentó repetir la medición de API con el mismo protocolo de la sección 6.1, pero el entorno no dispone de una instancia PostgreSQL funcional. No se han inventado cifras ni se ha reetiquetado la línea base como resultado posterior.
+
+### 9.1. Intentos y evidencia
+
+| Acción | Resultado |
+| :--- | :--- |
+| `docker compose ps` | Sin contenedores del proyecto. |
+| `docker version --format "{{.Server.Version}}"` | Sin respuesta; comando terminado por timeout tras 120 s. |
+| Conexión TCP a `127.0.0.1:5432` | Puerto abierto, pero no responde al protocolo PostgreSQL. |
+| `mvn spring-boot:run` con `application.properties` | Fallo al iniciar: `Failed to initialize JPA EntityManagerFactory` → `org.postgresql.util.PSQLException: El intento de conexión falló`, causado por `java.io.EOFException` en `PGStream.receiveChar` durante la negociación SSL. |
+| Verificación de 5.000 totales / 4.500 activas | No realizada: no hay cliente `psql` ni conexión JDBC válida. |
+
+El backend quedó detenido tras el fallo; no se modificó ningún dato ni fichero de configuración versionado.
+
+### 9.2. Estado de los umbrales de la Spec 013
+
+| Criterio | Umbral | Estado tras la implementación |
+| :--- | :--- | :--- |
+| NFR-1 — payload de `/api/v2/incidents/map` | < 1 MB sin comprimir para 4.500 activas | **No medido** (BD no disponible). |
+| NFR-2 — p95 de `/api/v2/incidents/map` | < 1.000 ms en entorno local | **No medido** (BD no disponible). |
+| NFR-3 — ausencia de PII y colecciones en `/map` | 0 apariciones de `citizenEmail`, `activeAssignments`, `urbanAssets`, etc. | Verificado por tests de contrato y serialización (`IncidentMapResponseV2Test`, `IncidentControllerV2Test`). |
+| NFR-4 / NFR-6 — paginación aditiva y estable | Sin `page`/`size` conserva la lista; con parámetros devuelve `PageResponse` ordenado | Verificado por tests de controlador, servicio y adaptador frontend. |
+| NFR-5 — consultas constantes en el listado | 1–2 consultas frente a 4.502 `seq_scan` | Verificado por tests de mapper/servicio con número constante de consultas; **no** reconfirmado con `pg_stat_user_tables`. |
+| Panel de operador | 10 filas por página, sin descarga completa | Verificado por tests de `OperatorPanelPage` (25 tests) y por inspección del adaptador `getIncidentsPage`. |
+| Métricas de navegador de la sección 6.3 | TTI, LCP, DOM, memoria, FPS | Siguen pendientes por las mismas razones que en la línea base: sin automatización de Chrome instalada. |
+
+### 9.3. Cómo completar la medición
+
+Cuando Docker Desktop y PostgreSQL estén disponibles:
+
+1. `docker compose up -d` y verificar `docker compose ps` en estado `healthy`.
+2. Confirmar 5.000 incidencias totales, 4.500 activas y 0 sin coordenadas sobre la base aislada `urban_pulse_baseline`.
+3. Arrancar el backend con `SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/urban_pulse_baseline`.
+4. Repetir siete veces `GET /api/v2/incidents/map`, `GET /api/v2/incidents?page=0&size=10` y `GET /api/v2/incidents/search?category=ALUMBRADO&page=0&size=10`; registrar mediana, p95 por percentil nearest-rank y payload.
+5. Reiniciar `pg_stat_user_tables` y repetir una petición al listado completo para confirmar que `seq_scan` sobre `assignments` ya no crece por incidencia.
+6. Sustituir «No medido» en la tabla 9.2 por las cifras obtenidas y añadir el veredicto de NFR-1 y NFR-2.
+
+La comparación sigue siendo válida solo si se usa el mismo dataset, equipo y método que la sección 6.1.

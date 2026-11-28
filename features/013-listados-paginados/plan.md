@@ -135,6 +135,8 @@ Medición local realizada el 2026-11-26 contra el backend en `http://localhost:8
 
 **Nota:** las cifras de payload y latencia se obtuvieron en local, con la JVM en caliente y sin concurrencia. No sustituyen a la medición k6 de `docs/rendimiento/experimento-1-baseline.md`; sirven para comparar antes/después con el mismo equipo y método. El detalle del protocolo está en `docs/rendimiento/experimento-4-baseline-frontend.md`.
 
+**Estado de la medición posterior (2026-11-28):** intentada contra PostgreSQL local, pero bloqueada porque el puerto 5432 no habla el protocolo PostgreSQL (`EOFException` durante la negociación SSL) y Docker no responde. NFR-1 y NFR-2 quedan registrados como **no medidos**, sin cifras estimadas; NFR-3, NFR-4, NFR-5 y NFR-6 están cubiertos por pruebas automatizadas. Véase la sección 9 de `docs/rendimiento/experimento-4-baseline-frontend.md`.
+
 ## Riesgos
 
 - **Riesgo: romper consumidores al cambiar la forma de respuesta.** Mitigación: sin `page`/`size` se conserva la lista actual; pruebas de contrato para ambas formas.
