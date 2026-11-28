@@ -69,6 +69,7 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -280,6 +281,33 @@ class IncidentServiceTest {
         verify(incidenciaRepository).findByStatusNotIn(any());
         verify(incidentMapMapperV2).toDtoList(activeIncidents);
         verifyNoInteractions(tareasRepository, urbanAssetService, externalContextService);
+    }
+
+    @Test
+    @DisplayName("getActiveIncidentsV2 debe precargar asignaciones en una sola consulta por lote")
+    void shouldLoadAssignmentsInSingleBatchForActiveIncidentsV2() {
+        when(incidenciaRepository.findByStatusNotIn(any())).thenReturn(List.of(testIncident));
+        when(tareasRepository.findActiveByIncidentIdsWithDetails(List.of(testIncident.getId())))
+                .thenReturn(List.of());
+
+        List<IncidentResponseV2> result = incidentService.getActiveIncidentsV2();
+
+        assertEquals(1, result.size());
+        verify(tareasRepository, times(1)).findActiveByIncidentIdsWithDetails(List.of(testIncident.getId()));
+    }
+
+    @Test
+    @DisplayName("searchIncidentsV2 debe precargar asignaciones en una sola consulta por lote")
+    void shouldLoadAssignmentsInSingleBatchForSearchV2() {
+        when(incidenciaRepository.findAll(any(Specification.class))).thenReturn(List.of(testIncident));
+        when(tareasRepository.findActiveByIncidentIdsWithDetails(List.of(testIncident.getId())))
+                .thenReturn(List.of());
+
+        List<IncidentResponseV2> result = incidentService.searchIncidentsV2(
+                null, null, null, null, null, null, null, null, false, null);
+
+        assertEquals(1, result.size());
+        verify(tareasRepository, times(1)).findActiveByIncidentIdsWithDetails(List.of(testIncident.getId()));
     }
 
     @Test

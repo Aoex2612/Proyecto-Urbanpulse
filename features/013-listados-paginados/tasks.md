@@ -13,10 +13,10 @@ _Checklist accionable derivada del `plan.md`. Tareas principales y subtareas peq
 - [x] Tests de controlador y de contrato: 200, campos esperados, ausencia de `citizenEmail` y de colecciones.
 
 ## [ ] 03 · Eliminación del N+1 en el mapeo de listados — RF: 18 RNF: 5
-- [ ] Añadir consulta por lote en `TareasRepository` para cargar asignaciones activas de un conjunto de incidencias con `JOIN FETCH` de departamento, técnico y asignador.
-- [ ] Añadir sobrecargas en `IncidentMapperV2` que reciban las tareas ya precargadas y no consulten el repositorio por incidencia.
-- [ ] Precargar asignaciones en una sola consulta en `getActiveIncidentsV2`, `searchIncidentsV2` y `getMyIncidentsV2`, manteniendo el método actual para el detalle puntual.
-- [ ] Tests: el mapper no invoca el repositorio por elemento y el servicio realiza un número constante de consultas.
+- [x] Añadir consulta por lote en `TareasRepository` para cargar asignaciones activas de un conjunto de incidencias con `JOIN FETCH` de departamento, técnico y asignador.
+- [x] Añadir sobrecargas en `IncidentMapperV2` que reciban las tareas ya precargadas y no consulten el repositorio por incidencia.
+- [x] Precargar asignaciones en una sola consulta en `getActiveIncidentsV2`, `searchIncidentsV2` y `getMyIncidentsV2`, manteniendo el método actual para el detalle puntual.
+- [x] Tests: el mapper no invoca el repositorio por elemento y el servicio realiza un número constante de consultas.
 
 ## [ ] 04 · Paginación opcional en `/api/v2/incidents` — depende de 03 — RF: 6-7-8-9 RNF: 4-6
 - [ ] Añadir `Page<Incidencia> findByStatusNotIn(Collection<EstadoIncidencia>, Pageable)` en `IncidenciaRepository`.

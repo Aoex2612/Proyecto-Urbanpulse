@@ -771,7 +771,7 @@ public class IncidentService {
         List<Incidencia> activeIncidents = incidenciaRepository.findByStatusNotIn(
                 List.of(EstadoIncidencia.CLOSED, EstadoIncidencia.REJECTED)
         );
-        return incidentMapperV2.toDtoList(activeIncidents);
+        return incidentMapperV2.toDtoList(activeIncidents, loadActiveAssignmentsByIncident(activeIncidents));
     }
 
     /**
@@ -859,7 +859,8 @@ public class IncidentService {
             pageResult = incidenciaRepository.findAll(spec, pageable);
         }
 
-        return incidentMapperV2.toPageResponse(pageResult);
+        return incidentMapperV2.toPageResponse(pageResult,
+                loadActiveAssignmentsByIncident(pageResult.getContent()));
     }
 
     @Transactional
@@ -901,7 +902,7 @@ public class IncidentService {
                                                      EstadoIncidencia status, boolean includeStatus) {
         Specification<Incidencia> spec = IncidentSpecifications.build(text, category, start, end, status, includeStatus);
         List<Incidencia> results = incidenciaRepository.findAll(spec);
-        return incidentMapperV2.toDtoList(results);
+        return incidentMapperV2.toDtoList(results, loadActiveAssignmentsByIncident(results));
     }
 
     /**
@@ -944,6 +945,39 @@ public class IncidentService {
         IncidentFilterCriteria criteria = buildFilterCriteria(text, category, start, end, status, district,
                 priority, departmentId, unassignedDepartment, internalAccess);
         List<Incidencia> results = incidenciaRepository.findAll(IncidentSpecifications.build(criteria));
-        return incidentMapperV2.toDtoList(results);
+        return incidentMapperV2.toDtoList(results, loadActiveAssignmentsByIncident(results));
+    }
+
+    /**
+     * Precarga en una sola consulta las asignaciones activas de un conjunto de incidencias.
+     * <p>
+     * El resultado se agrupa por identificador numerico de incidencia para que el mapper pueda
+     * resolver {@code activeAssignments} sin consultar el repositorio una vez por elemento (RF-18, RNF-5).
+     * Si no hay repositorio de tareas o no hay incidencias, se devuelve un mapa vacio y el mapper
+     * tampoco realiza consultas adicionales.
+     * </p>
+     *
+     * @param incidents Incidencias del listado o de la pagina que se van a mapear.
+     * @return Mapa de asignaciones activas por identificador de incidencia, vacio si no hay resultados.
+     */
+    private Map<Long, List<Tareas>> loadActiveAssignmentsByIncident(List<Incidencia> incidents) {
+        if (tareasRepository == null || incidents == null || incidents.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<Long> incidentIds = incidents.stream()
+                .filter(incident -> incident != null && incident.getId() != null)
+                .map(Incidencia::getId)
+                .distinct()
+                .toList();
+        if (incidentIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<Tareas> activeTasks = tareasRepository.findActiveByIncidentIdsWithDetails(incidentIds);
+        if (activeTasks == null || activeTasks.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        return activeTasks.stream()
+                .filter(task -> task != null && task.getIncident() != null && task.getIncident().getId() != null)
+                .collect(Collectors.groupingBy(task -> task.getIncident().getId()));
     }
 }
