@@ -8,9 +8,9 @@ _Checklist accionable derivada del `plan.md`. Tareas principales y subtareas peq
 - [x] Tests unitarios: campos devueltos, ausencia de datos personales al serializar, omisión de coordenadas inválidas y truncado del título.
 
 ## [ ] 02 · Endpoint ligero `/api/v2/incidents/map` — depende de 01 — RF: 1-2-3-4-5 RNF: 3
-- [ ] Añadir `@GetMapping("/map")` antes de `/{id}` en `IncidentControllerV2`, devolviendo `List<IncidentMapResponseV2>`.
-- [ ] Añadir `getActiveIncidentsMapV2()` con `@Transactional(readOnly = true)` en `IncidentService`, reutilizando `findByStatusNotIn(CLOSED, REJECTED)` y el mapper ligero.
-- [ ] Tests de controlador y de contrato: 200, campos esperados, ausencia de `citizenEmail` y de colecciones.
+- [x] Añadir `@GetMapping("/map")` antes de `/{id}` en `IncidentControllerV2`, devolviendo `List<IncidentMapResponseV2>`.
+- [x] Añadir `getActiveIncidentsMapV2()` con `@Transactional(readOnly = true)` en `IncidentService`, reutilizando `findByStatusNotIn(CLOSED, REJECTED)` y el mapper ligero.
+- [x] Tests de controlador y de contrato: 200, campos esperados, ausencia de `citizenEmail` y de colecciones.
 
 ## [ ] 03 · Eliminación del N+1 en el mapeo de listados — RF: 18 RNF: 5
 - [ ] Añadir consulta por lote en `TareasRepository` para cargar asignaciones activas de un conjunto de incidencias con `JOIN FETCH` de departamento, técnico y asignador.

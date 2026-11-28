@@ -14,6 +14,7 @@ import org.bulbaseros.entity.CambiosEstado;
 import org.bulbaseros.entity.Departamento;
 import org.bulbaseros.entity.EstadoIncidencia;
 import org.bulbaseros.entity.Incidencia;
+import org.bulbaseros.dto.v2.IncidentMapResponseV2;
 import org.bulbaseros.dto.v2.IncidentResponseV2;
 import org.bulbaseros.dto.v2.IncidentStatusResponseV2;
 import org.bulbaseros.dto.v2.StatusChangeResponseV2;
@@ -22,6 +23,7 @@ import org.bulbaseros.entity.Usuario;
 import org.bulbaseros.exception.IncidentNotFoundException;
 import org.bulbaseros.mappers.IncidentMapper;
 import org.bulbaseros.mappers.IncidentMapperV2;
+import org.bulbaseros.mappers.IncidentMapMapperV2;
 import org.bulbaseros.mappers.StatusChangeMapper;
 import org.bulbaseros.mappers.StatusChangeMapperV2;
 
@@ -114,6 +116,15 @@ public class IncidentService {
     private final StatusChangeMapperV2 statusChangeMapperV2;
 
     /**
+     * Mapeador opcional de incidencias al DTO ligero de mapa {@link IncidentMapResponseV2}.
+     * <p>
+     * Se usa exclusivamente en la ruta {@code /api/v2/incidents/map} para evitar resolver
+     * asignaciones u otras relaciones derivadas. Si no se inyecta, se instancia uno por defecto.
+     * </p>
+     */
+    private final IncidentMapMapperV2 incidentMapMapperV2;
+
+    /**
      * Repositorio opcional de departamentos municipales para la resolucion de identificadores publicos (UUID) en API v2.
      */
     private final DepartamentoRepository departamentoRepository;
@@ -152,6 +163,7 @@ public class IncidentService {
      * @param incidentMapperV2           Mapeador opcional de incidencias a DTOs v2.
      * @param statusChangeMapperV2       Mapeador opcional de cambios de estado a DTOs v2.
      * @param departamentoRepository     Repositorio opcional de departamentos municipales (resolucion de UUID en API v2).
+     * @param incidentMapMapperV2        Mapeador opcional de incidencias al DTO ligero del mapa v2.
      */
     @Autowired
     public IncidentService(IncidenciaRepository incidenciaRepository,
@@ -167,7 +179,8 @@ public class IncidentService {
                            @Autowired(required = false) DuplicateDetectionService duplicateDetectionService,
                            @Autowired(required = false) IncidentMapperV2 incidentMapperV2,
                            @Autowired(required = false) StatusChangeMapperV2 statusChangeMapperV2,
-                           @Autowired(required = false) DepartamentoRepository departamentoRepository) {
+                           @Autowired(required = false) DepartamentoRepository departamentoRepository,
+                           @Autowired(required = false) IncidentMapMapperV2 incidentMapMapperV2) {
         this.incidenciaRepository = incidenciaRepository;
         this.cambiosEstadoRepository = cambiosEstadoRepository;
         this.userRepository = userRepository;
@@ -182,6 +195,7 @@ public class IncidentService {
         this.incidentMapperV2 = incidentMapperV2 != null ? incidentMapperV2 : new IncidentMapperV2();
         this.statusChangeMapperV2 = statusChangeMapperV2 != null ? statusChangeMapperV2 : new StatusChangeMapperV2();
         this.departamentoRepository = departamentoRepository;
+        this.incidentMapMapperV2 = incidentMapMapperV2 != null ? incidentMapMapperV2 : new IncidentMapMapperV2();
     }
 
     public IncidentService(IncidenciaRepository incidenciaRepository,
@@ -190,7 +204,7 @@ public class IncidentService {
                            IncidentMapper incidentMapper,
                            StatusChangeMapper statusChangeMapper,
                            MalagaOpenDataService malagaOpenDataService) {
-        this(incidenciaRepository, cambiosEstadoRepository, userRepository, incidentMapper, statusChangeMapper, malagaOpenDataService, null, null, null, null, null, null, null, null);
+        this(incidenciaRepository, cambiosEstadoRepository, userRepository, incidentMapper, statusChangeMapper, malagaOpenDataService, null, null, null, null, null, null, null, null, null);
     }
 
     /**
@@ -758,6 +772,24 @@ public class IncidentService {
                 List.of(EstadoIncidencia.CLOSED, EstadoIncidencia.REJECTED)
         );
         return incidentMapperV2.toDtoList(activeIncidents);
+    }
+
+    /**
+     * Recupera las incidencias activas en el DTO ligero destinado a la cartografia (RF-1 a RF-5).
+     * <p>
+     * Solo se consultan los estados no finales y se mapead con {@link IncidentMapMapperV2}, que no
+     * resuelve asignaciones, activos, contexto externo ni datos personales del ciudadano.
+     * Las incidencias sin coordenadas validas quedan excluidas por el mapper.
+     * </p>
+     *
+     * @return Lista de DTOs ligeros {@link IncidentMapResponseV2} de las incidencias activas.
+     */
+    @Transactional(readOnly = true)
+    public List<IncidentMapResponseV2> getActiveIncidentsMapV2() {
+        List<Incidencia> activeIncidents = incidenciaRepository.findByStatusNotIn(
+                List.of(EstadoIncidencia.CLOSED, EstadoIncidencia.REJECTED)
+        );
+        return incidentMapMapperV2.toDtoList(activeIncidents);
     }
 
     @Transactional(readOnly = true)

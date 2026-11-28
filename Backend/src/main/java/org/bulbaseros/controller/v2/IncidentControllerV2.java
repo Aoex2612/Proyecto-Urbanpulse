@@ -7,6 +7,7 @@ import org.bulbaseros.dto.ReverseGeocodeResponse;
 import org.bulbaseros.dto.UpdateIncidentStatusRequest;
 import org.bulbaseros.dto.v2.AttachmentResponseV2;
 import org.bulbaseros.dto.v2.IncidentAssetResponseV2;
+import org.bulbaseros.dto.v2.IncidentMapResponseV2;
 import org.bulbaseros.dto.v2.IncidentResponseV2;
 import org.bulbaseros.dto.v2.IncidentStatusResponseV2;
 import org.bulbaseros.dto.v2.StatusChangeResponseV2;
@@ -90,6 +91,24 @@ public class IncidentControllerV2 {
             return ResponseEntity.ok(new ReverseGeocodeResponse(null, null, null));
         }
         return ResponseEntity.ok(malagaOpenDataService.resolveLocation(latitude, longitude));
+    }
+
+    /**
+     * Recupera las incidencias activas en un formato ligero destinado a la representacion cartografica.
+     * <p>
+     * Excluye los estados finales del ciclo de vida ({@link EstadoIncidencia#CLOSED} y
+     * {@link EstadoIncidencia#REJECTED}) y devuelve unicamente los campos imprescindibles para pintar
+     * un marcador: identificador publico, coordenadas, estado, prioridad, categoria, fecha de creacion
+     * y titulo corto. No incluye datos personales del ciudadano ni colecciones derivadas (activos
+     * urbanos, contexto urbano o asignaciones activas), y las incidencias sin coordenadas validas se
+     * omiten de la respuesta. La ficha completa sigue disponible mediante la consulta de detalle (RF-1 a RF-5).
+     * </p>
+     *
+     * @return {@link ResponseEntity} con la lista de DTOs {@link IncidentMapResponseV2} de las incidencias activas.
+     */
+    @GetMapping("/map")
+    public ResponseEntity<List<IncidentMapResponseV2>> getActiveIncidentsMap() {
+        return ResponseEntity.ok(incidentService.getActiveIncidentsMapV2());
     }
 
     @GetMapping("/{id}")

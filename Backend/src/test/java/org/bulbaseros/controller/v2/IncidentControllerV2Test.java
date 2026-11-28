@@ -3,6 +3,7 @@ package org.bulbaseros.controller.v2;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.bulbaseros.dto.CreateIncidentRequest;
 import org.bulbaseros.dto.PageResponse;
+import org.bulbaseros.dto.v2.IncidentMapResponseV2;
 import org.bulbaseros.dto.v2.IncidentResponseV2;
 import org.bulbaseros.entity.EstadoIncidencia;
 import org.bulbaseros.entity.PrioridadIncidencia;
@@ -101,6 +102,46 @@ class IncidentControllerV2Test {
                 .andExpect(jsonPath("$[0].id").value(publicId.toString()))
                 .andExpect(jsonPath("$[0].title").value("Farola rota"))
                 .andExpect(jsonPath("$[0].status").value("REPORTED"));
+    }
+
+    @Test
+    @WithMockUser(username = "ciudadano@malaga.es", roles = "CITIZEN")
+    @DisplayName("GET /api/v2/incidents/map debe retornar el DTO ligero sin datos personales")
+    void getActiveIncidentsMap_shouldReturnLightDtoWithoutPii() throws Exception {
+        UUID publicId = UUID.randomUUID();
+        IncidentMapResponseV2 lightIncident = IncidentMapResponseV2.builder()
+                .id(publicId.toString())
+                .title("Farola rota")
+                .category("ALUMBRADO")
+                .latitude(36.7213)
+                .longitude(-4.4214)
+                .status(EstadoIncidencia.REPORTED)
+                .priority(PrioridadIncidencia.MEDIUM)
+                .createdAt(OffsetDateTime.now())
+                .build();
+
+        when(incidentService.getActiveIncidentsMapV2()).thenReturn(List.of(lightIncident));
+
+        mockMvc.perform(get("/api/v2/incidents/map"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(publicId.toString()))
+                .andExpect(jsonPath("$[0].title").value("Farola rota"))
+                .andExpect(jsonPath("$[0].latitude").value(36.7213))
+                .andExpect(jsonPath("$[0].longitude").value(-4.4214))
+                .andExpect(jsonPath("$[0].status").value("REPORTED"))
+                .andExpect(jsonPath("$[0].priority").value("MEDIUM"))
+                .andExpect(jsonPath("$[0].category").value("ALUMBRADO"))
+                .andExpect(jsonPath("$[0].createdAt").exists())
+                .andExpect(jsonPath("$[0].citizenEmail").doesNotExist())
+                .andExpect(jsonPath("$[0].citizenName").doesNotExist())
+                .andExpect(jsonPath("$[0].citizenId").doesNotExist())
+                .andExpect(jsonPath("$[0].description").doesNotExist())
+                .andExpect(jsonPath("$[0].urbanAssets").doesNotExist())
+                .andExpect(jsonPath("$[0].urbanContext").doesNotExist())
+                .andExpect(jsonPath("$[0].activeAssignments").doesNotExist())
+                .andExpect(jsonPath("$[0].address").doesNotExist())
+                .andExpect(jsonPath("$[0].district").doesNotExist())
+                .andExpect(jsonPath("$[0].neighborhood").doesNotExist());
     }
 
     @Test

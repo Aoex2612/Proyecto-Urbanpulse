@@ -15,6 +15,7 @@ import org.bulbaseros.dto.PageResponse;
 import org.bulbaseros.dto.ReverseGeocodeResponse;
 import org.bulbaseros.dto.StatusChangeResponse;
 import org.bulbaseros.dto.UpdateIncidentStatusRequest;
+import org.bulbaseros.dto.v2.IncidentMapResponseV2;
 import org.bulbaseros.dto.v2.IncidentResponseV2;
 import org.bulbaseros.entity.CambiosEstado;
 import org.bulbaseros.entity.Departamento;
@@ -25,6 +26,7 @@ import org.bulbaseros.entity.RolUsuario;
 import org.bulbaseros.entity.Usuario;
 import org.bulbaseros.exception.IncidentNotFoundException;
 import org.bulbaseros.mappers.IncidentMapper;
+import org.bulbaseros.mappers.IncidentMapMapperV2;
 import org.bulbaseros.mappers.StatusChangeMapper;
 import org.bulbaseros.repository.CambiosEstadoRepository;
 import org.bulbaseros.repository.DepartamentoRepository;
@@ -68,6 +70,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -107,6 +110,12 @@ class IncidentServiceTest {
 
     @Mock
     private TareasRepository tareasRepository;
+
+    /**
+     * Mock del mapeador ligero del mapa para verificar que no se resuelven relaciones derivadas.
+     */
+    @Mock
+    private IncidentMapMapperV2 incidentMapMapperV2;
 
     @Mock
     private UrbanAssetService urbanAssetService;
@@ -241,6 +250,36 @@ class IncidentServiceTest {
         assertEquals(EstadoIncidencia.IN_PROGRESS, result.get(1).getStatus());
 
         verify(incidenciaRepository).findByStatusNotIn(any());
+    }
+
+    @Test
+    @DisplayName("getActiveIncidentsMapV2 debe usar el mapper ligero sin resolver asignaciones")
+    void shouldReturnActiveIncidentsMapUsingLightMapper() {
+        List<Incidencia> activeIncidents = List.of(testIncident);
+        IncidentMapResponseV2 lightIncident = IncidentMapResponseV2.builder()
+                .id(testIncident.getPublicId() != null ? testIncident.getPublicId().toString() : "id")
+                .title("Farola rota")
+                .category("Alumbrado")
+                .latitude(36.7213)
+                .longitude(-4.4214)
+                .status(EstadoIncidencia.REPORTED)
+                .priority(PrioridadIncidencia.MEDIUM)
+                .createdAt(testIncident.getCreatedAt())
+                .build();
+
+        when(incidenciaRepository.findByStatusNotIn(argThat(statuses ->
+                statuses.contains(EstadoIncidencia.CLOSED)
+                        && statuses.contains(EstadoIncidencia.REJECTED)
+                        && statuses.size() == 2
+        ))).thenReturn(activeIncidents);
+        when(incidentMapMapperV2.toDtoList(activeIncidents)).thenReturn(List.of(lightIncident));
+
+        List<IncidentMapResponseV2> result = incidentService.getActiveIncidentsMapV2();
+
+        assertEquals(List.of(lightIncident), result);
+        verify(incidenciaRepository).findByStatusNotIn(any());
+        verify(incidentMapMapperV2).toDtoList(activeIncidents);
+        verifyNoInteractions(tareasRepository, urbanAssetService, externalContextService);
     }
 
     @Test
