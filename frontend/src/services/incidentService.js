@@ -60,11 +60,27 @@ export const searchIncidents = async (params = {}) => {
  * La respuesta contiene unicamente identificador, coordenadas, estado, prioridad, categoria,
  * fecha de creacion y un titulo corto; no incluye datos personales ni colecciones derivadas.
  *
+ * @param {Object} [filters={}] - Criterios opcionales resueltos en servidor con el mismo RBAC que `/search`.
+ * @param {string} [filters.text] - Texto libre sobre titulo o descripcion.
+ * @param {string} [filters.category] - Categoria tematica de la incidencia.
+ * @param {string} [filters.start] - Fecha inicial del rango de creacion (ISO).
+ * @param {string} [filters.end] - Fecha final del rango de creacion (ISO).
+ * @param {string} [filters.status] - Estado de triaje (solo roles internos).
+ * @param {string} [filters.district] - Distrito municipal.
+ * @param {string} [filters.priority] - Prioridad tecnica (solo roles internos).
+ * @param {string} [filters.departmentId] - Identificador publico del departamento (solo roles internos).
+ * @param {boolean} [filters.unassignedDepartment] - Solo incidencias sin departamento activo.
  * @returns {Promise<Array<{id: string, title: string, category: string, latitude: number, longitude: number, status: string, priority: string, createdAt: string}>>} Marcadores ligeros del mapa.
  * @throws {import('axios').AxiosError} Si ocurre un error durante la peticion HTTP.
  */
-export const getMapIncidents = async () => {
-  const response = await api.get('/api/v2/incidents/map');
+export const getMapIncidents = async (filters = {}) => {
+  const params = Object.fromEntries(
+    Object.entries(filters).filter(([, value]) => value !== undefined && value !== null && value !== '')
+  );
+  const hasFilters = Object.keys(params).length > 0;
+  const response = hasFilters
+    ? await api.get('/api/v2/incidents/map', { params })
+    : await api.get('/api/v2/incidents/map');
   return response.data;
 };
 

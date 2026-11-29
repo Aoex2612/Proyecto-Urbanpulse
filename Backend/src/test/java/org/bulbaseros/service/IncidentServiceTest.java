@@ -258,14 +258,14 @@ class IncidentServiceTest {
     void shouldReturnActiveIncidentsMapUsingLightMapper() {
         List<Incidencia> activeIncidents = List.of(testIncident);
         IncidentMapResponseV2 lightIncident = IncidentMapResponseV2.builder()
-                .id(testIncident.getPublicId() != null ? testIncident.getPublicId().toString() : "id")
+                .id("L1sO4F7a9b2e4c3d8e5f6a7b")
                 .title("Farola rota")
-                .category("Alumbrado")
+                .category("AL")
                 .latitude(36.7213)
                 .longitude(-4.4214)
-                .status(EstadoIncidencia.REPORTED)
-                .priority(PrioridadIncidencia.MEDIUM)
-                .createdAt(testIncident.getCreatedAt())
+                .status("R")
+                .priority("M")
+                .createdAt("2026-11-26")
                 .build();
 
         when(incidenciaRepository.findByStatusNotIn(argThat(statuses ->
@@ -284,6 +284,33 @@ class IncidentServiceTest {
     }
 
     @Test
+    @DisplayName("getActiveIncidentsMapV2 con filtros debe usar especificacion y DTO ligero sin PII")
+    void shouldReturnFilteredActiveIncidentsMapUsingLightMapper() {
+        List<Incidencia> matchedIncidents = List.of(testIncident);
+        IncidentMapResponseV2 lightIncident = IncidentMapResponseV2.builder()
+                .id("L1sO4F7a9b2e4c3d8e5f6a7b")
+                .title("Farola filtrada")
+                .category("AL")
+                .latitude(36.7213)
+                .longitude(-4.4214)
+                .status("R")
+                .priority("M")
+                .createdAt("2026-11-26")
+                .build();
+
+        when(incidenciaRepository.findAll(any(Specification.class))).thenReturn(matchedIncidents);
+        when(incidentMapMapperV2.toDtoList(matchedIncidents)).thenReturn(List.of(lightIncident));
+
+        List<IncidentMapResponseV2> result = incidentService.getActiveIncidentsMapV2(
+                "bache", null, null, null, null, "Centro", null, null, false, "operador@malaga.es");
+
+        assertEquals(List.of(lightIncident), result);
+        verify(incidenciaRepository).findAll(any(Specification.class));
+        verify(incidentMapMapperV2).toDtoList(matchedIncidents);
+        verifyNoInteractions(tareasRepository, urbanAssetService, externalContextService);
+    }
+
+    @Test
     @DisplayName("getActiveIncidentsV2 debe precargar asignaciones en una sola consulta por lote")
     void shouldLoadAssignmentsInSingleBatchForActiveIncidentsV2() {
         when(incidenciaRepository.findByStatusNotIn(any())).thenReturn(List.of(testIncident));
@@ -294,6 +321,23 @@ class IncidentServiceTest {
 
         assertEquals(1, result.size());
         verify(tareasRepository, times(1)).findActiveByIncidentIdsWithDetails(List.of(testIncident.getId()));
+    }
+
+    @Test
+    @DisplayName("getActiveIncidentsV2 paginado debe cargar ciudadanos en una sola consulta por lote")
+    void shouldLoadCitizensInSingleBatchForPagedIncidentsV2() {
+        Usuario batchedCitizen = new Usuario("lote@urbanpulse.es", "hash", "Ciudadano del lote", RolUsuario.CITIZEN);
+        batchedCitizen.setId(testCitizen.getId());
+        Page<Incidencia> page = new PageImpl<>(
+                List.of(testIncident), PageRequest.of(0, 10, Sort.by(Sort.Direction.DESC, "createdAt", "id")), 1);
+        when(incidenciaRepository.findByStatusNotIn(any(), any(Pageable.class))).thenReturn(page);
+        when(userRepository.findAllById(any())).thenReturn(List.of(batchedCitizen));
+
+        PageResponse<IncidentResponseV2> result = incidentService.getActiveIncidentsV2(0, 10);
+
+        assertEquals("lote@urbanpulse.es", result.getContent().get(0).getCitizenEmail());
+        assertEquals("Ciudadano del lote", result.getContent().get(0).getCitizenName());
+        verify(userRepository, times(1)).findAllById(List.of(testCitizen.getId()));
     }
 
     @Test

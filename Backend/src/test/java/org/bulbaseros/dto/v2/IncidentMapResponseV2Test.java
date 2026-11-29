@@ -1,12 +1,12 @@
 package org.bulbaseros.dto.v2;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.bulbaseros.entity.EstadoIncidencia;
-import org.bulbaseros.entity.PrioridadIncidencia;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
-import java.time.OffsetDateTime;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -15,8 +15,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * Pruebas de contrato de serializacion para el DTO {@link IncidentMapResponseV2}.
  * <p>
- * Verifica que la respuesta del mapa expone solo los campos permitidos y que no
- * incluye datos personales ni colecciones derivadas de la incidencia.
+ * Verifica que la respuesta del mapa expone solo los campos permitidos con sus formas
+ * compactas (ADR-13), que no incluye datos personales ni colecciones derivadas y que
+ * 4.500 marcadores representados como en el dataset real caben en menos de 1 MB (NFR-1).
  * </p>
  *
  * @author UrbanPulse Team
@@ -26,21 +27,28 @@ class IncidentMapResponseV2Test {
 
     private final ObjectMapper objectMapper = new ObjectMapper().findAndRegisterModules();
 
+    /**
+     * Construye un marcador con los valores compactos esperados por el contrato del mapa.
+     *
+     * @return DTO de mapa listo para serializar.
+     */
+    private IncidentMapResponseV2 compactIncident() {
+        return IncidentMapResponseV2.builder()
+                .id("L1sO4F7a9b2e4c3d8e5f6a7b")
+                .latitude(36.7213)
+                .longitude(-4.4214)
+                .status("R")
+                .priority("H")
+                .category("AL")
+                .createdAt("2026-11-26")
+                .title("Farola apagada en la plaza")
+                .build();
+    }
+
     @Test
     @DisplayName("Debe serializar unicamente los campos permitidos del DTO ligero de mapa")
     void shouldSerializeOnlyAllowedFields() throws Exception {
-        IncidentMapResponseV2 dto = IncidentMapResponseV2.builder()
-                .id("2f1c4f7a-9b2e-4c3d-8e5f-6a7b8c9d0e1f")
-                .latitude(36.7213)
-                .longitude(-4.4214)
-                .status(EstadoIncidencia.REPORTED)
-                .priority(PrioridadIncidencia.HIGH)
-                .category("ALUMBRADO")
-                .createdAt(OffsetDateTime.parse("2026-11-26T10:15:30+01:00"))
-                .title("Farola apagada en la plaza")
-                .build();
-
-        String json = objectMapper.writeValueAsString(dto);
+        String json = objectMapper.writeValueAsString(compactIncident());
 
         assertTrue(json.contains("\"id\""));
         assertTrue(json.contains("\"latitude\""));
@@ -51,30 +59,20 @@ class IncidentMapResponseV2Test {
         assertTrue(json.contains("\"createdAt\""));
         assertTrue(json.contains("\"title\""));
 
-        assertTrue(json.contains("2f1c4f7a-9b2e-4c3d-8e5f-6a7b8c9d0e1f"));
+        assertTrue(json.contains("\"id\":\"L1sO4F7a9b2e4c3d8e5f6a7b\""));
         assertTrue(json.contains("36.7213"));
         assertTrue(json.contains("-4.4214"));
-        assertTrue(json.contains("REPORTED"));
-        assertTrue(json.contains("HIGH"));
-        assertTrue(json.contains("ALUMBRADO"));
+        assertTrue(json.contains("\"status\":\"R\""));
+        assertTrue(json.contains("\"priority\":\"H\""));
+        assertTrue(json.contains("\"category\":\"AL\""));
+        assertTrue(json.contains("\"createdAt\":\"2026-11-26\""));
         assertTrue(json.contains("Farola apagada en la plaza"));
     }
 
     @Test
     @DisplayName("No debe serializar datos personales ni campos excluidos del mapa")
     void shouldNotSerializeExcludedFields() throws Exception {
-        IncidentMapResponseV2 dto = IncidentMapResponseV2.builder()
-                .id("2f1c4f7a-9b2e-4c3d-8e5f-6a7b8c9d0e1f")
-                .latitude(36.7213)
-                .longitude(-4.4214)
-                .status(EstadoIncidencia.REPORTED)
-                .priority(PrioridadIncidencia.HIGH)
-                .category("ALUMBRADO")
-                .createdAt(OffsetDateTime.parse("2026-11-26T10:15:30+01:00"))
-                .title("Farola apagada en la plaza")
-                .build();
-
-        String json = objectMapper.writeValueAsString(dto);
+        String json = objectMapper.writeValueAsString(compactIncident());
 
         assertFalse(json.contains("citizenEmail"));
         assertFalse(json.contains("citizenName"));
@@ -92,24 +90,40 @@ class IncidentMapResponseV2Test {
     @DisplayName("Debe permitir construir el DTO con setters y leer sus valores")
     void shouldSupportSettersAndGetters() {
         IncidentMapResponseV2 dto = new IncidentMapResponseV2();
-        OffsetDateTime createdAt = OffsetDateTime.parse("2026-11-26T10:15:30+01:00");
 
         dto.setId("abc");
         dto.setLatitude(36.7213);
         dto.setLongitude(-4.4214);
-        dto.setStatus(EstadoIncidencia.ASSIGNED);
-        dto.setPriority(PrioridadIncidencia.CRITICAL);
+        dto.setStatus("A");
+        dto.setPriority("C");
         dto.setCategory("VIAS_PUBLICAS");
-        dto.setCreatedAt(createdAt);
+        dto.setCreatedAt("2026-11-28");
         dto.setTitle("Bache");
 
         assertEquals("abc", dto.getId());
         assertEquals(36.7213, dto.getLatitude());
         assertEquals(-4.4214, dto.getLongitude());
-        assertEquals(EstadoIncidencia.ASSIGNED, dto.getStatus());
-        assertEquals(PrioridadIncidencia.CRITICAL, dto.getPriority());
+        assertEquals("A", dto.getStatus());
+        assertEquals("C", dto.getPriority());
         assertEquals("VIAS_PUBLICAS", dto.getCategory());
-        assertEquals(createdAt, dto.getCreatedAt());
+        assertEquals("2026-11-28", dto.getCreatedAt());
         assertEquals("Bache", dto.getTitle());
+    }
+
+    @Test
+    @DisplayName("Debe mantenerse por debajo de 1 MB con 4.500 marcadores compactos")
+    void shouldStayBelowOneMegabyteFor4500Markers() throws Exception {
+        List<IncidentMapResponseV2> markers = new ArrayList<>();
+        String title = "A".repeat(60);
+        for (int i = 0; i < 4500; i++) {
+            IncidentMapResponseV2 marker = compactIncident();
+            marker.setTitle(title);
+            markers.add(marker);
+        }
+
+        byte[] payload = objectMapper.writeValueAsString(markers).getBytes(StandardCharsets.UTF_8);
+
+        assertTrue(payload.length < 1_000_000,
+                () -> "Payload de " + payload.length + " bytes supera el limite de 1 MB (NFR-1)");
     }
 }

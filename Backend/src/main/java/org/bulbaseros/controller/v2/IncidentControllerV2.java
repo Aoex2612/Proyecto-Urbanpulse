@@ -122,11 +122,83 @@ public class IncidentControllerV2 {
      * omiten de la respuesta. La ficha completa sigue disponible mediante la consulta de detalle (RF-1 a RF-5).
      * </p>
      *
+     * <p>
+     * Con filtros opcionales ({@code text}, {@code category}, {@code start}, {@code end},
+     * {@code status}, {@code district}, {@code priority}, {@code departmentId} y
+     * {@code unassignedDepartment}) el servidor aplica los mismos criterios y reglas RBAC de
+     * {@code /search}, pero siempre serializa el DTO ligero: la ruta filtrada del mapa nunca
+     * devuelve descripcion, correo del ciudadano ni colecciones derivadas (RF-2, RNF-3, ADR-14).
+     * </p>
+     *
+     * @param text                 Texto libre sobre titulo o descripcion (opcional).
+     * @param category             Categoria tematica de la incidencia (opcional).
+     * @param start                Fecha inicial del rango de creacion (opcional).
+     * @param end                  Fecha final del rango de creacion (opcional).
+     * @param statusStr            Estado de triaje como texto (opcional, ignorado sin acceso interno).
+     * @param district             Distrito municipal de la incidencia (opcional).
+     * @param priority             Prioridad tecnica de la incidencia (opcional, ignorada sin acceso interno).
+     * @param departmentId         Identificador publico UUID del departamento (opcional, ignorado sin acceso interno).
+     * @param unassignedDepartment {@code true} para incidencias sin departamento activo (opcional).
+     * @param authentication       Contexto de autenticacion del usuario.
      * @return {@link ResponseEntity} con la lista de DTOs {@link IncidentMapResponseV2} de las incidencias activas.
+     * @throws ResponseStatusException con HTTP 400 si el estado indicado no es un valor valido.
      */
     @GetMapping("/map")
-    public ResponseEntity<List<IncidentMapResponseV2>> getActiveIncidentsMap() {
-        return ResponseEntity.ok(incidentService.getActiveIncidentsMapV2());
+    public ResponseEntity<List<IncidentMapResponseV2>> getActiveIncidentsMap(
+            @RequestParam(value = "text", required = false) String text,
+            @RequestParam(value = "category", required = false) String category,
+            @RequestParam(value = "start", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime start,
+            @RequestParam(value = "end", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime end,
+            @RequestParam(value = "status", required = false) String statusStr,
+            @RequestParam(value = "district", required = false) String district,
+            @RequestParam(value = "priority", required = false) PrioridadIncidencia priority,
+            @RequestParam(value = "departmentId", required = false) UUID departmentId,
+            @RequestParam(value = "unassignedDepartment", defaultValue = "false") boolean unassignedDepartment,
+            Authentication authentication) {
+        EstadoIncidencia status = null;
+        if (statusStr != null && !statusStr.isBlank()) {
+            try {
+                status = EstadoIncidencia.valueOf(statusStr.trim().toUpperCase());
+            } catch (IllegalArgumentException e) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Estado de incidencia no valido: " + statusStr);
+            }
+        }
+
+        String userEmail = authentication != null ? authentication.getName() : null;
+        if (!hasMapFilters(text, category, start, end, status, district, priority, departmentId,
+                unassignedDepartment)) {
+            return ResponseEntity.ok(incidentService.getActiveIncidentsMapV2());
+        }
+        return ResponseEntity.ok(incidentService.getActiveIncidentsMapV2(text, category, start, end, status,
+                district, priority, departmentId, unassignedDepartment, userEmail));
+    }
+
+    /**
+     * Indica si la peticion del mapa incluye algun criterio que requiera consulta filtrada.
+     *
+     * @param text                 Texto libre (opcional).
+     * @param category             Categoria (opcional).
+     * @param start                Fecha inicial (opcional).
+     * @param end                  Fecha final (opcional).
+     * @param status               Estado ya resuelto (opcional).
+     * @param district             Distrito (opcional).
+     * @param priority             Prioridad (opcional).
+     * @param departmentId         Identificador publico del departamento (opcional).
+     * @param unassignedDepartment {@code true} si se pide solo sin departamento.
+     * @return {@code true} si hay al menos un filtro activo.
+     */
+    private boolean hasMapFilters(String text, String category, OffsetDateTime start, OffsetDateTime end,
+                                  EstadoIncidencia status, String district, PrioridadIncidencia priority,
+                                  UUID departmentId, boolean unassignedDepartment) {
+        return (text != null && !text.isBlank())
+                || (category != null && !category.isBlank())
+                || start != null
+                || end != null
+                || status != null
+                || (district != null && !district.isBlank())
+                || priority != null
+                || departmentId != null
+                || unassignedDepartment;
     }
 
     @GetMapping("/{id}")

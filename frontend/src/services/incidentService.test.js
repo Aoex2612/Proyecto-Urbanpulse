@@ -94,6 +94,43 @@ describe('incidentService', () => {
 
       expect(await incidentService.getMapIncidents()).toEqual([]);
     });
+
+    it('envia los filtros al endpoint ligero y jamas a /incidents/search', async () => {
+      const lightMarkers = [
+        {
+          id: 'L1sO4F7a9b2e4c3d8e5f6a7b',
+          title: 'Farola filtrada',
+          category: 'AL',
+          latitude: 36.7213,
+          longitude: -4.4214,
+          status: 'R',
+          priority: 'M',
+          createdAt: '2026-11-28',
+        },
+      ];
+      api.get.mockResolvedValueOnce({ data: lightMarkers });
+
+      const filters = {
+        text: undefined,
+        category: 'Alumbrado',
+        status: undefined,
+        district: 'Centro',
+        priority: undefined,
+        departmentId: undefined,
+        unassignedDepartment: true,
+      };
+
+      expect(await getMapIncidents(filters)).toEqual(lightMarkers);
+      expect(api.get).toHaveBeenCalledTimes(1);
+      expect(api.get).toHaveBeenCalledWith('/api/v2/incidents/map', {
+        params: {
+          category: 'Alumbrado',
+          district: 'Centro',
+          unassignedDepartment: true,
+        },
+      });
+      expect(JSON.stringify(lightMarkers)).not.toContain('citizenEmail');
+    });
   });
 
   describe('getIncidentsPage', () => {

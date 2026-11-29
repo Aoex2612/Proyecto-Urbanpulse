@@ -62,13 +62,14 @@ class IncidentMapMapperV2Test {
         IncidentMapResponseV2 dto = mapper.toDto(entity);
 
         assertNotNull(dto);
-        assertEquals(publicId.toString(), dto.getId());
+        assertEquals(IncidentMapCompactCodec.encodeId(publicId), dto.getId());
+        assertEquals(22, dto.getId().length());
         assertEquals(36.7213, dto.getLatitude());
         assertEquals(-4.4214, dto.getLongitude());
-        assertEquals(EstadoIncidencia.REPORTED, dto.getStatus());
-        assertEquals(PrioridadIncidencia.HIGH, dto.getPriority());
-        assertEquals("ALUMBRADO", dto.getCategory());
-        assertEquals(createdAt, dto.getCreatedAt());
+        assertEquals("R", dto.getStatus());
+        assertEquals("H", dto.getPriority());
+        assertEquals("AL", dto.getCategory());
+        assertEquals("2026-11-26", dto.getCreatedAt());
         assertEquals("Farola apagada en la plaza", dto.getTitle());
     }
 
@@ -210,6 +211,43 @@ class IncidentMapMapperV2Test {
 
         assertNotNull(dto);
         assertNull(dto.getTitle());
+    }
+
+    @Test
+    @DisplayName("Debe redondear coordenadas a cuatro decimales y convertir la fecha a dia UTC")
+    void shouldRoundCoordinatesAndUseUtcDate() {
+        Incidencia entity = incidentWithCoordinates(36.721264, -4.421456);
+        entity.setCreatedAt(OffsetDateTime.parse("2026-11-26T00:30:00+01:00"));
+
+        IncidentMapResponseV2 dto = mapper.toDto(entity);
+
+        assertNotNull(dto);
+        assertEquals(36.7213, dto.getLatitude());
+        assertEquals(-4.4215, dto.getLongitude());
+        assertEquals("2026-11-25", dto.getCreatedAt());
+    }
+
+    @Test
+    @DisplayName("Debe conservar sin codificar las categorias ausentes del diccionario")
+    void shouldKeepUnknownCategoryUnchanged() {
+        Incidencia entity = incidentWithCoordinates(36.7213, -4.4214);
+        entity.setCategory("Vias Publicas");
+
+        assertEquals("Vias Publicas", mapper.toDto(entity).getCategory());
+    }
+
+    @Test
+    @DisplayName("Debe codificar los estados finales y la prioridad critica")
+    void shouldEncodeFinalStatusAndCriticalPriority() {
+        Incidencia entity = incidentWithCoordinates(36.7213, -4.4214);
+        entity.setStatus(EstadoIncidencia.CLOSED);
+        entity.setPriority(PrioridadIncidencia.CRITICAL);
+
+        IncidentMapResponseV2 dto = mapper.toDto(entity);
+
+        assertNotNull(dto);
+        assertEquals("C", dto.getStatus());
+        assertEquals("C", dto.getPriority());
     }
 
     /**

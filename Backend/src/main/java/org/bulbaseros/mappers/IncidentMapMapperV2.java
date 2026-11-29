@@ -15,7 +15,8 @@ import java.util.stream.Collectors;
  * <p>
  * No inyecta repositorios ni resuelve relaciones adicionales: solo copia los campos
  * necesarios para representar el marcador y descarta las incidencias cuyas coordenadas
- * no son validas. De este modo la ruta del mapa no puede provocar consultas N+1.
+ * no son validas. De este modo la ruta del mapa no puede provocar consultas N+1. Los
+ * valores se compactan con {@link IncidentMapCompactCodec} para cumplir NFR-1 (ADR-13).
  * </p>
  *
  * @author UrbanPulse Team
@@ -39,7 +40,8 @@ public class IncidentMapMapperV2 {
      * <p>
      * Devuelve {@code null} cuando la entidad es nula o cuando sus coordenadas son nulas
      * o estan fuera de rango (latitud fuera de [-90, 90] o longitud fuera de [-180, 180]).
-     * El titulo se trunca a {@value #MAX_TITLE_LENGTH} caracteres anadiendo elipsis.
+     * El titulo se trunca a {@value #MAX_TITLE_LENGTH} caracteres anadiendo elipsis y el resto
+     * de campos se codifica en su representacion compacta (ADR-13).
      * </p>
      *
      * @param entity Entidad de incidencia a convertir; puede ser {@code null}.
@@ -53,16 +55,16 @@ public class IncidentMapMapperV2 {
             return null;
         }
 
-        String id = entity.getPublicId() != null ? entity.getPublicId().toString() : null;
+        String id = IncidentMapCompactCodec.encodeId(entity.getPublicId());
 
         return IncidentMapResponseV2.builder()
                 .id(id)
-                .latitude(entity.getLatitude())
-                .longitude(entity.getLongitude())
-                .status(entity.getStatus())
-                .priority(entity.getPriority())
-                .category(entity.getCategory())
-                .createdAt(entity.getCreatedAt())
+                .latitude(IncidentMapCompactCodec.roundCoordinate(entity.getLatitude()))
+                .longitude(IncidentMapCompactCodec.roundCoordinate(entity.getLongitude()))
+                .status(IncidentMapCompactCodec.encodeStatus(entity.getStatus()))
+                .priority(IncidentMapCompactCodec.encodePriority(entity.getPriority()))
+                .category(IncidentMapCompactCodec.encodeCategory(entity.getCategory()))
+                .createdAt(IncidentMapCompactCodec.encodeCreatedAt(entity.getCreatedAt()))
                 .title(shortenTitle(entity.getTitle()))
                 .build();
     }

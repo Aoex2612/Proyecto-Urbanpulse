@@ -171,30 +171,29 @@ class IncidentControllerV2Test {
     @WithMockUser(username = "ciudadano@malaga.es", roles = "CITIZEN")
     @DisplayName("GET /api/v2/incidents/map debe retornar el DTO ligero sin datos personales")
     void getActiveIncidentsMap_shouldReturnLightDtoWithoutPii() throws Exception {
-        UUID publicId = UUID.randomUUID();
         IncidentMapResponseV2 lightIncident = IncidentMapResponseV2.builder()
-                .id(publicId.toString())
+                .id("L1sO4F7a9b2e4c3d8e5f6a7b")
                 .title("Farola rota")
-                .category("ALUMBRADO")
+                .category("AL")
                 .latitude(36.7213)
                 .longitude(-4.4214)
-                .status(EstadoIncidencia.REPORTED)
-                .priority(PrioridadIncidencia.MEDIUM)
-                .createdAt(OffsetDateTime.now())
+                .status("R")
+                .priority("M")
+                .createdAt("2026-11-26")
                 .build();
 
         when(incidentService.getActiveIncidentsMapV2()).thenReturn(List.of(lightIncident));
 
         mockMvc.perform(get("/api/v2/incidents/map"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].id").value(publicId.toString()))
+                .andExpect(jsonPath("$[0].id").value("L1sO4F7a9b2e4c3d8e5f6a7b"))
                 .andExpect(jsonPath("$[0].title").value("Farola rota"))
                 .andExpect(jsonPath("$[0].latitude").value(36.7213))
                 .andExpect(jsonPath("$[0].longitude").value(-4.4214))
-                .andExpect(jsonPath("$[0].status").value("REPORTED"))
-                .andExpect(jsonPath("$[0].priority").value("MEDIUM"))
-                .andExpect(jsonPath("$[0].category").value("ALUMBRADO"))
-                .andExpect(jsonPath("$[0].createdAt").exists())
+                .andExpect(jsonPath("$[0].status").value("R"))
+                .andExpect(jsonPath("$[0].priority").value("M"))
+                .andExpect(jsonPath("$[0].category").value("AL"))
+                .andExpect(jsonPath("$[0].createdAt").value("2026-11-26"))
                 .andExpect(jsonPath("$[0].citizenEmail").doesNotExist())
                 .andExpect(jsonPath("$[0].citizenName").doesNotExist())
                 .andExpect(jsonPath("$[0].citizenId").doesNotExist())
@@ -205,6 +204,45 @@ class IncidentControllerV2Test {
                 .andExpect(jsonPath("$[0].address").doesNotExist())
                 .andExpect(jsonPath("$[0].district").doesNotExist())
                 .andExpect(jsonPath("$[0].neighborhood").doesNotExist());
+    }
+
+    @Test
+    @WithMockUser(username = "operador@malaga.es", roles = "OPERATOR")
+    @DisplayName("GET /api/v2/incidents/map con filtros debe usar el DTO ligero sin PII")
+    void getActiveIncidentsMap_withFilters_shouldReturnLightDtoWithoutPii() throws Exception {
+        IncidentMapResponseV2 lightIncident = IncidentMapResponseV2.builder()
+                .id("L1sO4F7a9b2e4c3d8e5f6a7b")
+                .title("Farola filtrada")
+                .category("AL")
+                .latitude(36.7213)
+                .longitude(-4.4214)
+                .status("R")
+                .priority("M")
+                .createdAt("2026-11-26")
+                .build();
+
+        when(incidentService.getActiveIncidentsMapV2(
+                isNull(), eq("Alumbrado"), isNull(), isNull(), isNull(), eq("Centro"),
+                isNull(), isNull(), eq(false), eq("operador@malaga.es")))
+                .thenReturn(List.of(lightIncident));
+
+        mockMvc.perform(get("/api/v2/incidents/map")
+                        .param("category", "Alumbrado")
+                        .param("district", "Centro"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].title").value("Farola filtrada"))
+                .andExpect(jsonPath("$[0].category").value("AL"))
+                .andExpect(jsonPath("$[0].citizenEmail").doesNotExist())
+                .andExpect(jsonPath("$[0].citizenName").doesNotExist())
+                .andExpect(jsonPath("$[0].citizenId").doesNotExist())
+                .andExpect(jsonPath("$[0].description").doesNotExist())
+                .andExpect(jsonPath("$[0].urbanAssets").doesNotExist())
+                .andExpect(jsonPath("$[0].urbanContext").doesNotExist())
+                .andExpect(jsonPath("$[0].activeAssignments").doesNotExist());
+
+        verify(incidentService).getActiveIncidentsMapV2(
+                isNull(), eq("Alumbrado"), isNull(), isNull(), isNull(), eq("Centro"),
+                isNull(), isNull(), eq(false), eq("operador@malaga.es"));
     }
 
     @Test

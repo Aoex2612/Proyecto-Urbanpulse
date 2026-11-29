@@ -108,6 +108,8 @@ No se cambia la versión de la API ni se rompe ningún consumidor en esta entreg
 - **Orden estable con desempate por `id`** — Evita duplicados u omisiones entre páginas cuando varias incidencias comparten `createdAt` (NFR-6).
 - **Sin virtualización en esta entrega** — El panel fija 10 filas por página; RF-17 solo aplica a partir de 50 filas y no se alcanza.
 - **Estadísticas honestas** — El total usa `totalElements`; los conteos por estado se limitan a la página visible y se etiquetan como tales para no mostrar cifras globales falsas.
+- **Representación compacta y carga por lote (reparación)** — Decisión del **ADR-13**: `/map` serializa identificador Base64url, fecha por día, coordenadas a 4 decimales y códigos cortos de estado/prioridad/categoría, decodificados en el adaptador del frontend; los listados v2 precargan ciudadanos con `findAllById` para mantener las consultas constantes sin cambiar los repositorios compartidos.
+- **Filtrado del mapa sobre el contrato ligero (reparación final)** — Decisión del **ADR-14**: `GET /api/v2/incidents/map` acepta los filtros opcionales de `/search` y aplica los mismos criterios y RBAC, pero siempre devuelve `IncidentMapResponseV2`. `MapPage` usa `getMapIncidents(filtros)` tanto en la carga inicial como en la filtrada, de modo que RF-2/NFR-3 se cumplen por construcción sin añadir un endpoint ni romper `/search`.
 
 ## Línea base (Antes / Objetivo)
 
@@ -127,15 +129,17 @@ Medición local realizada el 2026-11-26 contra el backend en `http://localhost:8
 | `citizenEmail` en la respuesta del listado | 4.500 apariciones (una por incidencia) | 0 en `/map` | Inspección JSON |
 | Consultas a `assignments` en un listado | 4.502 `seq_scan` para 4.500 activas | Constante (1–2) | `pg_stat_user_tables` |
 | JS de entrada principal | 1.063,46 kB (329,77 kB gzip) | Sin aumento por esta spec | `npm run build` |
-| Tests frontend | 37 archivos / 303 tests en verde | 100 % en verde | `npm test` |
-| Cobertura de sentencias | 81,68 % | Sin regresión > 1 p.p. | `npm run test:coverage` |
+| Tests frontend | 37 archivos / 303 tests en verde | 38 archivos / 335 tests en verde | `npm run test:coverage` |
+| Cobertura de sentencias | 81,68 % | 83,00 % (sin regresión) | `npm run test:coverage` |
 | Cobertura de ramas | 71,91 % | Sin regresión > 1 p.p. | `npm run test:coverage` |
 | Filas del panel de operador con 4.500 activas | 4.500 filas en un solo render | 10 filas por página | Inspección de código / DevTools |
 | Nodos del DOM del panel | Pendiente de medición en navegador | ≤ 500 nodos de tabla por página | DevTools |
 
 **Nota:** las cifras de payload y latencia se obtuvieron en local, con la JVM en caliente y sin concurrencia. No sustituyen a la medición k6 de `docs/rendimiento/experimento-1-baseline.md`; sirven para comparar antes/después con el mismo equipo y método. El detalle del protocolo está en `docs/rendimiento/experimento-4-baseline-frontend.md`.
 
-**Estado de la medición posterior (2026-11-28):** intentada contra PostgreSQL local, pero bloqueada porque el puerto 5432 no habla el protocolo PostgreSQL (`EOFException` durante la negociación SSL) y Docker no responde. NFR-1 y NFR-2 quedan registrados como **no medidos**, sin cifras estimadas; NFR-3, NFR-4, NFR-5 y NFR-6 están cubiertos por pruebas automatizadas. Véase la sección 9 de `docs/rendimiento/experimento-4-baseline-frontend.md`.
+**Estado de la medición posterior (2026-11-28):** completada sobre la base aislada `urban_pulse_baseline` (5.000 totales, 4.500 activas) con siete repeticiones por endpoint y evidencia SQL. El primer intento quedó bloqueado porque el puerto 5432 no hablaba el protocolo PostgreSQL; §9.1 de `docs/rendimiento/experimento-4-baseline-frontend.md` conserva esa evidencia histórica. Medición inicial: NFR-1 **falla** (1.218.512 bytes), NFR-2 **cumple** (p95 187,9 ms) y RF-18/NFR-5 **parciales** (13/24/23 sentencias y 10–21 consultas lazy a `users`). Tras las reparaciones aprobadas en ADR-13, §9.5 registra la remedición: NFR-1 **cumple** (933.160 bytes, 207,4 bytes/incidencia), NFR-2 **cumple** (p95 205,8 ms, mediana 165,8 ms) y RF-18/NFR-5 **cumplen** (4/4/3 sentencias, una sola consulta a `users` por lote). RF-2/NFR-3 seguían **fallidos** en la ruta filtrada del mapa (`/incidents/search`), fuera de la aprobación. Veredicto global entonces: **FALLIDA**; detalle en `docs/013-listados-paginados/repare.md`.
+
+**Cierre (2026-11-29):** la reparación de ADR-14 migró la ruta filtrada a `/map` con el DTO ligero, sin alterar las mediciones de payload/latencia ya registradas para la ruta sin filtros. Revalidación final **FAVORABLE** con confirmación explícita del usuario (2026-11-29): 17/18 RF verificados (RF-17 no aplica), 6/6 NFR cumplidos, `mvn clean test` 782 tests en verde, `npm run lint` limpio y `npm run test:coverage` 337 tests en verde. Todas las tareas (01–10) quedan marcadas como completadas en `tasks.md` y se emite `docs/013-listados-paginados/qa-note.md` como nota final de calidad.
 
 ## Riesgos
 
@@ -161,6 +165,8 @@ Medición local realizada el 2026-11-26 contra el backend en `http://localhost:8
 - `docs/ADR/ADR-03-desacoplamiento-dtos-mappers.md`
 - `docs/ADR/ADR-10-identificadores-publicos-uuid-y-versionado-api-v2.md`
 - `docs/ADR/ADR-12-contrato-de-lectura-de-listados-de-incidencias.md`
+- `docs/ADR/ADR-13-representacion-compacta-del-mapa-y-carga-por-lote-de-ciudadanos.md`
+- `docs/ADR/ADR-14-filtrado-del-mapa-sobre-el-contrato-ligero.md`
 - `docs/rendimiento/experimento-1-baseline.md`
 - `docs/rendimiento/experimento-4-baseline-frontend.md`
 - `docs/issue-refactor-frontend.md` (hallazgos C3, C4 y riesgos R1–R4)

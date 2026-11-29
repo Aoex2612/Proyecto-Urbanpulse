@@ -18,6 +18,7 @@ import {
   MapDateFilter,
 } from '../components/Map';
 import { filterIncidentsByDate, DATE_FILTER_PRESETS } from '../utils/dateUtils';
+import { decodeMapIncident } from '../utils/mapIncidentCodec';
 import logger from '../utils/logger';
 import IncidentFilterBar from '../components/Filters/IncidentFilterBar';
 import './MapPage.css';
@@ -30,14 +31,14 @@ import './MapPage.css';
 const SERVER_FILTER_KEYS = ['text', 'category', 'status', 'district', 'priority', 'department'];
 
 /**
- * Transforma los criterios de la barra de filtros en parametros de `searchIncidents`.
- * Los valores vacios se envian como `undefined` para que Axios los omita.
+ * Transforma los criterios de la barra de filtros en parametros del endpoint ligero `/map`.
+ * Los valores vacios se envian como `undefined` para que el servicio los omita.
  * El departamento `unassigned` se traduce al flag `unassignedDepartment`.
  *
  * @param {Object} criteria - Criterios emitidos por `IncidentFilterBar`.
- * @returns {Object} Parametros de la busqueda multicriterio.
+ * @returns {Object} Parametros de la busqueda multicriterio del mapa.
  */
-const toSearchParams = (criteria) => ({
+const toMapFilterParams = (criteria) => ({
   text: criteria.text || undefined,
   category: criteria.category || undefined,
   status: criteria.status || undefined,
@@ -56,22 +57,15 @@ const toSearchParams = (criteria) => ({
  * La seleccion explicita de campos evita incorporar al estado del mapa datos personales o
  * colecciones que el endpoint ligero no debe devolver (RF-1, RF-2 y RF-5). Los campos
  * opcionales ausentes se conservan como cadenas vacias para los filtros de la interfaz.
+ * Los valores compactos del DTO (ADR-13) se restauran en `mapIncidentCodec` antes de
+ * alimentar los filtros y la navegacion al detalle.
  * </p>
  *
  * @param {Object} incident - Marcador devuelto por `getMapIncidents()`.
  * @returns {Object} Marcador normalizado con identificador, titulo corto, categoria,
  * coordenadas, estado, prioridad y fecha de creacion.
  */
-const adaptMapIncident = (incident) => ({
-  id: incident?.id,
-  title: incident?.title ?? '',
-  category: incident?.category ?? '',
-  latitude: incident?.latitude,
-  longitude: incident?.longitude,
-  status: incident?.status ?? '',
-  priority: incident?.priority ?? '',
-  createdAt: incident?.createdAt,
-});
+const adaptMapIncident = (incident) => decodeMapIncident(incident);
 
 /**
  * Componente principal de la pagina del Mapa de Incidencias Urbanas.
@@ -212,7 +206,8 @@ export default function MapPage() {
     setMultiFilterCriteria(criteria);
   }, []);
 
-  // Busqueda multicriterio con debounce de 300 ms, control de estado de carga y descarte de respuestas obsoletas
+  // Busqueda multicriterio sobre el contrato ligero del mapa, con debounce de 300 ms,
+  // control de estado de carga y descarte de respuestas obsoletas (RF-2, RNF-3, ADR-14).
   useEffect(() => {
     if (!hasServerCriteria) {
       activeSearchRequestIdRef.current += 1;
@@ -223,17 +218,19 @@ export default function MapPage() {
 
     const timer = setTimeout(() => {
       incidentService
-        .searchIncidents(toSearchParams(multiFilterCriteria))
+        .getMapIncidents(toMapFilterParams(multiFilterCriteria))
         .then((data) => {
           if (activeSearchRequestIdRef.current === requestId) {
-            setSearchResults(Array.isArray(data) ? data : []);
+            setSearchResults(
+              Array.isArray(data) ? data.map(adaptMapIncident) : []
+            );
             setIsSearching(false);
           }
         })
         .catch((err) => {
-          logger.error('Error en la busqueda multicriterio de incidencias', {
-            operation: 'searchIncidents',
-            criteria: toSearchParams(multiFilterCriteria),
+          logger.error('Error en la busqueda multicriterio del mapa', {
+            operation: 'getMapIncidents',
+            criteria: toMapFilterParams(multiFilterCriteria),
             error: err,
           });
           if (activeSearchRequestIdRef.current === requestId) {
@@ -391,51 +388,13 @@ export default function MapPage() {
     const baseIncidents = (hasServerCriteria ? searchResults : null) ?? incidents;
     const dateFiltered = filterIncidentsByDate(baseIncidents, dateFilter);
     return dateFiltered.filter((incident) => {
+      // Los criterios de servidor (texto, categoria, estado, distrito, prioridad y
+      // departamento) ya vienen resueltos por `/map` en el DTO ligero. Solo se
+      // reevalua el texto sobre el titulo para mantener la respuesta inmediata
+      // mientras llega la peticion filtrada; nunca se accede a `description` (RF-2).
       if (multiFilterCriteria.text) {
         const q = multiFilterCriteria.text.toLowerCase();
-        const matchTitle = (incident.title || '').toLowerCase().includes(q);
-        const matchDesc = (incident.description || '').toLowerCase().includes(q);
-        if (!matchTitle && !matchDesc) return false;
-      }
-      if (multiFilterCriteria.category && incident.category !== multiFilterCriteria.category) {
-        return false;
-      }
-      if (multiFilterCriteria.status && incident.status !== multiFilterCriteria.status) {
-        return false;
-      }
-      // El DTO ligero del mapa no trae distrito: mientras llega la busqueda en servidor
-      // se muestra el conjunto completo en lugar de descartar todos los marcadores.
-      if (multiFilterCriteria.district && incident.district !== undefined) {
-        const incidentDistrict = (incident.district || '').trim().toLowerCase();
-        if (
-          !incidentDistrict ||
-          incidentDistrict !== multiFilterCriteria.district.trim().toLowerCase()
-        ) {
-          return false;
-        }
-      }
-      if (multiFilterCriteria.priority && incident.priority !== multiFilterCriteria.priority) {
-        return false;
-      }
-      // Las asignaciones tampoco viajan en la respuesta ligera; el filtro se resuelve en servidor.
-      if (
-        multiFilterCriteria.department &&
-        (incident.activeAssignments !== undefined || incident.assignments !== undefined)
-      ) {
-        const activeAssignments = (
-          incident.activeAssignments ||
-          incident.assignments ||
-          []
-        ).filter((a) => a.isActive !== false);
-        if (multiFilterCriteria.department === 'unassigned') {
-          if (activeAssignments.length > 0) return false;
-        } else if (
-          !activeAssignments.some(
-            (a) => String(a.departmentId) === String(multiFilterCriteria.department)
-          )
-        ) {
-          return false;
-        }
+        if (!(incident.title || '').toLowerCase().includes(q)) return false;
       }
       if (multiFilterCriteria.startDate) {
         const created = new Date(incident.createdAt);

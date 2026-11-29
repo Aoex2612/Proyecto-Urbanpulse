@@ -26,6 +26,8 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -141,6 +143,30 @@ class IncidentMapperV2Test {
         assertEquals(4, result.getTotalPages());
         assertEquals(0, result.getPage());
         assertEquals(10, result.getSize());
+        verifyNoInteractions(tareasRepository);
+    }
+
+    @Test
+    @DisplayName("toDtoList con ciudadanos precargados no accede a los campos lazy de la relacion")
+    void shouldMapPreloadedCitizensWithoutResolvingLazyFields() {
+        Incidencia incident = buildIncident(6L, "Farola con ciudadano precargado");
+        Usuario lazyCitizen = mock(Usuario.class);
+        when(lazyCitizen.getId()).thenReturn(10L);
+        incident.setCitizen(lazyCitizen);
+        Usuario batchedCitizen = buildUser("lote@urbanpulse.es", RolUsuario.CITIZEN);
+        batchedCitizen.setId(10L);
+
+        List<IncidentResponseV2> result = incidentMapperV2.toDtoList(
+                List.of(incident),
+                Map.of(),
+                Map.of(10L, batchedCitizen)
+        );
+
+        assertEquals(1, result.size());
+        assertEquals("lote@urbanpulse.es", result.get(0).getCitizenEmail());
+        verify(lazyCitizen, never()).getEmail();
+        verify(lazyCitizen, never()).getFullName();
+        verify(lazyCitizen, never()).getPublicId();
         verifyNoInteractions(tareasRepository);
     }
 }

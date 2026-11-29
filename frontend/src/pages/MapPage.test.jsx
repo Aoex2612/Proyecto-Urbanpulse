@@ -157,7 +157,7 @@ describe('MapPage — filtros avanzados y RBAC', () => {
     });
   });
 
-  it('invoca searchIncidents con distrito y unassignedDepartment tras el debounce', async () => {
+  it('filtra con getMapIncidents (no searchIncidents) y conserva el DTO ligero', async () => {
     mockUser = { role: 'OPERATOR', fullName: 'Operador Test' };
 
     renderMap();
@@ -171,7 +171,7 @@ describe('MapPage — filtros avanzados y RBAC', () => {
 
     await waitFor(
       () => {
-        expect(incidentService.searchIncidents).toHaveBeenCalledWith({
+        expect(incidentService.getMapIncidents).toHaveBeenCalledWith({
           text: undefined,
           category: undefined,
           status: undefined,
@@ -183,10 +183,13 @@ describe('MapPage — filtros avanzados y RBAC', () => {
       },
       { timeout: 3000 }
     );
+    expect(incidentService.searchIncidents).not.toHaveBeenCalled();
   });
 
-  it('muestra el aviso de RF-14 cuando la busqueda no devuelve resultados', async () => {
-    incidentService.searchIncidents.mockResolvedValue([]);
+  it('muestra el aviso de RF-14 cuando la busqueda ligera no devuelve resultados', async () => {
+    incidentService.getMapIncidents
+      .mockResolvedValueOnce(mockIncidents)
+      .mockResolvedValueOnce([]);
 
     renderMap();
 
@@ -216,9 +219,11 @@ describe('MapPage — filtros avanzados y RBAC', () => {
     });
   });
 
-  it('registra en el logger el fallo de la busqueda multicriterio', async () => {
+  it('registra en el logger el fallo de la busqueda multicriterio del mapa', async () => {
     const error = new Error('Busqueda no disponible');
-    incidentService.searchIncidents.mockRejectedValue(error);
+    incidentService.getMapIncidents
+      .mockResolvedValueOnce(mockIncidents)
+      .mockRejectedValueOnce(error);
 
     renderMap();
 
@@ -228,9 +233,9 @@ describe('MapPage — filtros avanzados y RBAC', () => {
     await waitFor(
       () => {
         expect(logger.error).toHaveBeenCalledWith(
-          expect.stringContaining('busqueda multicriterio'),
+          expect.stringContaining('busqueda multicriterio del mapa'),
           expect.objectContaining({
-            operation: 'searchIncidents',
+            operation: 'getMapIncidents',
             error,
           })
         );
@@ -274,14 +279,15 @@ describe('MapPage — filtros avanzados y RBAC', () => {
       resolveSecond = resolve;
     });
 
-    incidentService.searchIncidents
-      .mockImplementationOnce(() => firstPromise)
-      .mockImplementationOnce(() => secondPromise);
-
     renderMap();
 
     await screen.findByLabelText(/Distrito:/i);
     const districtSelect = screen.getByLabelText(/Distrito:/i);
+
+    // Las dos siguientes respuestas corresponden ya a las peticiones de filtrado.
+    incidentService.getMapIncidents
+      .mockImplementationOnce(() => firstPromise)
+      .mockImplementationOnce(() => secondPromise);
 
     // Primer cambio de filtro
     fireEvent.change(districtSelect, { target: { value: 'Centro' } });
@@ -291,7 +297,7 @@ describe('MapPage — filtros avanzados y RBAC', () => {
 
     // Esperar a que se dispare la primera llamada tras debounce (300ms)
     await waitFor(() => {
-      expect(incidentService.searchIncidents).toHaveBeenCalledTimes(1);
+      expect(incidentService.getMapIncidents).toHaveBeenCalledTimes(2);
     });
 
     // Segundo cambio mientras la primera llamada está aún pendiente
@@ -300,7 +306,7 @@ describe('MapPage — filtros avanzados y RBAC', () => {
 
     // Esperar que se haya disparado la segunda búsqueda tras debounce
     await waitFor(() => {
-      expect(incidentService.searchIncidents).toHaveBeenCalledTimes(2);
+      expect(incidentService.getMapIncidents).toHaveBeenCalledTimes(3);
     });
 
     // Resolvemos la segunda petición primero con datos de 'Este'
@@ -348,6 +354,59 @@ describe('MapPage — filtros avanzados y RBAC', () => {
     expect(markers.dataset.incidents).not.toContain('Descripcion que no debe viajar al mapa');
     expect(markers.dataset.incidents).not.toContain('asig-secreta');
     expect(markers.dataset.incidents).not.toContain('activo-secreto');
+  });
+
+  it('al aplicar filtros no expone citizenEmail ni datos pesados en los marcadores', async () => {
+    mockUser = { role: 'OPERATOR', fullName: 'Operador Test' };
+    incidentService.getMapIncidents
+      .mockResolvedValueOnce([
+        {
+          id: 'inc-inicial',
+          title: 'Bache inicial',
+          category: 'Alumbrado',
+          status: 'REPORTED',
+          priority: 'HIGH',
+          latitude: 36.72,
+          longitude: -4.42,
+          createdAt: recent,
+          citizenEmail: 'inicial@example.com',
+          description: 'Descripcion pesada inicial',
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          id: 'inc-filtrado',
+          title: 'Farola filtrada',
+          category: 'Alumbrado',
+          status: 'VALIDATED',
+          priority: 'LOW',
+          latitude: 36.73,
+          longitude: -4.4,
+          createdAt: recent,
+          citizenEmail: 'filtrado@example.com',
+          description: 'Descripcion pesada filtrada',
+          urbanAssets: [{ id: 'activo-privado' }],
+          activeAssignments: [{ id: 'asignacion-privada' }],
+        },
+      ]);
+
+    renderMap();
+
+    await screen.findByTestId('map-markers');
+    fireEvent.change(screen.getByLabelText(/Distrito:/i), { target: { value: 'Centro' } });
+
+    const markers = await waitFor(() => {
+      const element = screen.getByTestId('map-markers');
+      expect(element.dataset.incidents).toContain('Farola filtrada');
+      return element;
+    });
+
+    expect(markers.dataset.incidents).not.toContain('citizenEmail');
+    expect(markers.dataset.incidents).not.toContain('filtrado@example.com');
+    expect(markers.dataset.incidents).not.toContain('Descripcion pesada filtrada');
+    expect(markers.dataset.incidents).not.toContain('activo-privado');
+    expect(markers.dataset.incidents).not.toContain('asignacion-privada');
+    expect(incidentService.searchIncidents).not.toHaveBeenCalled();
   });
 
   it('recupera la ficha completa antes de abrir el modal y anuncia la carga', async () => {
