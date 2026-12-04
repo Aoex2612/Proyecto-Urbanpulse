@@ -14,6 +14,7 @@ import org.bulbaseros.entity.CambiosEstado;
 import org.bulbaseros.entity.Departamento;
 import org.bulbaseros.entity.EstadoIncidencia;
 import org.bulbaseros.entity.Incidencia;
+import org.bulbaseros.dto.v2.IncidentMapResponseV2;
 import org.bulbaseros.dto.v2.IncidentResponseV2;
 import org.bulbaseros.dto.v2.IncidentStatusResponseV2;
 import org.bulbaseros.dto.v2.StatusChangeResponseV2;
@@ -22,6 +23,7 @@ import org.bulbaseros.entity.Usuario;
 import org.bulbaseros.exception.IncidentNotFoundException;
 import org.bulbaseros.mappers.IncidentMapper;
 import org.bulbaseros.mappers.IncidentMapperV2;
+import org.bulbaseros.mappers.IncidentMapMapperV2;
 import org.bulbaseros.mappers.StatusChangeMapper;
 import org.bulbaseros.mappers.StatusChangeMapperV2;
 
@@ -114,6 +116,15 @@ public class IncidentService {
     private final StatusChangeMapperV2 statusChangeMapperV2;
 
     /**
+     * Mapeador opcional de incidencias al DTO ligero de mapa {@link IncidentMapResponseV2}.
+     * <p>
+     * Se usa exclusivamente en la ruta {@code /api/v2/incidents/map} para evitar resolver
+     * asignaciones u otras relaciones derivadas. Si no se inyecta, se instancia uno por defecto.
+     * </p>
+     */
+    private final IncidentMapMapperV2 incidentMapMapperV2;
+
+    /**
      * Repositorio opcional de departamentos municipales para la resolucion de identificadores publicos (UUID) en API v2.
      */
     private final DepartamentoRepository departamentoRepository;
@@ -152,6 +163,7 @@ public class IncidentService {
      * @param incidentMapperV2           Mapeador opcional de incidencias a DTOs v2.
      * @param statusChangeMapperV2       Mapeador opcional de cambios de estado a DTOs v2.
      * @param departamentoRepository     Repositorio opcional de departamentos municipales (resolucion de UUID en API v2).
+     * @param incidentMapMapperV2        Mapeador opcional de incidencias al DTO ligero del mapa v2.
      */
     @Autowired
     public IncidentService(IncidenciaRepository incidenciaRepository,
@@ -167,7 +179,8 @@ public class IncidentService {
                            @Autowired(required = false) DuplicateDetectionService duplicateDetectionService,
                            @Autowired(required = false) IncidentMapperV2 incidentMapperV2,
                            @Autowired(required = false) StatusChangeMapperV2 statusChangeMapperV2,
-                           @Autowired(required = false) DepartamentoRepository departamentoRepository) {
+                           @Autowired(required = false) DepartamentoRepository departamentoRepository,
+                           @Autowired(required = false) IncidentMapMapperV2 incidentMapMapperV2) {
         this.incidenciaRepository = incidenciaRepository;
         this.cambiosEstadoRepository = cambiosEstadoRepository;
         this.userRepository = userRepository;
@@ -182,6 +195,7 @@ public class IncidentService {
         this.incidentMapperV2 = incidentMapperV2 != null ? incidentMapperV2 : new IncidentMapperV2();
         this.statusChangeMapperV2 = statusChangeMapperV2 != null ? statusChangeMapperV2 : new StatusChangeMapperV2();
         this.departamentoRepository = departamentoRepository;
+        this.incidentMapMapperV2 = incidentMapMapperV2 != null ? incidentMapMapperV2 : new IncidentMapMapperV2();
     }
 
     public IncidentService(IncidenciaRepository incidenciaRepository,
@@ -190,7 +204,7 @@ public class IncidentService {
                            IncidentMapper incidentMapper,
                            StatusChangeMapper statusChangeMapper,
                            MalagaOpenDataService malagaOpenDataService) {
-        this(incidenciaRepository, cambiosEstadoRepository, userRepository, incidentMapper, statusChangeMapper, malagaOpenDataService, null, null, null, null, null, null, null, null);
+        this(incidenciaRepository, cambiosEstadoRepository, userRepository, incidentMapper, statusChangeMapper, malagaOpenDataService, null, null, null, null, null, null, null, null, null);
     }
 
     /**
@@ -757,7 +771,112 @@ public class IncidentService {
         List<Incidencia> activeIncidents = incidenciaRepository.findByStatusNotIn(
                 List.of(EstadoIncidencia.CLOSED, EstadoIncidencia.REJECTED)
         );
-        return incidentMapperV2.toDtoList(activeIncidents);
+        return incidentMapperV2.toDtoList(activeIncidents,
+                loadActiveAssignmentsByIncident(activeIncidents),
+                loadCitizensById(activeIncidents));
+    }
+
+    /**
+     * Recupera las incidencias activas en el DTO ligero destinado a la cartografia (RF-1 a RF-5).
+     * <p>
+     * Solo se consultan los estados no finales y se mapead con {@link IncidentMapMapperV2}, que no
+     * resuelve asignaciones, activos, contexto externo ni datos personales del ciudadano.
+     * Las incidencias sin coordenadas validas quedan excluidas por el mapper.
+     * </p>
+     *
+     * @return Lista de DTOs ligeros {@link IncidentMapResponseV2} de las incidencias activas.
+     */
+    @Transactional(readOnly = true)
+    public List<IncidentMapResponseV2> getActiveIncidentsMapV2() {
+        List<Incidencia> activeIncidents = incidenciaRepository.findByStatusNotIn(
+                List.of(EstadoIncidencia.CLOSED, EstadoIncidencia.REJECTED)
+        );
+        return incidentMapMapperV2.toDtoList(activeIncidents);
+    }
+
+    /**
+     * Recupera incidencias activas filtradas en el DTO ligero destinado a la cartografia (RF-2, RNF-3, ADR-14).
+     * <p>
+     * Reutiliza los criterios y el control RBAC de {@code /search} para que el mapa filtrado no
+     * consulte {@code /incidents/search}. La especificacion resultante mantiene la exclusion de
+     * estados finales y solo lee campos escalares de {@link Incidencia}; el mapeo sigue a cargo de
+     * {@link IncidentMapMapperV2}, que no resuelve ciudadanos, asignaciones ni activos. Un
+     * departamento publico inexistente produce una lista vacia, igual que en la busqueda completa.
+     * </p>
+     *
+     * @param text                 Texto libre para buscar en titulo y descripcion (opcional).
+     * @param category             Categoria de la incidencia (opcional).
+     * @param start                Fecha de inicio del rango de creacion (opcional).
+     * @param end                  Fecha de fin del rango de creacion (opcional).
+     * @param status               Estado del ciclo de vida (filtro interno, ignorado sin acceso).
+     * @param district             Distrito municipal (filtro publico).
+     * @param priority             Prioridad tecnica (filtro interno, ignorada sin acceso).
+     * @param departmentPublicId   Identificador publico del departamento (filtro interno, ignorado sin acceso).
+     * @param unassignedDepartment {@code true} para incidencias sin departamento activo (filtro interno).
+     * @param userEmail            Correo electronico del usuario autenticado (opcional).
+     * @return Lista de DTOs ligeros que cumplen los criterios autorizados; vacia si no hay resultados.
+     */
+    @Transactional(readOnly = true)
+    public List<IncidentMapResponseV2> getActiveIncidentsMapV2(String text, String category,
+                                                               OffsetDateTime start, OffsetDateTime end,
+                                                               EstadoIncidencia status, String district,
+                                                               PrioridadIncidencia priority, UUID departmentPublicId,
+                                                               boolean unassignedDepartment, String userEmail) {
+        IncidentFilterCriteria criteria = buildSearchCriteria(text, category, start, end, status, district,
+                priority, departmentPublicId, unassignedDepartment, hasInternalAccess(userEmail));
+        if (criteria == null) {
+            return List.of();
+        }
+        Specification<Incidencia> activeOnly = (root, query, cb) -> cb.not(
+                root.get("status").in(List.of(EstadoIncidencia.CLOSED, EstadoIncidencia.REJECTED)));
+        List<Incidencia> incidents = incidenciaRepository.findAll(
+                activeOnly.and(IncidentSpecifications.build(criteria)));
+        return incidentMapMapperV2.toDtoList(incidents);
+    }
+
+    /**
+     * Recupera una pagina de incidencias activas con el contrato canonico de paginacion (RF-6 a RF-9).
+     * <p>
+     * La pagina es base 0, el tamano por defecto es 10 cuando solo se envia {@code page} y la pagina
+     * por defecto es 0 cuando solo se envia {@code size}. Se ordena por {@code createdAt} descendente
+     * con {@code id} descendente como desempate para garantizar estabilidad entre paginas (NFR-6).
+     * Una pagina fuera de rango devuelve {@code content} vacio con los metadatos reales del total.
+     * </p>
+     *
+     * @param page Numero de pagina basado en 0, o {@code null} para usar la primera.
+     * @param size Cantidad de elementos por pagina, o {@code null} para usar 10.
+     * @return Respuesta paginada con las incidencias activas.
+     * @throws ResponseStatusException con HTTP 400 si {@code page} es negativo o {@code size} esta fuera de [1, 100].
+     */
+    @Transactional(readOnly = true)
+    public PageResponse<IncidentResponseV2> getActiveIncidentsV2(Integer page, Integer size) {
+        Pageable pageable = buildStablePageable(page, size);
+        Page<Incidencia> activePage = incidenciaRepository.findByStatusNotIn(
+                List.of(EstadoIncidencia.CLOSED, EstadoIncidencia.REJECTED), pageable);
+        return incidentMapperV2.toPageResponse(activePage,
+                loadActiveAssignmentsByIncident(activePage.getContent()),
+                loadCitizensById(activePage.getContent()));
+    }
+
+    /**
+     * Construye el {@link Pageable} con la validacion comun de los listados paginados.
+     *
+     * @param page Numero de pagina recibido, opcional.
+     * @param size Tamano de pagina recibido, opcional.
+     * @return Pageable con pagina base 0, tamano validado y orden estable.
+     * @throws ResponseStatusException con HTTP 400 si los parametros estan fuera de rango.
+     */
+    private Pageable buildStablePageable(Integer page, Integer size) {
+        int effectivePage = page != null ? page : 0;
+        int effectiveSize = size != null ? size : 10;
+        if (effectivePage < 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El parametro page debe ser mayor o igual que 0");
+        }
+        if (effectiveSize < 1 || effectiveSize > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El parametro size debe estar entre 1 y 100");
+        }
+        return PageRequest.of(effectivePage, effectiveSize,
+                Sort.by(Sort.Direction.DESC, "createdAt", "id"));
     }
 
     @Transactional(readOnly = true)
@@ -827,7 +946,9 @@ public class IncidentService {
             pageResult = incidenciaRepository.findAll(spec, pageable);
         }
 
-        return incidentMapperV2.toPageResponse(pageResult);
+        return incidentMapperV2.toPageResponse(pageResult,
+                loadActiveAssignmentsByIncident(pageResult.getContent()),
+                loadCitizensById(pageResult.getContent()));
     }
 
     @Transactional
@@ -869,7 +990,9 @@ public class IncidentService {
                                                      EstadoIncidencia status, boolean includeStatus) {
         Specification<Incidencia> spec = IncidentSpecifications.build(text, category, start, end, status, includeStatus);
         List<Incidencia> results = incidenciaRepository.findAll(spec);
-        return incidentMapperV2.toDtoList(results);
+        return incidentMapperV2.toDtoList(results,
+                loadActiveAssignmentsByIncident(results),
+                loadCitizensById(results));
     }
 
     /**
@@ -899,19 +1022,158 @@ public class IncidentService {
                                                       PrioridadIncidencia priority, UUID departmentPublicId,
                                                       boolean unassignedDepartment, String userEmail) {
         boolean internalAccess = hasInternalAccess(userEmail);
+        IncidentFilterCriteria criteria = buildSearchCriteria(text, category, start, end, status, district,
+                priority, departmentPublicId, unassignedDepartment, internalAccess);
+        if (criteria == null) {
+            return List.of();
+        }
+        List<Incidencia> results = incidenciaRepository.findAll(IncidentSpecifications.build(criteria));
+        return incidentMapperV2.toDtoList(results,
+                loadActiveAssignmentsByIncident(results),
+                loadCitizensById(results));
+    }
+
+    /**
+     * Busca incidencias aplicando filtros multicriterio y devuelve una pagina acotada (RF-10, RF-11, RNF-4, RNF-6).
+     * <p>
+     * Conserva las reglas de acceso de la busqueda completa: los filtros internos se ignoran sin acceso y
+     * un identificador de departamento inexistente produce una pagina vacia con metadatos coherentes (C-4).
+     * La pagina es base 0, con tamano por defecto 10 y orden estable por {@code createdAt DESC, id DESC}.
+     * </p>
+     *
+     * @param text                 Texto libre para buscar en titulo y descripcion (opcional).
+     * @param category             Categoria de la incidencia (opcional).
+     * @param start                Fecha de inicio del rango de creacion (opcional).
+     * @param end                  Fecha de fin del rango de creacion (opcional).
+     * @param status               Estado del ciclo de vida (filtro interno, ignorado sin acceso).
+     * @param district             Distrito municipal (filtro publico).
+     * @param priority             Prioridad tecnica (filtro interno, ignorada sin acceso).
+     * @param departmentPublicId   Identificador publico del departamento (filtro interno, ignorado sin acceso).
+     * @param unassignedDepartment {@code true} para incidencias sin departamento activo (filtro interno).
+     * @param userEmail            Correo electronico del usuario autenticado (opcional).
+     * @param page                 Numero de pagina basado en 0, o {@code null} para la primera.
+     * @param size                 Cantidad de elementos por pagina, o {@code null} para 10.
+     * @return Respuesta paginada con las incidencias que cumplen los criterios autorizados.
+     * @throws ResponseStatusException con HTTP 400 si {@code page} es negativo o {@code size} esta fuera de [1, 100].
+     */
+    @Transactional(readOnly = true)
+    public PageResponse<IncidentResponseV2> searchIncidentsV2(String text, String category,
+                                                               OffsetDateTime start, OffsetDateTime end,
+                                                               EstadoIncidencia status, String district,
+                                                               PrioridadIncidencia priority, UUID departmentPublicId,
+                                                               boolean unassignedDepartment, String userEmail,
+                                                               Integer page, Integer size) {
+        Pageable pageable = buildStablePageable(page, size);
+        boolean internalAccess = hasInternalAccess(userEmail);
+        IncidentFilterCriteria criteria = buildSearchCriteria(text, category, start, end, status, district,
+                priority, departmentPublicId, unassignedDepartment, internalAccess);
+        if (criteria == null) {
+            return new PageResponse<>(List.of(), 0L, 0, pageable.getPageNumber(), pageable.getPageSize());
+        }
+        Page<Incidencia> resultsPage = incidenciaRepository.findAll(IncidentSpecifications.build(criteria), pageable);
+        return incidentMapperV2.toPageResponse(resultsPage,
+                loadActiveAssignmentsByIncident(resultsPage.getContent()),
+                loadCitizensById(resultsPage.getContent()));
+    }
+
+    /**
+     * Resuelve los criterios de busqueda, devolviendo {@code null} cuando se solicita un departamento
+     * publico inexistente (caso limite C-4).
+     *
+     * @param text                 Texto libre para buscar en titulo y descripcion (opcional).
+     * @param category             Categoria de la incidencia (opcional).
+     * @param start                Fecha de inicio del rango de creacion (opcional).
+     * @param end                  Fecha de fin del rango de creacion (opcional).
+     * @param status               Estado del ciclo de vida (filtro interno).
+     * @param district             Distrito municipal (filtro publico).
+     * @param priority             Prioridad tecnica (filtro interno).
+     * @param departmentPublicId   Identificador publico del departamento (filtro interno).
+     * @param unassignedDepartment {@code true} para incidencias sin departamento activo (filtro interno).
+     * @param internalAccess       {@code true} si el usuario puede aplicar filtros internos.
+     * @return Criterios de busqueda, o {@code null} si el departamento solicitado no existe.
+     */
+    private IncidentFilterCriteria buildSearchCriteria(String text, String category,
+                                                        OffsetDateTime start, OffsetDateTime end,
+                                                        EstadoIncidencia status, String district,
+                                                        PrioridadIncidencia priority, UUID departmentPublicId,
+                                                        boolean unassignedDepartment, boolean internalAccess) {
         Long departmentId = null;
         if (internalAccess && departmentPublicId != null) {
             Optional<Departamento> departamento = departamentoRepository == null
                     ? Optional.empty()
                     : departamentoRepository.findByPublicId(departmentPublicId);
             if (departamento.isEmpty()) {
-                return List.of();
+                return null;
             }
             departmentId = departamento.get().getId();
         }
-        IncidentFilterCriteria criteria = buildFilterCriteria(text, category, start, end, status, district,
-                priority, departmentId, unassignedDepartment, internalAccess);
-        List<Incidencia> results = incidenciaRepository.findAll(IncidentSpecifications.build(criteria));
-        return incidentMapperV2.toDtoList(results);
+        return buildFilterCriteria(text, category, start, end, status, district, priority, departmentId,
+                unassignedDepartment, internalAccess);
+    }
+
+    /**
+     * Precarga en una sola consulta las asignaciones activas de un conjunto de incidencias.
+     * <p>
+     * El resultado se agrupa por identificador numerico de incidencia para que el mapper pueda
+     * resolver {@code activeAssignments} sin consultar el repositorio una vez por elemento (RF-18, RNF-5).
+     * Si no hay repositorio de tareas o no hay incidencias, se devuelve un mapa vacio y el mapper
+     * tampoco realiza consultas adicionales.
+     * </p>
+     *
+     * @param incidents Incidencias del listado o de la pagina que se van a mapear.
+     * @return Mapa de asignaciones activas por identificador de incidencia, vacio si no hay resultados.
+     */
+    private Map<Long, List<Tareas>> loadActiveAssignmentsByIncident(List<Incidencia> incidents) {
+        if (tareasRepository == null || incidents == null || incidents.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<Long> incidentIds = incidents.stream()
+                .filter(incident -> incident != null && incident.getId() != null)
+                .map(Incidencia::getId)
+                .distinct()
+                .toList();
+        if (incidentIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<Tareas> activeTasks = tareasRepository.findActiveByIncidentIdsWithDetails(incidentIds);
+        if (activeTasks == null || activeTasks.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        return activeTasks.stream()
+                .filter(task -> task != null && task.getIncident() != null && task.getIncident().getId() != null)
+                .collect(Collectors.groupingBy(task -> task.getIncident().getId()));
+    }
+
+    /**
+     * Precarga en una sola consulta los ciudadanos referenciados por un conjunto de incidencias.
+     * <p>
+     * Solo se lee el identificador de la relacion lazy {@code citizen}, que no inicializa el proxy
+     * de Hibernate. El mapa resultante permite al mapper resolver nombre, correo e identificador
+     * publico sin emitir una consulta por ciudadano (RF-18, RNF-5, ADR-13).
+     * </p>
+     *
+     * @param incidents Incidencias del listado o de la pagina que se van a mapear.
+     * @return Mapa de ciudadanos por identificador numerico, vacio si no hay resultados.
+     */
+    private Map<Long, Usuario> loadCitizensById(List<Incidencia> incidents) {
+        if (incidents == null || incidents.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<Long> citizenIds = incidents.stream()
+                .filter(incident -> incident != null && incident.getCitizen() != null)
+                .map(incident -> incident.getCitizen().getId())
+                .filter(citizenId -> citizenId != null)
+                .distinct()
+                .toList();
+        if (citizenIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        List<Usuario> citizens = userRepository.findAllById(citizenIds);
+        if (citizens == null || citizens.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        return citizens.stream()
+                .filter(citizen -> citizen != null && citizen.getId() != null)
+                .collect(Collectors.toMap(Usuario::getId, citizen -> citizen, (first, second) -> first));
     }
 }

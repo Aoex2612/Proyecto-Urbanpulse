@@ -6,7 +6,7 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import OperatorPanelPage from './OperatorPanelPage';
 import incidentService from '../services/incidentService';
@@ -40,6 +40,7 @@ vi.mock('../services/analyticsService', () => ({
 vi.mock('../services/incidentService', () => ({
   default: {
     getAllIncidents: vi.fn(),
+    getIncidentsPage: vi.fn(),
     searchIncidents: vi.fn(),
   },
 }));
@@ -79,6 +80,23 @@ vi.mock('../services/triageService', () => ({
 }));
 
 describe('OperatorPanelPage — Integración de Triaje Operativo', () => {
+  const PAGE_SIZE = 10;
+
+  /**
+   * Construye una respuesta paginada equivalente a la del adaptador del servicio.
+   *
+   * @param {Array<Object>} content - Contenido de la pagina.
+   * @param {Object} [options] - Metadatos opcionales de la pagina.
+   * @returns {Object} Respuesta paginada normalizada.
+   */
+  const asPage = (content, { page = 0, size = PAGE_SIZE, totalElements = content.length } = {}) => ({
+    content,
+    totalElements,
+    totalPages: Math.ceil(totalElements / size),
+    page,
+    size,
+  });
+
   const mockIncidents = [
     {
       id: 1,
@@ -168,8 +186,7 @@ describe('OperatorPanelPage — Integración de Triaje Operativo', () => {
       email: 'admin@malaga.es',
       role: 'ADMIN',
     });
-    incidentService.getAllIncidents.mockResolvedValue(mockIncidents);
-    incidentService.searchIncidents.mockResolvedValue(mockIncidents);
+    incidentService.getIncidentsPage.mockResolvedValue(asPage(mockIncidents));
     triageService.getDepartments.mockResolvedValue([]);
     notificationService.getNotifications.mockResolvedValue([]);
   });
@@ -217,7 +234,7 @@ describe('OperatorPanelPage — Integración de Triaje Operativo', () => {
     renderPanel();
 
     expect(await screen.findByText('Centro de Triaje y Operaciones Urbanas')).toBeInTheDocument();
-    expect(screen.getByText('Bache profundo en calzada')).toBeInTheDocument();
+    expect(await screen.findByText('Bache profundo en calzada')).toBeInTheDocument();
     expect(screen.getByText('Farola fundida en parque')).toBeInTheDocument();
     expect(screen.getByText('Contenedor quemado')).toBeInTheDocument();
 
@@ -225,7 +242,8 @@ describe('OperatorPanelPage — Integración de Triaje Operativo', () => {
     expect(screen.getByText('Pendientes de Triaje')).toBeInTheDocument();
     expect(screen.getByText('En Tramitación')).toBeInTheDocument();
     expect(screen.getByText('Resueltas / Cerradas')).toBeInTheDocument();
-    expect(screen.getByText('Total en BD')).toBeInTheDocument();
+    expect(screen.getByText('Total de resultados')).toBeInTheDocument();
+    expect(screen.getAllByText('En la página actual')).toHaveLength(3);
   });
 
   it('muestra badges de departamentos y técnicos asignados o "Sin asignar"', async () => {
@@ -457,7 +475,7 @@ describe('OperatorPanelPage — Integración de Triaje Operativo', () => {
     // Verificación de estadísticas específicas de técnico
     expect(screen.getByText('Pendientes de Inicio')).toBeInTheDocument();
     expect(screen.getByText('En Intervención')).toBeInTheDocument();
-    expect(screen.getByText('Total Asignadas')).toBeInTheDocument();
+    expect(screen.getByText('Total de resultados')).toBeInTheDocument();
 
     // Botones de técnico presentes para su incidencia asignada y en progreso
     expect(await screen.findByRole('button', { name: 'Iniciar trabajo en incidencia #3' })).toBeInTheDocument();
@@ -514,12 +532,11 @@ describe('OperatorPanelPage — Integración de Triaje Operativo', () => {
     });
   });
 
-  it('invoca la busqueda multicriterio con departmentId y unassignedDepartment tras el debounce', async () => {
+  it('envia los criterios de servidor en la consulta paginada tras el debounce', async () => {
     triageService.getDepartments.mockResolvedValue([
       { id: 'uuid-limpieza', name: 'Limpieza Urbana' },
     ]);
-    incidentService.getAllIncidents.mockResolvedValue(filterableIncidents);
-    incidentService.searchIncidents.mockResolvedValue(filterableIncidents);
+    incidentService.getIncidentsPage.mockResolvedValue(asPage(filterableIncidents));
 
     renderPanel();
 
@@ -532,8 +549,10 @@ describe('OperatorPanelPage — Integración de Triaje Operativo', () => {
 
     await waitFor(
       () => {
-        expect(incidentService.searchIncidents).toHaveBeenCalledWith(
+        expect(incidentService.getIncidentsPage).toHaveBeenLastCalledWith(
           expect.objectContaining({
+            page: 0,
+            size: PAGE_SIZE,
             district: 'Centro',
             priority: 'HIGH',
             departmentId: 'uuid-limpieza',
@@ -548,8 +567,10 @@ describe('OperatorPanelPage — Integración de Triaje Operativo', () => {
 
     await waitFor(
       () => {
-        expect(incidentService.searchIncidents).toHaveBeenLastCalledWith(
+        expect(incidentService.getIncidentsPage).toHaveBeenLastCalledWith(
           expect.objectContaining({
+            page: 0,
+            size: PAGE_SIZE,
             district: 'Centro',
             priority: 'HIGH',
             departmentId: undefined,
@@ -597,9 +618,11 @@ describe('OperatorPanelPage — Integración de Triaje Operativo', () => {
     });
   });
 
-  it('registra en el logger el fallo de la busqueda multicriterio', async () => {
-    const error = new Error('Busqueda no disponible');
-    incidentService.searchIncidents.mockRejectedValue(error);
+  it('registra en el logger el fallo al cargar una pagina filtrada', async () => {
+    const error = new Error('Pagina no disponible');
+    incidentService.getIncidentsPage
+      .mockResolvedValueOnce(asPage(mockIncidents))
+      .mockRejectedValueOnce(error);
 
     renderPanel();
 
@@ -609,9 +632,10 @@ describe('OperatorPanelPage — Integración de Triaje Operativo', () => {
     await waitFor(
       () => {
         expect(logger.error).toHaveBeenCalledWith(
-          expect.stringContaining('busqueda multicriterio'),
+          expect.stringContaining('pagina de incidencias'),
           expect.objectContaining({
-            operation: 'searchIncidents',
+            operation: 'getIncidentsPage',
+            page: 0,
             error,
           })
         );
@@ -621,7 +645,7 @@ describe('OperatorPanelPage — Integración de Triaje Operativo', () => {
   });
 
   it('conserva los filtros activos al abrir y cerrar el modal de comentarios (RF-15)', async () => {
-    incidentService.getAllIncidents.mockResolvedValue(filterableIncidents);
+    incidentService.getIncidentsPage.mockResolvedValue(asPage(filterableIncidents));
 
     renderPanel();
 
@@ -644,9 +668,10 @@ describe('OperatorPanelPage — Integración de Triaje Operativo', () => {
     expect(screen.getByLabelText(/Distrito:/i)).toHaveValue('Centro');
   });
 
-  it('muestra el aviso de RF-14 cuando la busqueda no devuelve resultados', async () => {
-    incidentService.getAllIncidents.mockResolvedValue(filterableIncidents);
-    incidentService.searchIncidents.mockResolvedValue([]);
+  it('muestra el aviso de RF-14 cuando la pagina filtrada no devuelve resultados', async () => {
+    incidentService.getIncidentsPage.mockImplementation(({ district }) =>
+      Promise.resolve(asPage(district ? [] : filterableIncidents))
+    );
 
     renderPanel();
 
@@ -659,9 +684,7 @@ describe('OperatorPanelPage — Integración de Triaje Operativo', () => {
     ).toBeInTheDocument();
   });
 
-  it('muestra estado visual de carga durante el debounce/búsqueda y descarta respuestas desfasadas', async () => {
-    incidentService.getAllIncidents.mockResolvedValue(filterableIncidents);
-
+  it('muestra estado visual de carga y descarta respuestas de pagina desfasadas', async () => {
     let resolveFirst;
     let resolveSecond;
     const firstPromise = new Promise((resolve) => {
@@ -671,7 +694,8 @@ describe('OperatorPanelPage — Integración de Triaje Operativo', () => {
       resolveSecond = resolve;
     });
 
-    incidentService.searchIncidents
+    incidentService.getIncidentsPage
+      .mockResolvedValueOnce(asPage(filterableIncidents))
       .mockImplementationOnce(() => firstPromise)
       .mockImplementationOnce(() => secondPromise);
 
@@ -684,33 +708,157 @@ describe('OperatorPanelPage — Integración de Triaje Operativo', () => {
     fireEvent.change(districtSelect, { target: { value: 'Centro' } });
     expect(screen.getByText(/Buscando incidencias.../i)).toBeInTheDocument();
 
-    // Esperar a que se dispare la primera búsqueda tras debounce
     await waitFor(() => {
-      expect(incidentService.searchIncidents).toHaveBeenCalledTimes(1);
+      expect(incidentService.getIncidentsPage).toHaveBeenCalledTimes(2);
     });
 
-    // Segundo filtro mientras la primera está en curso: Este
+    // Segundo filtro mientras la primera pagina está en curso: Este
     fireEvent.change(districtSelect, { target: { value: 'Este' } });
     expect(screen.getByText(/Buscando incidencias.../i)).toBeInTheDocument();
 
-    // Esperar a que se dispare la segunda búsqueda tras debounce
     await waitFor(() => {
-      expect(incidentService.searchIncidents).toHaveBeenCalledTimes(2);
+      expect(incidentService.getIncidentsPage).toHaveBeenCalledTimes(3);
     });
 
-    // Resolvemos el segundo con 'Farola fundida en el Este'
-    resolveSecond([filterableIncidents[1]]);
+    resolveSecond(asPage([filterableIncidents[1]]));
     await waitFor(() => {
       expect(screen.queryByText(/Buscando incidencias.../i)).not.toBeInTheDocument();
     });
     expect(screen.getByText('Farola fundida en el Este')).toBeInTheDocument();
     expect(screen.queryByText('Bache en el Centro')).not.toBeInTheDocument();
 
-    // Llega tarde la respuesta 1 con 'Bache en el Centro'
-    resolveFirst([filterableIncidents[0]]);
-
-    // Verificamos que se ignora la respuesta desfasada y se mantienen los datos de la última petición
+    // Llega tarde la respuesta del primer filtro y no debe reemplazar a la vigente
+    resolveFirst(asPage([filterableIncidents[0]]));
+    await waitFor(() => {
+      expect(screen.queryByText('Bache en el Centro')).not.toBeInTheDocument();
+    });
     expect(screen.getByText('Farola fundida en el Este')).toBeInTheDocument();
-    expect(screen.queryByText('Bache en el Centro')).not.toBeInTheDocument();
+  });
+
+  it('muestra diez filas por pagina, el total del servidor e indicadores accesibles', async () => {
+    const allIncidents = Array.from({ length: 25 }, (_, index) => ({
+      ...mockIncidents[0],
+      id: 100 + index,
+      title: `Incidencia de prueba ${100 + index}`,
+    }));
+    incidentService.getIncidentsPage.mockImplementation(({ page, size }) =>
+      Promise.resolve(
+        asPage(allIncidents.slice(page * size, (page + 1) * size), {
+          page,
+          size,
+          totalElements: allIncidents.length,
+        })
+      )
+    );
+
+    const loading = renderPanel();
+
+    expect(
+      screen.getByText(/Cargando página 1 de 1 de incidencias/i).closest('[role="status"]')
+    ).toHaveAttribute('aria-live', 'polite');
+
+    expect(await screen.findByText('Incidencia de prueba 100')).toBeInTheDocument();
+    expect(screen.getAllByRole('row')).toHaveLength(PAGE_SIZE + 1);
+    expect(screen.queryByText('Incidencia de prueba 110')).not.toBeInTheDocument();
+    expect(screen.getByText('25')).toBeInTheDocument();
+    expect(loading.container.querySelectorAll('tbody tr')).toHaveLength(PAGE_SIZE);
+
+    const indicator = screen.getByText('Página 1 de 3 · 25 resultados');
+    expect(indicator).toHaveAttribute('aria-live', 'polite');
+    expect(incidentService.getIncidentsPage).toHaveBeenCalledWith(
+      expect.objectContaining({ page: 0, size: PAGE_SIZE })
+    );
+  });
+
+  it('cambia de pagina sin descargar el catalogo completo', async () => {
+    const allIncidents = Array.from({ length: 21 }, (_, index) => ({
+      ...mockIncidents[0],
+      id: 200 + index,
+      title: `Incidencia paginada ${200 + index}`,
+    }));
+    incidentService.getIncidentsPage.mockImplementation(({ page, size }) =>
+      Promise.resolve(
+        asPage(allIncidents.slice(page * size, (page + 1) * size), {
+          page,
+          size,
+          totalElements: allIncidents.length,
+        })
+      )
+    );
+
+    renderPanel();
+
+    expect(await screen.findByText('Incidencia paginada 200')).toBeInTheDocument();
+    const pagination = screen.getByRole('navigation', { name: 'Paginación de incidencias' });
+    fireEvent.click(within(pagination).getByRole('button', { name: 'Página siguiente' }));
+
+    expect(await screen.findByText('Incidencia paginada 210')).toBeInTheDocument();
+    expect(screen.queryByText('Incidencia paginada 200')).not.toBeInTheDocument();
+    expect(screen.getByText('Página 2 de 3 · 21 resultados')).toBeInTheDocument();
+    expect(incidentService.getIncidentsPage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ page: 1, size: PAGE_SIZE })
+    );
+
+    fireEvent.click(within(pagination).getByRole('button', { name: 'Página anterior' }));
+
+    expect(await screen.findByText('Incidencia paginada 200')).toBeInTheDocument();
+    expect(incidentService.getIncidentsPage).toHaveBeenLastCalledWith(
+      expect.objectContaining({ page: 0, size: PAGE_SIZE })
+    );
+    expect(incidentService.getAllIncidents).not.toHaveBeenCalled();
+    expect(incidentService.searchIncidents).not.toHaveBeenCalled();
+    for (const call of incidentService.getIncidentsPage.mock.calls) {
+      expect(call[0].size).toBe(PAGE_SIZE);
+    }
+  });
+
+  it('envia el rango de fechas al servidor y reinicia la pagina al filtrar', async () => {
+    const allIncidents = Array.from({ length: 15 }, (_, index) => ({
+      ...mockIncidents[0],
+      id: 300 + index,
+      title: `Incidencia fechada ${300 + index}`,
+    }));
+    incidentService.getIncidentsPage.mockImplementation(({ page, size }) =>
+      Promise.resolve(
+        asPage(allIncidents.slice(page * size, (page + 1) * size), {
+          page,
+          size,
+          totalElements: allIncidents.length,
+        })
+      )
+    );
+
+    renderPanel();
+
+    expect(await screen.findByText('Incidencia fechada 300')).toBeInTheDocument();
+    fireEvent.click(
+      within(screen.getByRole('navigation', { name: 'Paginación de incidencias' })).getByRole(
+        'button',
+        { name: 'Página siguiente' }
+      )
+    );
+    expect(await screen.findByText('Incidencia fechada 310')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText(/Desde:/i), {
+      target: { value: '2026-11-01' },
+    });
+    fireEvent.change(screen.getByLabelText(/Hasta:/i), {
+      target: { value: '2026-11-30' },
+    });
+
+    await waitFor(
+      () => {
+        expect(incidentService.getIncidentsPage).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            page: 0,
+            size: PAGE_SIZE,
+            start: '2026-11-01',
+            end: '2026-11-30',
+          })
+        );
+      },
+      { timeout: 3000 }
+    );
+    expect(screen.getByText('Página 1 de 2 · 15 resultados')).toBeInTheDocument();
   });
 });

@@ -7,6 +7,7 @@ import org.bulbaseros.dto.ReverseGeocodeResponse;
 import org.bulbaseros.dto.UpdateIncidentStatusRequest;
 import org.bulbaseros.dto.v2.AttachmentResponseV2;
 import org.bulbaseros.dto.v2.IncidentAssetResponseV2;
+import org.bulbaseros.dto.v2.IncidentMapResponseV2;
 import org.bulbaseros.dto.v2.IncidentResponseV2;
 import org.bulbaseros.dto.v2.IncidentStatusResponseV2;
 import org.bulbaseros.dto.v2.StatusChangeResponseV2;
@@ -63,9 +64,27 @@ public class IncidentControllerV2 {
         this.userRepository = userRepository;
     }
 
+    /**
+     * Devuelve el listado de incidencias activas, en forma completa o paginada segun los parametros recibidos.
+     * <p>
+     * Sin {@code page} ni {@code size} se conserva el contrato historico (lista completa y sin limite,
+     * ADR-12). Si se envia alguno de los dos, se devuelve un {@link PageResponse} con base 0, tamano
+     * entre 1 y 100 y orden estable por fecha de creacion descendente con identificador como desempate.
+     * Los valores invalidos se rechazan con HTTP 400 y un {@code ErrorResponse} estructurado.
+     * </p>
+     *
+     * @param page Numero de pagina basado en 0 (opcional).
+     * @param size Cantidad de elementos por pagina, entre 1 y 100 (opcional).
+     * @return Lista completa o respuesta paginada segun corresponda.
+     */
     @GetMapping
-    public ResponseEntity<List<IncidentResponseV2>> getActiveIncidents() {
-        return ResponseEntity.ok(incidentService.getActiveIncidentsV2());
+    public ResponseEntity<?> getActiveIncidents(
+            @RequestParam(name = "page", required = false) Integer page,
+            @RequestParam(name = "size", required = false) Integer size) {
+        if (page == null && size == null) {
+            return ResponseEntity.ok(incidentService.getActiveIncidentsV2());
+        }
+        return ResponseEntity.ok(incidentService.getActiveIncidentsV2(page, size));
     }
 
     @GetMapping("/my-incidents")
@@ -90,6 +109,96 @@ public class IncidentControllerV2 {
             return ResponseEntity.ok(new ReverseGeocodeResponse(null, null, null));
         }
         return ResponseEntity.ok(malagaOpenDataService.resolveLocation(latitude, longitude));
+    }
+
+    /**
+     * Recupera las incidencias activas en un formato ligero destinado a la representacion cartografica.
+     * <p>
+     * Excluye los estados finales del ciclo de vida ({@link EstadoIncidencia#CLOSED} y
+     * {@link EstadoIncidencia#REJECTED}) y devuelve unicamente los campos imprescindibles para pintar
+     * un marcador: identificador publico, coordenadas, estado, prioridad, categoria, fecha de creacion
+     * y titulo corto. No incluye datos personales del ciudadano ni colecciones derivadas (activos
+     * urbanos, contexto urbano o asignaciones activas), y las incidencias sin coordenadas validas se
+     * omiten de la respuesta. La ficha completa sigue disponible mediante la consulta de detalle (RF-1 a RF-5).
+     * </p>
+     *
+     * <p>
+     * Con filtros opcionales ({@code text}, {@code category}, {@code start}, {@code end},
+     * {@code status}, {@code district}, {@code priority}, {@code departmentId} y
+     * {@code unassignedDepartment}) el servidor aplica los mismos criterios y reglas RBAC de
+     * {@code /search}, pero siempre serializa el DTO ligero: la ruta filtrada del mapa nunca
+     * devuelve descripcion, correo del ciudadano ni colecciones derivadas (RF-2, RNF-3, ADR-14).
+     * </p>
+     *
+     * @param text                 Texto libre sobre titulo o descripcion (opcional).
+     * @param category             Categoria tematica de la incidencia (opcional).
+     * @param start                Fecha inicial del rango de creacion (opcional).
+     * @param end                  Fecha final del rango de creacion (opcional).
+     * @param statusStr            Estado de triaje como texto (opcional, ignorado sin acceso interno).
+     * @param district             Distrito municipal de la incidencia (opcional).
+     * @param priority             Prioridad tecnica de la incidencia (opcional, ignorada sin acceso interno).
+     * @param departmentId         Identificador publico UUID del departamento (opcional, ignorado sin acceso interno).
+     * @param unassignedDepartment {@code true} para incidencias sin departamento activo (opcional).
+     * @param authentication       Contexto de autenticacion del usuario.
+     * @return {@link ResponseEntity} con la lista de DTOs {@link IncidentMapResponseV2} de las incidencias activas.
+     * @throws ResponseStatusException con HTTP 400 si el estado indicado no es un valor valido.
+     */
+    @GetMapping("/map")
+    public ResponseEntity<List<IncidentMapResponseV2>> getActiveIncidentsMap(
+            @RequestParam(value = "text", required = false) String text,
+            @RequestParam(value = "category", required = false) String category,
+            @RequestParam(value = "start", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime start,
+            @RequestParam(value = "end", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime end,
+            @RequestParam(value = "status", required = false) String statusStr,
+            @RequestParam(value = "district", required = false) String district,
+            @RequestParam(value = "priority", required = false) PrioridadIncidencia priority,
+            @RequestParam(value = "departmentId", required = false) UUID departmentId,
+            @RequestParam(value = "unassignedDepartment", defaultValue = "false") boolean unassignedDepartment,
+            Authentication authentication) {
+        EstadoIncidencia status = null;
+        if (statusStr != null && !statusStr.isBlank()) {
+            try {
+                status = EstadoIncidencia.valueOf(statusStr.trim().toUpperCase());
+            } catch (IllegalArgumentException e) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Estado de incidencia no valido: " + statusStr);
+            }
+        }
+
+        String userEmail = authentication != null ? authentication.getName() : null;
+        if (!hasMapFilters(text, category, start, end, status, district, priority, departmentId,
+                unassignedDepartment)) {
+            return ResponseEntity.ok(incidentService.getActiveIncidentsMapV2());
+        }
+        return ResponseEntity.ok(incidentService.getActiveIncidentsMapV2(text, category, start, end, status,
+                district, priority, departmentId, unassignedDepartment, userEmail));
+    }
+
+    /**
+     * Indica si la peticion del mapa incluye algun criterio que requiera consulta filtrada.
+     *
+     * @param text                 Texto libre (opcional).
+     * @param category             Categoria (opcional).
+     * @param start                Fecha inicial (opcional).
+     * @param end                  Fecha final (opcional).
+     * @param status               Estado ya resuelto (opcional).
+     * @param district             Distrito (opcional).
+     * @param priority             Prioridad (opcional).
+     * @param departmentId         Identificador publico del departamento (opcional).
+     * @param unassignedDepartment {@code true} si se pide solo sin departamento.
+     * @return {@code true} si hay al menos un filtro activo.
+     */
+    private boolean hasMapFilters(String text, String category, OffsetDateTime start, OffsetDateTime end,
+                                  EstadoIncidencia status, String district, PrioridadIncidencia priority,
+                                  UUID departmentId, boolean unassignedDepartment) {
+        return (text != null && !text.isBlank())
+                || (category != null && !category.isBlank())
+                || start != null
+                || end != null
+                || status != null
+                || (district != null && !district.isBlank())
+                || priority != null
+                || departmentId != null
+                || unassignedDepartment;
     }
 
     @GetMapping("/{id}")
@@ -191,11 +300,13 @@ public class IncidentControllerV2 {
      * @param priority             Prioridad técnica de la incidencia (opcional, ignorada sin acceso interno).
      * @param departmentId         Identificador público UUID del departamento (opcional, ignorado sin acceso interno).
      * @param unassignedDepartment {@code true} para incidencias sin departamento activo (opcional, ignorado sin acceso interno).
+     * @param page                 Numero de pagina basado en 0 (opcional).
+     * @param size                 Cantidad de elementos por pagina, entre 1 y 100 (opcional).
      * @param authentication       Contexto de autenticación del usuario.
-     * @return Lista de incidencias que satisfacen los criterios combinados.
+     * @return Lista completa o respuesta paginada segun corresponda.
      */
     @GetMapping("/search")
-    public ResponseEntity<List<IncidentResponseV2>> search(
+    public ResponseEntity<?> search(
             @RequestParam(value = "text", required = false) String text,
             @RequestParam(value = "category", required = false) String category,
             @RequestParam(value = "start", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime start,
@@ -205,6 +316,8 @@ public class IncidentControllerV2 {
             @RequestParam(value = "priority", required = false) PrioridadIncidencia priority,
             @RequestParam(value = "departmentId", required = false) UUID departmentId,
             @RequestParam(value = "unassignedDepartment", defaultValue = "false") boolean unassignedDepartment,
+            @RequestParam(value = "page", required = false) Integer page,
+            @RequestParam(value = "size", required = false) Integer size,
             Authentication authentication
     ) {
         EstadoIncidencia status = null;
@@ -217,7 +330,11 @@ public class IncidentControllerV2 {
         }
 
         String userEmail = authentication != null ? authentication.getName() : null;
+        if (page == null && size == null) {
+            return ResponseEntity.ok(incidentService.searchIncidentsV2(text, category, start, end, status, district,
+                    priority, departmentId, unassignedDepartment, userEmail));
+        }
         return ResponseEntity.ok(incidentService.searchIncidentsV2(text, category, start, end, status, district,
-                priority, departmentId, unassignedDepartment, userEmail));
+                priority, departmentId, unassignedDepartment, userEmail, page, size));
     }
 }

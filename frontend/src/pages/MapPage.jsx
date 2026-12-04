@@ -18,6 +18,7 @@ import {
   MapDateFilter,
 } from '../components/Map';
 import { filterIncidentsByDate, DATE_FILTER_PRESETS } from '../utils/dateUtils';
+import { decodeMapIncident } from '../utils/mapIncidentCodec';
 import logger from '../utils/logger';
 import IncidentFilterBar from '../components/Filters/IncidentFilterBar';
 import './MapPage.css';
@@ -30,14 +31,14 @@ import './MapPage.css';
 const SERVER_FILTER_KEYS = ['text', 'category', 'status', 'district', 'priority', 'department'];
 
 /**
- * Transforma los criterios de la barra de filtros en parametros de `searchIncidents`.
- * Los valores vacios se envian como `undefined` para que Axios los omita.
+ * Transforma los criterios de la barra de filtros en parametros del endpoint ligero `/map`.
+ * Los valores vacios se envian como `undefined` para que el servicio los omita.
  * El departamento `unassigned` se traduce al flag `unassignedDepartment`.
  *
  * @param {Object} criteria - Criterios emitidos por `IncidentFilterBar`.
- * @returns {Object} Parametros de la busqueda multicriterio.
+ * @returns {Object} Parametros de la busqueda multicriterio del mapa.
  */
-const toSearchParams = (criteria) => ({
+const toMapFilterParams = (criteria) => ({
   text: criteria.text || undefined,
   category: criteria.category || undefined,
   status: criteria.status || undefined,
@@ -49,6 +50,22 @@ const toSearchParams = (criteria) => ({
       : undefined,
   unassignedDepartment: criteria.department === 'unassigned' ? true : undefined,
 });
+
+/**
+ * Adapta un marcador del DTO ligero del mapa a los campos que consume esta vista.
+ * <p>
+ * La seleccion explicita de campos evita incorporar al estado del mapa datos personales o
+ * colecciones que el endpoint ligero no debe devolver (RF-1, RF-2 y RF-5). Los campos
+ * opcionales ausentes se conservan como cadenas vacias para los filtros de la interfaz.
+ * Los valores compactos del DTO (ADR-13) se restauran en `mapIncidentCodec` antes de
+ * alimentar los filtros y la navegacion al detalle.
+ * </p>
+ *
+ * @param {Object} incident - Marcador devuelto por `getMapIncidents()`.
+ * @returns {Object} Marcador normalizado con identificador, titulo corto, categoria,
+ * coordenadas, estado, prioridad y fecha de creacion.
+ */
+const adaptMapIncident = (incident) => decodeMapIncident(incident);
 
 /**
  * Componente principal de la pagina del Mapa de Incidencias Urbanas.
@@ -96,8 +113,12 @@ export default function MapPage() {
   // Coordenadas de foco cartografico para centrado suave tras alta de incidencia (RF-34)
   const [focusCoords, setFocusCoords] = useState(null);
 
-  // Estados de flujo de inspeccion de detalle
+  // Estados de flujo de inspeccion de detalle (la ficha completa se carga bajo demanda)
   const [selectedIncident, setSelectedIncident] = useState(null);
+  const [isDetailLoading, setIsDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState(null);
+  const activeDetailRequestIdRef = useRef(0);
+  const lastDetailIdRef = useRef(null);
 
   // Mensaje temporal de exito / feedback tras alta
   const [toastMessage, setToastMessage] = useState(null);
@@ -113,7 +134,7 @@ export default function MapPage() {
   const canFilterInternal = Boolean(currentUser?.role) && currentUser.role !== 'CITIZEN';
 
   /**
-   * Carga desde el backend la lista de incidencias urbanas activas.
+   * Carga desde el backend el listado ligero de incidencias activas destinado al mapa.
    *
    * @param {boolean} [isManualRefresh=false] - Indica si la peticion proviene de un refresco manual.
    * @returns {Promise<void>}
@@ -125,8 +146,8 @@ export default function MapPage() {
     setError(null);
 
     try {
-      const data = await incidentService.getAllIncidents();
-      setIncidents(Array.isArray(data) ? data : []);
+      const data = await incidentService.getMapIncidents();
+      setIncidents(Array.isArray(data) ? data.map(adaptMapIncident) : []);
     } catch (err) {
       const errorMsg =
         err?.response?.data?.message ||
@@ -185,7 +206,8 @@ export default function MapPage() {
     setMultiFilterCriteria(criteria);
   }, []);
 
-  // Busqueda multicriterio con debounce de 300 ms, control de estado de carga y descarte de respuestas obsoletas
+  // Busqueda multicriterio sobre el contrato ligero del mapa, con debounce de 300 ms,
+  // control de estado de carga y descarte de respuestas obsoletas (RF-2, RNF-3, ADR-14).
   useEffect(() => {
     if (!hasServerCriteria) {
       activeSearchRequestIdRef.current += 1;
@@ -196,17 +218,19 @@ export default function MapPage() {
 
     const timer = setTimeout(() => {
       incidentService
-        .searchIncidents(toSearchParams(multiFilterCriteria))
+        .getMapIncidents(toMapFilterParams(multiFilterCriteria))
         .then((data) => {
           if (activeSearchRequestIdRef.current === requestId) {
-            setSearchResults(Array.isArray(data) ? data : []);
+            setSearchResults(
+              Array.isArray(data) ? data.map(adaptMapIncident) : []
+            );
             setIsSearching(false);
           }
         })
         .catch((err) => {
-          logger.error('Error en la busqueda multicriterio de incidencias', {
-            operation: 'searchIncidents',
-            criteria: toSearchParams(multiFilterCriteria),
+          logger.error('Error en la busqueda multicriterio del mapa', {
+            operation: 'getMapIncidents',
+            criteria: toMapFilterParams(multiFilterCriteria),
             error: err,
           });
           if (activeSearchRequestIdRef.current === requestId) {
@@ -290,21 +314,71 @@ export default function MapPage() {
   };
 
   /**
-   * Abre el modal de detalle para la incidencia seleccionada desde el popup de Leaflet (RF-3, RF-18).
+   * Recupera la ficha completa de una incidencia antes de abrir su modal de detalle (RF-4).
+   * <p>
+   * El marcador del mapa solo contiene los campos ligeros, por lo que la descripcion, los
+   * adjuntos y la informacion de contexto se obtienen con una consulta puntual por identificador.
+   * Las respuestas obsoletas se descartan para que un clic rapido en otro marcador no reemplace
+   * el detalle correcto.
+   * </p>
    *
-   * @param {Object} incident - Objeto con los datos de la incidencia a examinar.
+   * @param {Object|string} incident - Marcador del mapa o identificador de la incidencia.
+   * @returns {Promise<void>}
+   */
+  const loadIncidentDetail = useCallback(async (incident) => {
+    const id = typeof incident === 'string' ? incident : incident?.id;
+    if (!id) {
+      return;
+    }
+
+    lastDetailIdRef.current = id;
+    const requestId = ++activeDetailRequestIdRef.current;
+    setIsDetailLoading(true);
+    setDetailError(null);
+
+    try {
+      const detail = await incidentService.getIncidentById(id);
+      if (activeDetailRequestIdRef.current === requestId) {
+        setSelectedIncident(detail ?? incident);
+      }
+    } catch (err) {
+      logger.error('Error al recuperar el detalle completo de la incidencia', {
+        operation: 'getIncidentById',
+        incidentId: id,
+        error: err,
+      });
+      if (activeDetailRequestIdRef.current === requestId) {
+        setDetailError(
+          err?.response?.data?.message ||
+            'No se pudo cargar el detalle de la incidencia. Por favor, intentalo de nuevo.'
+        );
+      }
+    } finally {
+      if (activeDetailRequestIdRef.current === requestId) {
+        setIsDetailLoading(false);
+      }
+    }
+  }, []);
+
+  /**
+   * Solicita la ficha completa al seleccionar un marcador desde el popup de Leaflet (RF-3, RF-4, RF-18).
+   *
+   * @param {Object} incident - Marcador ligero de la incidencia a examinar.
    * @returns {void}
    */
   const handleSelectIncident = (incident) => {
-    setSelectedIncident(incident);
+    loadIncidentDetail(incident);
   };
 
   /**
-   * Cierra el modal de inspeccion detallada de incidencia.
+   * Cierra el modal de inspeccion detallada y descarta cualquier carga pendiente.
    *
    * @returns {void}
    */
   const handleCloseDetailModal = () => {
+    activeDetailRequestIdRef.current += 1;
+    setIsDetailLoading(false);
+    setDetailError(null);
     setSelectedIncident(null);
   };
 
@@ -314,45 +388,13 @@ export default function MapPage() {
     const baseIncidents = (hasServerCriteria ? searchResults : null) ?? incidents;
     const dateFiltered = filterIncidentsByDate(baseIncidents, dateFilter);
     return dateFiltered.filter((incident) => {
+      // Los criterios de servidor (texto, categoria, estado, distrito, prioridad y
+      // departamento) ya vienen resueltos por `/map` en el DTO ligero. Solo se
+      // reevalua el texto sobre el titulo para mantener la respuesta inmediata
+      // mientras llega la peticion filtrada; nunca se accede a `description` (RF-2).
       if (multiFilterCriteria.text) {
         const q = multiFilterCriteria.text.toLowerCase();
-        const matchTitle = (incident.title || '').toLowerCase().includes(q);
-        const matchDesc = (incident.description || '').toLowerCase().includes(q);
-        if (!matchTitle && !matchDesc) return false;
-      }
-      if (multiFilterCriteria.category && incident.category !== multiFilterCriteria.category) {
-        return false;
-      }
-      if (multiFilterCriteria.status && incident.status !== multiFilterCriteria.status) {
-        return false;
-      }
-      if (multiFilterCriteria.district) {
-        const incidentDistrict = (incident.district || '').trim().toLowerCase();
-        if (
-          !incidentDistrict ||
-          incidentDistrict !== multiFilterCriteria.district.trim().toLowerCase()
-        ) {
-          return false;
-        }
-      }
-      if (multiFilterCriteria.priority && incident.priority !== multiFilterCriteria.priority) {
-        return false;
-      }
-      if (multiFilterCriteria.department) {
-        const activeAssignments = (
-          incident.activeAssignments ||
-          incident.assignments ||
-          []
-        ).filter((a) => a.isActive !== false);
-        if (multiFilterCriteria.department === 'unassigned') {
-          if (activeAssignments.length > 0) return false;
-        } else if (
-          !activeAssignments.some(
-            (a) => String(a.departmentId) === String(multiFilterCriteria.department)
-          )
-        ) {
-          return false;
-        }
+        if (!(incident.title || '').toLowerCase().includes(q)) return false;
       }
       if (multiFilterCriteria.startDate) {
         const created = new Date(incident.createdAt);
@@ -536,6 +578,32 @@ export default function MapPage() {
               setLoading(true);
               loadIncidents(false);
             }}
+          >
+            Reintentar
+          </button>
+        </div>
+      )}
+
+      {/* Estado de carga de la ficha completa solicitada desde un marcador (RF-4, RF-15) */}
+      {isDetailLoading && (
+        <div className="map-detail-status" role="status" aria-live="polite">
+          Cargando detalle completo de la incidencia...
+        </div>
+      )}
+
+      {/* Error controlado al recuperar la ficha completa, con opcion de reintento */}
+      {detailError && (
+        <div className="map-error-alert" role="alert" aria-live="assertive">
+          <div className="error-alert-content">
+            <span className="error-alert-icon" aria-hidden="true">
+              ⚠️
+            </span>
+            <span className="error-alert-text">{detailError}</span>
+          </div>
+          <button
+            type="button"
+            className="error-retry-btn"
+            onClick={() => loadIncidentDetail(lastDetailIdRef.current)}
           >
             Reintentar
           </button>

@@ -2,6 +2,8 @@ package org.bulbaseros.repository;
 
 import org.bulbaseros.entity.Tareas;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.Collection;
@@ -79,6 +81,26 @@ public interface TareasRepository extends JpaRepository<Tareas, Long> {
      * @return Lista de asignaciones activas vinculadas a dichas incidencias.
      */
     List<Tareas> findByIncidentIdInAndIsActiveTrue(Collection<Long> incidentIds);
+
+    /**
+     * Recupera en una sola consulta las asignaciones activas de un conjunto de incidencias,
+     * cargando anticipadamente el departamento, el tecnico y el usuario que ejecuto la asignacion.
+     * <p>
+     * Evita el problema N+1 al mapear listados completos o paginados de incidencias: en lugar de
+     * consultar las asignaciones de cada incidencia por separado, se resuelven todas con una unica
+     * sentencia JDBC. Las relaciones locales se cargan con {@code JOIN FETCH} para que el mapper
+     * no dispare consultas adicionales al acceder a sus datos publicos.
+     * </p>
+     *
+     * @param incidentIds Coleccion de identificadores numericos de incidencias.
+     * @return Asignaciones activas de dichas incidencias con sus relaciones ya inicializadas.
+     */
+    @Query("SELECT t FROM Tareas t "
+            + "JOIN FETCH t.department "
+            + "LEFT JOIN FETCH t.technician "
+            + "LEFT JOIN FETCH t.assignedBy "
+            + "WHERE t.incident.id IN :incidentIds AND t.isActive = true")
+    List<Tareas> findActiveByIncidentIdsWithDetails(@Param("incidentIds") Collection<Long> incidentIds);
 
     /**
      * Recupera todas las asignaciones pertenecientes a un departamento municipal concreto.

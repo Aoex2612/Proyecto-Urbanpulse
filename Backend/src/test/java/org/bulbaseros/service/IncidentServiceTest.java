@@ -15,6 +15,7 @@ import org.bulbaseros.dto.PageResponse;
 import org.bulbaseros.dto.ReverseGeocodeResponse;
 import org.bulbaseros.dto.StatusChangeResponse;
 import org.bulbaseros.dto.UpdateIncidentStatusRequest;
+import org.bulbaseros.dto.v2.IncidentMapResponseV2;
 import org.bulbaseros.dto.v2.IncidentResponseV2;
 import org.bulbaseros.entity.CambiosEstado;
 import org.bulbaseros.entity.Departamento;
@@ -25,6 +26,7 @@ import org.bulbaseros.entity.RolUsuario;
 import org.bulbaseros.entity.Usuario;
 import org.bulbaseros.exception.IncidentNotFoundException;
 import org.bulbaseros.mappers.IncidentMapper;
+import org.bulbaseros.mappers.IncidentMapMapperV2;
 import org.bulbaseros.mappers.StatusChangeMapper;
 import org.bulbaseros.repository.CambiosEstadoRepository;
 import org.bulbaseros.repository.DepartamentoRepository;
@@ -67,7 +69,9 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 /**
@@ -107,6 +111,12 @@ class IncidentServiceTest {
 
     @Mock
     private TareasRepository tareasRepository;
+
+    /**
+     * Mock del mapeador ligero del mapa para verificar que no se resuelven relaciones derivadas.
+     */
+    @Mock
+    private IncidentMapMapperV2 incidentMapMapperV2;
 
     @Mock
     private UrbanAssetService urbanAssetService;
@@ -241,6 +251,164 @@ class IncidentServiceTest {
         assertEquals(EstadoIncidencia.IN_PROGRESS, result.get(1).getStatus());
 
         verify(incidenciaRepository).findByStatusNotIn(any());
+    }
+
+    @Test
+    @DisplayName("getActiveIncidentsMapV2 debe usar el mapper ligero sin resolver asignaciones")
+    void shouldReturnActiveIncidentsMapUsingLightMapper() {
+        List<Incidencia> activeIncidents = List.of(testIncident);
+        IncidentMapResponseV2 lightIncident = IncidentMapResponseV2.builder()
+                .id("L1sO4F7a9b2e4c3d8e5f6a7b")
+                .title("Farola rota")
+                .category("AL")
+                .latitude(36.7213)
+                .longitude(-4.4214)
+                .status("R")
+                .priority("M")
+                .createdAt("2026-11-26")
+                .build();
+
+        when(incidenciaRepository.findByStatusNotIn(argThat(statuses ->
+                statuses.contains(EstadoIncidencia.CLOSED)
+                        && statuses.contains(EstadoIncidencia.REJECTED)
+                        && statuses.size() == 2
+        ))).thenReturn(activeIncidents);
+        when(incidentMapMapperV2.toDtoList(activeIncidents)).thenReturn(List.of(lightIncident));
+
+        List<IncidentMapResponseV2> result = incidentService.getActiveIncidentsMapV2();
+
+        assertEquals(List.of(lightIncident), result);
+        verify(incidenciaRepository).findByStatusNotIn(any());
+        verify(incidentMapMapperV2).toDtoList(activeIncidents);
+        verifyNoInteractions(tareasRepository, urbanAssetService, externalContextService);
+    }
+
+    @Test
+    @DisplayName("getActiveIncidentsMapV2 con filtros debe usar especificacion y DTO ligero sin PII")
+    void shouldReturnFilteredActiveIncidentsMapUsingLightMapper() {
+        List<Incidencia> matchedIncidents = List.of(testIncident);
+        IncidentMapResponseV2 lightIncident = IncidentMapResponseV2.builder()
+                .id("L1sO4F7a9b2e4c3d8e5f6a7b")
+                .title("Farola filtrada")
+                .category("AL")
+                .latitude(36.7213)
+                .longitude(-4.4214)
+                .status("R")
+                .priority("M")
+                .createdAt("2026-11-26")
+                .build();
+
+        when(incidenciaRepository.findAll(any(Specification.class))).thenReturn(matchedIncidents);
+        when(incidentMapMapperV2.toDtoList(matchedIncidents)).thenReturn(List.of(lightIncident));
+
+        List<IncidentMapResponseV2> result = incidentService.getActiveIncidentsMapV2(
+                "bache", null, null, null, null, "Centro", null, null, false, "operador@malaga.es");
+
+        assertEquals(List.of(lightIncident), result);
+        verify(incidenciaRepository).findAll(any(Specification.class));
+        verify(incidentMapMapperV2).toDtoList(matchedIncidents);
+        verifyNoInteractions(tareasRepository, urbanAssetService, externalContextService);
+    }
+
+    @Test
+    @DisplayName("getActiveIncidentsV2 debe precargar asignaciones en una sola consulta por lote")
+    void shouldLoadAssignmentsInSingleBatchForActiveIncidentsV2() {
+        when(incidenciaRepository.findByStatusNotIn(any())).thenReturn(List.of(testIncident));
+        when(tareasRepository.findActiveByIncidentIdsWithDetails(List.of(testIncident.getId())))
+                .thenReturn(List.of());
+
+        List<IncidentResponseV2> result = incidentService.getActiveIncidentsV2();
+
+        assertEquals(1, result.size());
+        verify(tareasRepository, times(1)).findActiveByIncidentIdsWithDetails(List.of(testIncident.getId()));
+    }
+
+    @Test
+    @DisplayName("getActiveIncidentsV2 paginado debe cargar ciudadanos en una sola consulta por lote")
+    void shouldLoadCitizensInSingleBatchForPagedIncidentsV2() {
+        Usuario batchedCitizen = new Usuario("lote@urbanpulse.es", "hash", "Ciudadano del lote", RolUsuario.CITIZEN);
+        batchedCitizen.setId(testCitizen.getId());
+        Page<Incidencia> page = new PageImpl<>(
+                List.of(testIncident), PageRequest.of(0, 10, Sort.by(Sort.Direction.DESC, "createdAt", "id")), 1);
+        when(incidenciaRepository.findByStatusNotIn(any(), any(Pageable.class))).thenReturn(page);
+        when(userRepository.findAllById(any())).thenReturn(List.of(batchedCitizen));
+
+        PageResponse<IncidentResponseV2> result = incidentService.getActiveIncidentsV2(0, 10);
+
+        assertEquals("lote@urbanpulse.es", result.getContent().get(0).getCitizenEmail());
+        assertEquals("Ciudadano del lote", result.getContent().get(0).getCitizenName());
+        verify(userRepository, times(1)).findAllById(List.of(testCitizen.getId()));
+    }
+
+    @Test
+    @DisplayName("getActiveIncidentsV2 paginado debe aplicar orden estable por createdAt y id")
+    void shouldReturnActiveIncidentsPageWithStableSort() {
+        Page<Incidencia> page = new PageImpl<>(
+                List.of(testIncident), PageRequest.of(0, 10, Sort.by(Sort.Direction.DESC, "createdAt", "id")), 1);
+        when(incidenciaRepository.findByStatusNotIn(any(), any(Pageable.class))).thenReturn(page);
+        when(tareasRepository.findActiveByIncidentIdsWithDetails(List.of(testIncident.getId())))
+                .thenReturn(List.of());
+
+        PageResponse<IncidentResponseV2> result = incidentService.getActiveIncidentsV2(0, 10);
+
+        assertEquals(1, result.getContent().size());
+        assertEquals(1L, result.getTotalElements());
+        assertEquals(1, result.getTotalPages());
+        assertEquals(0, result.getPage());
+        assertEquals(10, result.getSize());
+
+        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
+        verify(incidenciaRepository).findByStatusNotIn(any(), pageableCaptor.capture());
+        Pageable captured = pageableCaptor.getValue();
+        assertEquals(0, captured.getPageNumber());
+        assertEquals(10, captured.getPageSize());
+        assertEquals(Sort.Direction.DESC, captured.getSort().getOrderFor("createdAt").getDirection());
+        assertEquals(Sort.Direction.DESC, captured.getSort().getOrderFor("id").getDirection());
+    }
+
+    @Test
+    @DisplayName("getActiveIncidentsV2 paginado debe devolver pagina fuera de rango con metadatos coherentes")
+    void shouldReturnEmptyContentForOutOfRangePage() {
+        Page<Incidencia> page = new PageImpl<>(
+                List.of(), PageRequest.of(2, 10, Sort.by(Sort.Direction.DESC, "createdAt", "id")), 25);
+        when(incidenciaRepository.findByStatusNotIn(any(), any(Pageable.class))).thenReturn(page);
+
+        PageResponse<IncidentResponseV2> result = incidentService.getActiveIncidentsV2(2, 10);
+
+        assertTrue(result.getContent().isEmpty());
+        assertEquals(25L, result.getTotalElements());
+        assertEquals(3, result.getTotalPages());
+        assertEquals(2, result.getPage());
+    }
+
+    @Test
+    @DisplayName("getActiveIncidentsV2 paginado debe rechazar page negativa y size fuera de rango")
+    void shouldRejectInvalidPaginationParameters() {
+        ResponseStatusException negativePage = assertThrows(ResponseStatusException.class,
+                () -> incidentService.getActiveIncidentsV2(-1, 10));
+        assertEquals(HttpStatus.BAD_REQUEST, negativePage.getStatusCode());
+
+        ResponseStatusException zeroSize = assertThrows(ResponseStatusException.class,
+                () -> incidentService.getActiveIncidentsV2(0, 0));
+        assertEquals(HttpStatus.BAD_REQUEST, zeroSize.getStatusCode());
+
+        ResponseStatusException largeSize = assertThrows(ResponseStatusException.class,
+                () -> incidentService.getActiveIncidentsV2(0, 101));
+        assertEquals(HttpStatus.BAD_REQUEST, largeSize.getStatusCode());
+    }
+
+    @Test
+    @DisplayName("searchIncidentsV2 debe precargar asignaciones en una sola consulta por lote")
+    void shouldLoadAssignmentsInSingleBatchForSearchV2() {
+        when(incidenciaRepository.findAll(any(Specification.class))).thenReturn(List.of(testIncident));
+        when(tareasRepository.findActiveByIncidentIdsWithDetails(List.of(testIncident.getId())))
+                .thenReturn(List.of());
+
+        List<IncidentResponseV2> result = incidentService.searchIncidentsV2(
+                null, null, null, null, null, null, null, null, false, null);
+
+        assertEquals(1, result.size());
+        verify(tareasRepository, times(1)).findActiveByIncidentIdsWithDetails(List.of(testIncident.getId()));
     }
 
     @Test
@@ -1320,5 +1488,84 @@ class IncidentServiceTest {
         assertEquals(1, result.size());
         verify(departamentoRepository, never()).findByPublicId(any());
         verify(incidenciaRepository).findAll(any(Specification.class));
+    }
+
+    @Test
+    @DisplayName("searchIncidentsV2 paginado debe aplicar orden estable y devolver el total correcto")
+    void shouldReturnPaginatedSearchResultsWithStableSort() {
+        Page<Incidencia> page = new PageImpl<>(
+                List.of(testIncident),
+                PageRequest.of(0, 10, Sort.by(Sort.Direction.DESC, "createdAt", "id")),
+                37);
+        when(incidenciaRepository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(page);
+        when(tareasRepository.findActiveByIncidentIdsWithDetails(List.of(testIncident.getId())))
+                .thenReturn(List.of());
+
+        PageResponse<IncidentResponseV2> result = incidentService.searchIncidentsV2(
+                null, "ALUMBRADO", null, null, null, null, null, null, false, null, 0, 10);
+
+        assertEquals(1, result.getContent().size());
+        assertEquals(37L, result.getTotalElements());
+        assertEquals(4, result.getTotalPages());
+        assertEquals(0, result.getPage());
+        assertEquals(10, result.getSize());
+
+        ArgumentCaptor<Pageable> pageableCaptor = ArgumentCaptor.forClass(Pageable.class);
+        verify(incidenciaRepository).findAll(any(Specification.class), pageableCaptor.capture());
+        Pageable captured = pageableCaptor.getValue();
+        assertEquals(0, captured.getPageNumber());
+        assertEquals(10, captured.getPageSize());
+        assertEquals(Sort.Direction.DESC, captured.getSort().getOrderFor("createdAt").getDirection());
+        assertEquals(Sort.Direction.DESC, captured.getSort().getOrderFor("id").getDirection());
+    }
+
+    @Test
+    @DisplayName("searchIncidentsV2 paginado debe devolver pagina fuera de rango con metadatos coherentes")
+    void shouldReturnEmptyPageForOutOfRangeSearchPage() {
+        Page<Incidencia> page = new PageImpl<>(
+                List.of(),
+                PageRequest.of(3, 10, Sort.by(Sort.Direction.DESC, "createdAt", "id")),
+                25);
+        when(incidenciaRepository.findAll(any(Specification.class), any(Pageable.class))).thenReturn(page);
+
+        PageResponse<IncidentResponseV2> result = incidentService.searchIncidentsV2(
+                null, null, null, null, null, null, null, null, false, null, 3, 10);
+
+        assertTrue(result.getContent().isEmpty());
+        assertEquals(25L, result.getTotalElements());
+        assertEquals(3, result.getTotalPages());
+        assertEquals(3, result.getPage());
+    }
+
+    @Test
+    @DisplayName("searchIncidentsV2 paginado debe rechazar parametros fuera de rango")
+    void shouldRejectInvalidSearchPaginationParameters() {
+        ResponseStatusException negativePage = assertThrows(ResponseStatusException.class,
+                () -> incidentService.searchIncidentsV2(null, null, null, null, null, null, null, null,
+                        false, null, -1, 10));
+        assertEquals(HttpStatus.BAD_REQUEST, negativePage.getStatusCode());
+
+        ResponseStatusException largeSize = assertThrows(ResponseStatusException.class,
+                () -> incidentService.searchIncidentsV2(null, null, null, null, null, null, null, null,
+                        false, null, 0, 101));
+        assertEquals(HttpStatus.BAD_REQUEST, largeSize.getStatusCode());
+    }
+
+    @Test
+    @DisplayName("searchIncidentsV2 paginado con departamento inexistente debe devolver pagina vacia (C-4)")
+    void shouldReturnEmptyPageWhenDepartmentPublicIdDoesNotExist() {
+        UUID departmentPublicId = UUID.randomUUID();
+        when(userRepository.findByEmail("operador@urbanpulse.es")).thenReturn(Optional.of(testOperator));
+        when(departamentoRepository.findByPublicId(departmentPublicId)).thenReturn(Optional.empty());
+
+        PageResponse<IncidentResponseV2> result = incidentService.searchIncidentsV2(null, null, null, null,
+                null, null, null, departmentPublicId, false, "operador@urbanpulse.es", 0, 10);
+
+        assertTrue(result.getContent().isEmpty());
+        assertEquals(0L, result.getTotalElements());
+        assertEquals(0, result.getTotalPages());
+        assertEquals(0, result.getPage());
+        assertEquals(10, result.getSize());
+        verify(incidenciaRepository, never()).findAll(any(Specification.class), any(Pageable.class));
     }
 }

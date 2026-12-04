@@ -3,6 +3,7 @@ package org.bulbaseros.controller.v2;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.bulbaseros.dto.CreateIncidentRequest;
 import org.bulbaseros.dto.PageResponse;
+import org.bulbaseros.dto.v2.IncidentMapResponseV2;
 import org.bulbaseros.dto.v2.IncidentResponseV2;
 import org.bulbaseros.entity.EstadoIncidencia;
 import org.bulbaseros.entity.PrioridadIncidencia;
@@ -20,8 +21,10 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.security.test.context.support.WithMockUser;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -101,6 +104,145 @@ class IncidentControllerV2Test {
                 .andExpect(jsonPath("$[0].id").value(publicId.toString()))
                 .andExpect(jsonPath("$[0].title").value("Farola rota"))
                 .andExpect(jsonPath("$[0].status").value("REPORTED"));
+    }
+
+    @Test
+    @WithMockUser(username = "ciudadano@malaga.es", roles = "CITIZEN")
+    @DisplayName("GET /api/v2/incidents con page y size debe retornar una respuesta paginada")
+    void getActiveIncidents_withPagination_shouldReturnPageResponse() throws Exception {
+        UUID publicId = UUID.randomUUID();
+        IncidentResponseV2 incident = IncidentResponseV2.builder()
+                .id(publicId.toString())
+                .title("Farola rota")
+                .category("ALUMBRADO")
+                .latitude(36.7213)
+                .longitude(-4.4214)
+                .status(EstadoIncidencia.REPORTED)
+                .priority(PrioridadIncidencia.MEDIUM)
+                .createdAt(OffsetDateTime.now())
+                .build();
+        PageResponse<IncidentResponseV2> pageResponse = new PageResponse<>(List.of(incident), 1L, 1, 0, 10);
+
+        when(incidentService.getActiveIncidentsV2(0, 10)).thenReturn(pageResponse);
+
+        mockMvc.perform(get("/api/v2/incidents")
+                        .param("page", "0")
+                        .param("size", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id").value(publicId.toString()))
+                .andExpect(jsonPath("$.content[0].title").value("Farola rota"))
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.totalPages").value(1))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(10));
+    }
+
+    @Test
+    @WithMockUser(username = "ciudadano@malaga.es", roles = "CITIZEN")
+    @DisplayName("GET /api/v2/incidents con size invalido debe responder 400 con ErrorResponse")
+    void getActiveIncidents_withInvalidSize_shouldReturnBadRequest() throws Exception {
+        when(incidentService.getActiveIncidentsV2(0, 0)).thenThrow(
+                new ResponseStatusException(HttpStatus.BAD_REQUEST, "El parametro size debe estar entre 1 y 100"));
+
+        mockMvc.perform(get("/api/v2/incidents")
+                        .param("page", "0")
+                        .param("size", "0"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.error").value("400 BAD_REQUEST"))
+                .andExpect(jsonPath("$.message").value("El parametro size debe estar entre 1 y 100"));
+    }
+
+    @Test
+    @WithMockUser(username = "ciudadano@malaga.es", roles = "CITIZEN")
+    @DisplayName("GET /api/v2/incidents con page negativa debe responder 400")
+    void getActiveIncidents_withNegativePage_shouldReturnBadRequest() throws Exception {
+        when(incidentService.getActiveIncidentsV2(-1, 10)).thenThrow(
+                new ResponseStatusException(HttpStatus.BAD_REQUEST, "El parametro page debe ser mayor o igual que 0"));
+
+        mockMvc.perform(get("/api/v2/incidents")
+                        .param("page", "-1")
+                        .param("size", "10"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400));
+    }
+
+    @Test
+    @WithMockUser(username = "ciudadano@malaga.es", roles = "CITIZEN")
+    @DisplayName("GET /api/v2/incidents/map debe retornar el DTO ligero sin datos personales")
+    void getActiveIncidentsMap_shouldReturnLightDtoWithoutPii() throws Exception {
+        IncidentMapResponseV2 lightIncident = IncidentMapResponseV2.builder()
+                .id("L1sO4F7a9b2e4c3d8e5f6a7b")
+                .title("Farola rota")
+                .category("AL")
+                .latitude(36.7213)
+                .longitude(-4.4214)
+                .status("R")
+                .priority("M")
+                .createdAt("2026-11-26")
+                .build();
+
+        when(incidentService.getActiveIncidentsMapV2()).thenReturn(List.of(lightIncident));
+
+        mockMvc.perform(get("/api/v2/incidents/map"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value("L1sO4F7a9b2e4c3d8e5f6a7b"))
+                .andExpect(jsonPath("$[0].title").value("Farola rota"))
+                .andExpect(jsonPath("$[0].latitude").value(36.7213))
+                .andExpect(jsonPath("$[0].longitude").value(-4.4214))
+                .andExpect(jsonPath("$[0].status").value("R"))
+                .andExpect(jsonPath("$[0].priority").value("M"))
+                .andExpect(jsonPath("$[0].category").value("AL"))
+                .andExpect(jsonPath("$[0].createdAt").value("2026-11-26"))
+                .andExpect(jsonPath("$[0].citizenEmail").doesNotExist())
+                .andExpect(jsonPath("$[0].citizenName").doesNotExist())
+                .andExpect(jsonPath("$[0].citizenId").doesNotExist())
+                .andExpect(jsonPath("$[0].description").doesNotExist())
+                .andExpect(jsonPath("$[0].urbanAssets").doesNotExist())
+                .andExpect(jsonPath("$[0].urbanContext").doesNotExist())
+                .andExpect(jsonPath("$[0].activeAssignments").doesNotExist())
+                .andExpect(jsonPath("$[0].address").doesNotExist())
+                .andExpect(jsonPath("$[0].district").doesNotExist())
+                .andExpect(jsonPath("$[0].neighborhood").doesNotExist());
+    }
+
+    @Test
+    @WithMockUser(username = "operador@malaga.es", roles = "OPERATOR")
+    @DisplayName("GET /api/v2/incidents/map con filtros debe usar el DTO ligero sin PII")
+    void getActiveIncidentsMap_withFilters_shouldReturnLightDtoWithoutPii() throws Exception {
+        IncidentMapResponseV2 lightIncident = IncidentMapResponseV2.builder()
+                .id("L1sO4F7a9b2e4c3d8e5f6a7b")
+                .title("Farola filtrada")
+                .category("AL")
+                .latitude(36.7213)
+                .longitude(-4.4214)
+                .status("R")
+                .priority("M")
+                .createdAt("2026-11-26")
+                .build();
+
+        when(incidentService.getActiveIncidentsMapV2(
+                isNull(), eq("Alumbrado"), isNull(), isNull(), isNull(), eq("Centro"),
+                isNull(), isNull(), eq(false), eq("operador@malaga.es")))
+                .thenReturn(List.of(lightIncident));
+
+        mockMvc.perform(get("/api/v2/incidents/map")
+                        .param("category", "Alumbrado")
+                        .param("district", "Centro"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].title").value("Farola filtrada"))
+                .andExpect(jsonPath("$[0].category").value("AL"))
+                .andExpect(jsonPath("$[0].citizenEmail").doesNotExist())
+                .andExpect(jsonPath("$[0].citizenName").doesNotExist())
+                .andExpect(jsonPath("$[0].citizenId").doesNotExist())
+                .andExpect(jsonPath("$[0].description").doesNotExist())
+                .andExpect(jsonPath("$[0].urbanAssets").doesNotExist())
+                .andExpect(jsonPath("$[0].urbanContext").doesNotExist())
+                .andExpect(jsonPath("$[0].activeAssignments").doesNotExist());
+
+        verify(incidentService).getActiveIncidentsMapV2(
+                isNull(), eq("Alumbrado"), isNull(), isNull(), isNull(), eq("Centro"),
+                isNull(), isNull(), eq(false), eq("operador@malaga.es"));
     }
 
     @Test
@@ -307,5 +449,56 @@ class IncidentControllerV2Test {
         mockMvc.perform(get("/api/v2/incidents/search")
                         .param("status", "ESTADO_INEXISTENTE"))
                 .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    @WithMockUser(username = "operador@urbanpulse.es", roles = "OPERATOR")
+    @DisplayName("GET /api/v2/incidents/search con page y size debe retornar una respuesta paginada")
+    void searchIncidents_withPagination_shouldReturnPageResponse() throws Exception {
+        UUID publicId = UUID.randomUUID();
+        IncidentResponseV2 incident = IncidentResponseV2.builder()
+                .id(publicId.toString())
+                .title("Farola rota")
+                .category("ALUMBRADO")
+                .latitude(36.7213)
+                .longitude(-4.4214)
+                .status(EstadoIncidencia.REPORTED)
+                .priority(PrioridadIncidencia.MEDIUM)
+                .createdAt(OffsetDateTime.now())
+                .build();
+        PageResponse<IncidentResponseV2> pageResponse = new PageResponse<>(List.of(incident), 1L, 1, 0, 10);
+
+        when(incidentService.searchIncidentsV2(any(), any(), any(), any(), any(), any(), any(), any(),
+                eq(false), eq("operador@urbanpulse.es"), eq(0), eq(10)))
+                .thenReturn(pageResponse);
+
+        mockMvc.perform(get("/api/v2/incidents/search")
+                        .param("category", "ALUMBRADO")
+                        .param("page", "0")
+                        .param("size", "10"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id").value(publicId.toString()))
+                .andExpect(jsonPath("$.content[0].title").value("Farola rota"))
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.totalPages").value(1))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.size").value(10));
+    }
+
+    @Test
+    @WithMockUser(username = "operador@urbanpulse.es", roles = "OPERATOR")
+    @DisplayName("GET /api/v2/incidents/search con size invalido debe responder 400 con ErrorResponse")
+    void searchIncidents_withInvalidSize_shouldReturnBadRequest() throws Exception {
+        when(incidentService.searchIncidentsV2(any(), any(), any(), any(), any(), any(), any(), any(),
+                eq(false), eq("operador@urbanpulse.es"), eq(0), eq(0)))
+                .thenThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "El parametro size debe estar entre 1 y 100"));
+
+        mockMvc.perform(get("/api/v2/incidents/search")
+                        .param("page", "0")
+                        .param("size", "0"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.message").value("El parametro size debe estar entre 1 y 100"));
     }
 }

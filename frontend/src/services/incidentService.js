@@ -56,6 +56,113 @@ export const searchIncidents = async (params = {}) => {
 };
 
 /**
+ * Obtiene las incidencias activas en el formato ligero destinado al mapa (RF-1 a RF-5).
+ * La respuesta contiene unicamente identificador, coordenadas, estado, prioridad, categoria,
+ * fecha de creacion y un titulo corto; no incluye datos personales ni colecciones derivadas.
+ *
+ * @param {Object} [filters={}] - Criterios opcionales resueltos en servidor con el mismo RBAC que `/search`.
+ * @param {string} [filters.text] - Texto libre sobre titulo o descripcion.
+ * @param {string} [filters.category] - Categoria tematica de la incidencia.
+ * @param {string} [filters.start] - Fecha inicial del rango de creacion (ISO).
+ * @param {string} [filters.end] - Fecha final del rango de creacion (ISO).
+ * @param {string} [filters.status] - Estado de triaje (solo roles internos).
+ * @param {string} [filters.district] - Distrito municipal.
+ * @param {string} [filters.priority] - Prioridad tecnica (solo roles internos).
+ * @param {string} [filters.departmentId] - Identificador publico del departamento (solo roles internos).
+ * @param {boolean} [filters.unassignedDepartment] - Solo incidencias sin departamento activo.
+ * @returns {Promise<Array<{id: string, title: string, category: string, latitude: number, longitude: number, status: string, priority: string, createdAt: string}>>} Marcadores ligeros del mapa.
+ * @throws {import('axios').AxiosError} Si ocurre un error durante la peticion HTTP.
+ */
+export const getMapIncidents = async (filters = {}) => {
+  const params = Object.fromEntries(
+    Object.entries(filters).filter(([, value]) => value !== undefined && value !== null && value !== '')
+  );
+  const hasFilters = Object.keys(params).length > 0;
+  const response = hasFilters
+    ? await api.get('/api/v2/incidents/map', { params })
+    : await api.get('/api/v2/incidents/map');
+  return response.data;
+};
+
+/**
+ * Normaliza cualquier forma de respuesta de listado al contrato canonico de paginacion.
+ * <p>
+ * Acepta tanto un {@code PageResponse} del servidor como una lista plana de consumidores legacy,
+ * de modo que los componentes siempre reciben los cinco campos {@code content}, {@code totalElements},
+ * {@code totalPages}, {@code page} y {@code size}.
+ * </p>
+ *
+ * @param {Array<Object>|Object|null|undefined} data - Cuerpo de la respuesta del servidor.
+ * @param {number} [requestedPage=0] - Pagina solicitada, usada como valor por defecto.
+ * @param {number} [requestedSize=10] - Tamano solicitado, usado como valor por defecto.
+ * @returns {{content: Array<Object>, totalElements: number, totalPages: number, page: number, size: number}} Pagina normalizada.
+ */
+export const normalizeIncidentPage = (data, requestedPage = 0, requestedSize = 10) => {
+  if (Array.isArray(data)) {
+    return {
+      content: data,
+      totalElements: data.length,
+      totalPages: data.length > 0 ? 1 : 0,
+      page: requestedPage ?? 0,
+      size: requestedSize ?? data.length,
+    };
+  }
+
+  return {
+    content: Array.isArray(data?.content) ? data.content : [],
+    totalElements: data?.totalElements ?? 0,
+    totalPages: data?.totalPages ?? 0,
+    page: data?.page ?? requestedPage ?? 0,
+    size: data?.size ?? requestedSize ?? 10,
+  };
+};
+
+/**
+ * Obtiene una pagina de incidencias, eligiendo el endpoint segun haya o no criterios de busqueda.
+ * <p>
+ * Sin filtros consulta {@code /incidents}; con cualquier filtro consulta {@code /incidents/search}.
+ * Se envian {@code page} y {@code size} siempre que se indican y el resultado se normaliza al
+ * contrato comun, incluso si el servidor responde con una lista legacy (RF-7 a RF-11, RNF-4).
+ * </p>
+ *
+ * @param {Object} [params={}] - Parametros de paginacion y filtrado.
+ * @param {number} [params.page] - Numero de pagina basado en cero.
+ * @param {number} [params.size] - Cantidad de elementos por pagina (entre 1 y 100).
+ * @param {string} [params.text] - Texto libre sobre titulo o descripcion.
+ * @param {string} [params.category] - Categoria tematica de la incidencia.
+ * @param {string} [params.start] - Fecha inicial del rango de creacion (ISO).
+ * @param {string} [params.end] - Fecha final del rango de creacion (ISO).
+ * @param {string} [params.status] - Estado del ciclo de vida (solo roles internos).
+ * @param {string} [params.district] - Distrito municipal.
+ * @param {string} [params.priority] - Prioridad tecnica (solo roles internos).
+ * @param {string} [params.departmentId] - Identificador publico del departamento (solo roles internos).
+ * @param {boolean} [params.unassignedDepartment] - Incluir solo incidencias sin departamento activo.
+ * @returns {Promise<{content: Array<Object>, totalElements: number, totalPages: number, page: number, size: number}>} Pagina normalizada de incidencias.
+ * @throws {import('axios').AxiosError} Si la peticion falla o los parametros son invalidos (HTTP 400).
+ */
+export const getIncidentsPage = async (params = {}) => {
+  const { page, size, ...rest } = params;
+  const pagination = {};
+  if (page !== undefined && page !== null) {
+    pagination.page = page;
+  }
+  if (size !== undefined && size !== null) {
+    pagination.size = size;
+  }
+
+  const filters = Object.fromEntries(
+    Object.entries(rest).filter(([, value]) => value !== undefined && value !== null && value !== '')
+  );
+  const endpoint = Object.keys(filters).length > 0
+    ? '/api/v2/incidents/search'
+    : '/api/v2/incidents';
+  const queryParams = { ...pagination, ...filters };
+
+  const response = await api.get(endpoint, { params: queryParams });
+  return normalizeIncidentPage(response.data, page, size);
+};
+
+/**
  * Recupera el listado paginado de incidencias urbanas reportadas por el ciudadano autenticado.
  * Permite filtrar opcionalmente por estado de ciclo de vida (status) y paginar resultados.
  *
@@ -228,7 +335,10 @@ export const removeIncidentAsset = async (incidentId, assetId) => {
 const incidentService = {
   getAllIncidents,
   getIncidentById,
+  getMapIncidents,
   searchIncidents,
+  getIncidentsPage,
+  normalizeIncidentPage,
   getMyIncidents,
   reverseGeocode,
   createIncident,
