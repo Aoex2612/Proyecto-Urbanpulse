@@ -3,6 +3,9 @@ package org.bulbaseros.controller.v2;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.bulbaseros.dto.CreateIncidentRequest;
 import org.bulbaseros.dto.PageResponse;
+import org.bulbaseros.dto.external.EmtBlock;
+import org.bulbaseros.dto.external.IncidentExternalContextResponse;
+import org.bulbaseros.dto.external.WeatherSnapshot;
 import org.bulbaseros.dto.v2.IncidentMapResponseV2;
 import org.bulbaseros.dto.v2.IncidentResponseV2;
 import org.bulbaseros.entity.EstadoIncidencia;
@@ -12,6 +15,7 @@ import org.bulbaseros.security.JwtService;
 import org.bulbaseros.service.AssignmentService;
 import org.bulbaseros.service.AttachmentService;
 import org.bulbaseros.service.CommentService;
+import org.bulbaseros.service.ExternalContextQueryService;
 import org.bulbaseros.service.ExternalContextService;
 import org.bulbaseros.service.IncidentService;
 import org.bulbaseros.service.IntelligentRecommendationService;
@@ -62,6 +66,9 @@ class IncidentControllerV2Test {
 
     @MockitoBean
     private ExternalContextService externalContextService;
+
+    @MockitoBean
+    private ExternalContextQueryService externalContextQueryService;
 
     @MockitoBean
     private AssignmentService assignmentService;
@@ -293,6 +300,70 @@ class IncidentControllerV2Test {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400))
                 .andExpect(jsonPath("$.error").value("Bad Request"));
+    }
+
+    @Test
+    @WithMockUser(username = "ciudadano@malaga.es", roles = "CITIZEN")
+    @DisplayName("GET /api/v2/incidents/{id}/external-context con datos debe retornar contexto compuesto")
+    void getIncidentExternalContext_whenDataAvailable_shouldReturnComposedContext() throws Exception {
+        UUID publicId = UUID.randomUUID();
+        IncidentExternalContextResponse context = IncidentExternalContextResponse.builder()
+                .weather(WeatherSnapshot.builder()
+                        .temperature(21.5)
+                        .precipitation(0.0)
+                        .windSpeed(12.0)
+                        .skyState("Despejado")
+                        .build())
+                .emt(EmtBlock.builder().stops(List.of()).build())
+                .district("Centro")
+                .neighborhood("Soho")
+                .build();
+
+        when(externalContextQueryService.getExternalContext(publicId)).thenReturn(context);
+
+        mockMvc.perform(get("/api/v2/incidents/" + publicId + "/external-context"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.weather.temperature").value(21.5))
+                .andExpect(jsonPath("$.weather.skyState").value("Despejado"))
+                .andExpect(jsonPath("$.district").value("Centro"))
+                .andExpect(jsonPath("$.neighborhood").value("Soho"));
+    }
+
+    @Test
+    @WithMockUser(username = "ciudadano@malaga.es", roles = "CITIZEN")
+    @DisplayName("GET /api/v2/incidents/{id}/external-context sin datos externos debe degradar a bloques vacios")
+    void getIncidentExternalContext_whenNoData_shouldReturnEmptyBlocks() throws Exception {
+        UUID publicId = UUID.randomUUID();
+        IncidentExternalContextResponse context = IncidentExternalContextResponse.builder()
+                .emt(EmtBlock.builder().stops(List.of()).build())
+                .build();
+
+        when(externalContextQueryService.getExternalContext(publicId)).thenReturn(context);
+
+        mockMvc.perform(get("/api/v2/incidents/" + publicId + "/external-context"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.weather").doesNotExist())
+                .andExpect(jsonPath("$.emt.stops").isEmpty())
+                .andExpect(jsonPath("$.district").doesNotExist());
+    }
+
+    @Test
+    @WithMockUser(username = "ciudadano@malaga.es", roles = "CITIZEN")
+    @DisplayName("GET /api/v2/incidents/{id}/external-context con UUID inexistente debe responder 404")
+    void getIncidentExternalContext_whenNotFound_shouldReturn404() throws Exception {
+        UUID nonExistentId = UUID.randomUUID();
+        when(externalContextQueryService.getExternalContext(nonExistentId))
+                .thenThrow(new IncidentNotFoundException("Incidencia no encontrada con identificador publico: " + nonExistentId));
+
+        mockMvc.perform(get("/api/v2/incidents/" + nonExistentId + "/external-context"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("GET /api/v2/incidents/{id}/external-context sin autenticacion debe responder 401")
+    void getIncidentExternalContext_whenUnauthenticated_shouldReturn401() throws Exception {
+        mockMvc.perform(get("/api/v2/incidents/" + UUID.randomUUID() + "/external-context"))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test

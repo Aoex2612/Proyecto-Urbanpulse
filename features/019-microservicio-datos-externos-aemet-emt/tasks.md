@@ -59,11 +59,11 @@ _Checklist accionable derivada del `plan.md`. Tareas principales y subtareas peq
 - [ ] 8.5 Validar contra los criterios de aceptación de `spec.md`.
 
 ## [ ] Tarea 9: Servicio y endpoint de contexto externo en el Backend - Depende de Tarea 8 - RF-4, RF-5, RF-6, RF-9, RF-10
-- [ ] 9.1 Crear `ExternalContextQueryService` que combine la respuesta de `ExternalDataClient` con `MalagaOpenDataService.resolveLocation` (barrio/distrito bajo demanda) y degrade a bloques vacíos ante fallo.
-- [ ] 9.2 Exponer `GET /api/v2/incidents/{id}/external-context` en `IncidentControllerV2` reutilizando las comprobaciones de acceso existentes.
-- [ ] 9.3 Modificar `ExternalContextService` para obtener la meteorología desde `ExternalDataClient` (fuente `AEMET`), manteniendo tráfico, persistencia y fallback silencioso.
-- [ ] 9.4 Crear los mappers necesarios en `org.bulbaseros.mappers` para convertir la respuesta externa a DTOs y a `ObservacionesExternas`.
-- [ ] 9.5 Crear pruebas de `ExternalContextQueryService` (composición, degradación y acceso) y de `IncidentControllerV2` para el nuevo endpoint.
+- [x] 9.1 Crear `ExternalContextQueryService` que combine la respuesta de `ExternalDataClient` con `MalagaOpenDataService.resolveLocation` (barrio/distrito bajo demanda) y degrade a bloques vacíos ante fallo.
+- [x] 9.2 Exponer `GET /api/v2/incidents/{id}/external-context` en `IncidentControllerV2` reutilizando las comprobaciones de acceso existentes.
+- [x] 9.3 Modificar `ExternalContextService` para obtener la meteorología desde `ExternalDataClient` (fuente `AEMET`), manteniendo tráfico, persistencia y fallback silencioso.
+- [x] 9.4 Crear los mappers necesarios en `org.bulbaseros.mappers` para convertir la respuesta externa a DTOs y a `ObservacionesExternas`.
+- [x] 9.5 Crear pruebas de `ExternalContextQueryService` (composición, degradación y acceso) y de `IncidentControllerV2` para el nuevo endpoint.
 - [ ] 9.6 Validar contra los criterios de aceptación de `spec.md`.
 
 ## [ ] Tarea 10: Frontend del contexto externo y cierre de CI/documentación - Depende de Tarea 9 - RF-4, RNF-Usabilidad y Accesibilidad
