@@ -52,10 +52,10 @@ _Checklist accionable derivada del `plan.md`. Tareas principales y subtareas peq
 - [ ] 7.6 Validar contra los criterios de aceptación de `spec.md`.
 
 ## [ ] Tarea 8: Cliente de integración y DTOs en el Backend principal - Depende de Tarea 7 - RF-10
-- [ ] 8.1 Crear los DTOs `ExternalContextResponse`, `WeatherSnapshot`, `EmtBlock`, `EmtStopResponse` y `EmtArrivalResponse` en `org.bulbaseros.dto.external`.
-- [ ] 8.2 Crear `ExternalDataClient` con `RestTemplate` (timeout de conexión/lectura de 3.000 ms), URL `external-data.service-url` y cabecera `X-Internal-Api-Key`.
-- [ ] 8.3 Integrar el `CircuitBreaker` existente y devolver `Optional.empty()` con advertencia ante timeout, error HTTP o circuito abierto.
-- [ ] 8.4 Crear `ExternalDataClientTest` con `MockRestServiceServer` (200 válido, timeout, 500 y circuito abierto).
+- [x] 8.1 Crear los DTOs `ExternalContextResponse`, `WeatherSnapshot`, `EmtBlock`, `EmtStopResponse` y `EmtArrivalResponse` en `org.bulbaseros.dto.external`.
+- [x] 8.2 Crear `ExternalDataClient` con `RestTemplate` (timeout de conexión/lectura de 3.000 ms), URL `external-data.service-url` y cabecera `X-Internal-Api-Key`.
+- [x] 8.3 Integrar el `CircuitBreaker` existente y devolver `Optional.empty()` con advertencia ante timeout, error HTTP o circuito abierto.
+- [x] 8.4 Crear `ExternalDataClientTest` con `MockRestServiceServer` (200 válido, timeout, 500 y circuito abierto).
 - [ ] 8.5 Validar contra los criterios de aceptación de `spec.md`.
 
 ## [ ] Tarea 9: Servicio y endpoint de contexto externo en el Backend - Depende de Tarea 8 - RF-4, RF-5, RF-6, RF-9, RF-10
