@@ -40,3 +40,6 @@ external-data:
     # 5 minutos: los datos mas antiguos se descartan en lectura.
     max-age-ms: ${EMT_MAX_AGE_MS:300000}
     max-concurrency: ${EMT_MAX_CONCURRENCY:4}
+  context:
+    # Radio de busqueda de paradas por defecto (1 km).
+    default-radius-meters: ${CONTEXT_DEFAULT_RADIUS_METERS:1000}

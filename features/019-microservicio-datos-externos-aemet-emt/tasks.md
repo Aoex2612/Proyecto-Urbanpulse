@@ -37,10 +37,10 @@ _Checklist accionable derivada del `plan.md`. Tareas principales y subtareas peq
 - [ ] 5.5 Validar contra los criterios de aceptación de `spec.md`.
 
 ## [ ] Tarea 6: Política de frescura y servicio de contexto geoespacial - Depende de Tarea 2, Tarea 4 - RF-4, RF-5, RF-6, RF-8, RF-9
-- [ ] 6.1 Crear `EmtFreshnessPolicy` con `maxAge=5 min`: fresco si `observedAt` es posterior a `now - 5 min`; exactamente 5 minutos se considera caducado.
-- [ ] 6.2 Crear `ContextService` para obtener la última predicción AEMET (sin caducidad, RF-9), filtrar paradas por radio (`2dsphere`, 1 km por defecto o `radiusMeters`, RF-5/RF-6), ordenar por distancia y devolver el bloque EMT vacío si no hay datos frescos (RF-8).
-- [ ] 6.3 Crear DTOs y mappers del microservicio (`ContextResponse`, `WeatherResponse`, `EmtBlockResponse`, `EmtStopResponse`, `EmtArrivalResponse`) sin exponer documentos de dominio.
-- [ ] 6.4 Crear pruebas `EmtFreshnessPolicyTest` (dentro, límite exacto y fuera de 5 min; AEMET antiguo sí se sirve) y `ContextServiceTest` (radio por defecto/personalizado, orden y coordenadas fuera de Málaga).
+- [x] 6.1 Crear `EmtFreshnessPolicy` con `maxAge=5 min`: fresco si `observedAt` es posterior a `now - 5 min`; exactamente 5 minutos se considera caducado.
+- [x] 6.2 Crear `ContextService` para obtener la última predicción AEMET (sin caducidad, RF-9), filtrar paradas por radio (`2dsphere`, 1 km por defecto o `radiusMeters`, RF-5/RF-6), ordenar por distancia y devolver el bloque EMT vacío si no hay datos frescos (RF-8).
+- [x] 6.3 Crear DTOs y mappers del microservicio (`ContextResponse`, `WeatherResponse`, `EmtBlockResponse`, `EmtStopResponse`, `EmtArrivalResponse`) sin exponer documentos de dominio.
+- [x] 6.4 Crear pruebas `EmtFreshnessPolicyTest` (dentro, límite exacto y fuera de 5 min; AEMET antiguo sí se sirve) y `ContextServiceTest` (radio por defecto/personalizado, orden y coordenadas fuera de Málaga).
 - [ ] 6.5 Validar contra los criterios de aceptación de `spec.md`.
 
 ## [ ] Tarea 7: API REST y seguridad interna del microservicio - Depende de Tarea 5, Tarea 6 - RF-4, RF-7, RF-10, RNF-Seguridad, RNF-Escalabilidad de lecturas
