@@ -18,9 +18,9 @@ _Checklist accionable derivada del `plan.md`. Tareas principales y subtareas peq
 - [ ] 2.6 Validar contra los criterios de aceptación de `spec.md`.
 
 ## [ ] Tarea 3: Cliente AEMET y normalización de la predicción - Depende de Tarea 1 - RF-1, RF-3, RF-9
-- [ ] 3.1 Crear `AemetClient` con el flujo de dos pasos de AEMET OpenData (petición con `api_key` al municipio `29067` y descarga de la URL devuelta en `datos`) y timeouts configurables.
-- [ ] 3.2 Implementar la normalización de temperatura, precipitación, viento y estado del cielo de la hora vigente a `AemetWeather`, descartando registros incompletos.
-- [ ] 3.3 Añadir fixtures JSON (respuesta válida, incompleta, corrupta, 401 y 429) y pruebas unitarias `AemetClientTest` con `MockRestServiceServer`.
+- [x] 3.1 Crear `AemetClient` con el flujo de dos pasos de AEMET OpenData (petición con `api_key` al municipio `29067` y descarga de la URL devuelta en `datos`) y timeouts configurables.
+- [x] 3.2 Implementar la normalización de temperatura, precipitación, viento y estado del cielo de la hora vigente a `AemetWeather`, descartando registros incompletos.
+- [x] 3.3 Añadir fixtures JSON (respuesta válida, incompleta, corrupta, 401 y 429) y pruebas unitarias `AemetClientTest` con `MockRestServiceServer`.
 - [ ] 3.4 Validar contra los criterios de aceptación de `spec.md`.
 
 ## [ ] Tarea 4: Cliente EMT y normalización de paradas y llegadas - Depende de Tarea 1 - RF-2, RF-3, RF-5
