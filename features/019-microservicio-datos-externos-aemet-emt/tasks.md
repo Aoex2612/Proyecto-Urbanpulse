@@ -10,11 +10,11 @@ _Checklist accionable derivada del `plan.md`. Tareas principales y subtareas peq
 - [ ] 1.5 Validar contra los criterios de aceptación de `spec.md`.
 
 ## [ ] Tarea 2: Documentos MongoDB, índices geoespaciales y repositorios - Depende de Tarea 1 - RF-1, RF-2, RF-3
-- [ ] 2.1 Crear el documento `EmtStop` (`stopCode` único, `name`, `location` como `GeoJsonPoint`, `lines`, `fetchedAt`) con índice `2dsphere`.
-- [ ] 2.2 Crear el documento `EmtArrival` (`stopCode`, `line`, `destination`, `minutes`, `observedAt`) con índice compuesto `(stopCode, observedAt)` y TTL/limpieza para datos de más de 1 hora.
-- [ ] 2.3 Crear el documento `AemetWeather` (`municipalityCode` único, `temperature`, `precipitation`, `windSpeed`, `skyState`, `observedAt`) para upsert por municipio.
-- [ ] 2.4 Crear los repositorios `EmtStopRepository`, `EmtArrivalRepository` y `AemetWeatherRepository` con consulta de proximidad por radio, paginación y borrado de llegadas antiguas.
-- [ ] 2.5 Crear pruebas `@DataMongoTest`/Testcontainers verificando creación de índices, consulta por cercanía, orden por distancia y limpieza de llegadas.
+- [x] 2.1 Crear el documento `EmtStop` (`stopCode` único, `name`, `location` como `GeoJsonPoint`, `lines`, `fetchedAt`) con índice `2dsphere`.
+- [x] 2.2 Crear el documento `EmtArrival` (`stopCode`, `line`, `destination`, `minutes`, `observedAt`) con índice compuesto `(stopCode, observedAt)` y TTL/limpieza para datos de más de 1 hora.
+- [x] 2.3 Crear el documento `AemetWeather` (`municipalityCode` único, `temperature`, `precipitation`, `windSpeed`, `skyState`, `observedAt`) para upsert por municipio.
+- [x] 2.4 Crear los repositorios `EmtStopRepository`, `EmtArrivalRepository` y `AemetWeatherRepository` con consulta de proximidad por radio, paginación y borrado de llegadas antiguas.
+- [x] 2.5 Crear pruebas `@DataMongoTest`/Testcontainers verificando creación de índices, consulta por cercanía, orden por distancia y limpieza de llegadas.
 - [ ] 2.6 Validar contra los criterios de aceptación de `spec.md`.
 
 ## [ ] Tarea 3: Cliente AEMET y normalización de la predicción - Depende de Tarea 1 - RF-1, RF-3, RF-9
