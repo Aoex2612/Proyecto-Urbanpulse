@@ -11,7 +11,9 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CancellationException;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -155,6 +157,37 @@ public class EmtClient {
         return futures.stream()
                 .flatMap(future -> future.join().stream())
                 .toList();
+    }
+
+    /**
+     * Descarga las llegadas de varias paradas de forma independiente.
+     *
+     * <p>A diferencia de {@link #fetchArrivals(Collection)}, el fallo de una
+     * parada no aborta las demás: las paradas erróneas se omiten del resultado
+     * para que la ingesta conserve sus llegadas anteriores (RF-3).</p>
+     *
+     * @param stopCodes códigos de parada; se ignoran los duplicados
+     * @return llegadas indexadas por código de parada solo para las descargas correctas
+     */
+    public Map<String, List<EmtArrival>> fetchArrivalsByStop(Collection<String> stopCodes) {
+        if (stopCodes == null || stopCodes.isEmpty()) {
+            return Map.of();
+        }
+        Map<String, CompletableFuture<List<EmtArrival>>> futures = new LinkedHashMap<>();
+        stopCodes.stream().distinct().forEach(code ->
+                futures.put(code, CompletableFuture.supplyAsync(() -> fetchArrivals(code), executor)));
+
+        Map<String, List<EmtArrival>> result = new LinkedHashMap<>();
+        futures.forEach((code, future) -> {
+            try {
+                result.put(code, future.join());
+            } catch (CompletionException | CancellationException e) {
+                Throwable cause = e.getCause() != null ? e.getCause() : e;
+                log.warn("Fallo al descargar llegadas de la parada {}: se conservan las anteriores",
+                        code, cause);
+            }
+        });
+        return result;
     }
 
     /**

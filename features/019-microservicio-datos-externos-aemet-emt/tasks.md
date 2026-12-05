@@ -30,10 +30,10 @@ _Checklist accionable derivada del `plan.md`. Tareas principales y subtareas peq
 - [ ] 4.4 Validar contra los criterios de aceptación de `spec.md`.
 
 ## [ ] Tarea 5: Servicios de ingesta programada y conservación ante fallos - Depende de Tarea 2, Tarea 3, Tarea 4 - RF-1, RF-2, RF-3
-- [ ] 5.1 Crear `AemetIngestionService` con upsert de la predicción y `@Scheduled(fixedDelayString = "${external-data.aemet.refresh-ms}")` (1 hora por defecto).
-- [ ] 5.2 Crear `EmtIngestionService` con refresco de catálogo y llegadas cada 3 minutos por defecto (`external-data.emt.refresh-ms`), concurrencia acotada y limpieza de llegadas antiguas.
-- [ ] 5.3 Asegurar que cada ejecución solo reemplaza datos cuando la descarga y el parseo son correctos; ante error, registrar y conservar la copia válida anterior (RF-3).
-- [ ] 5.4 Usar `Instant` en UTC en todas las marcas temporales y cubrir con pruebas que un fallo de descarga no sobrescribe datos previos.
+- [x] 5.1 Crear `AemetIngestionService` con upsert de la predicción y `@Scheduled(fixedDelayString = "${external-data.aemet.refresh-ms}")` (1 hora por defecto).
+- [x] 5.2 Crear `EmtIngestionService` con refresco de catálogo y llegadas cada 3 minutos por defecto (`external-data.emt.refresh-ms`), concurrencia acotada y limpieza de llegadas antiguas.
+- [x] 5.3 Asegurar que cada ejecución solo reemplaza datos cuando la descarga y el parseo son correctos; ante error, registrar y conservar la copia válida anterior (RF-3).
+- [x] 5.4 Usar `Instant` en UTC en todas las marcas temporales y cubrir con pruebas que un fallo de descarga no sobrescribe datos previos.
 - [ ] 5.5 Validar contra los criterios de aceptación de `spec.md`.
 
 ## [ ] Tarea 6: Política de frescura y servicio de contexto geoespacial - Depende de Tarea 2, Tarea 4 - RF-4, RF-5, RF-6, RF-8, RF-9

@@ -19,6 +19,15 @@ public interface EmtArrivalRepository extends MongoRepository<EmtArrival, String
     List<EmtArrival> findByStopCodeOrderByObservedAtDesc(String stopCode);
 
     /**
+     * Elimina las llegadas de una parada antes de reemplazarlas por una nueva
+     * descarga correcta.
+     *
+     * @param stopCode código de la parada
+     * @return número de documentos borrados
+     */
+    long deleteByStopCode(String stopCode);
+
+    /**
      * Elimina las llegadas observadas antes del instante indicado.
      *
      * @param threshold instante de corte
