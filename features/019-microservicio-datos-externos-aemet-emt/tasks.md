@@ -44,11 +44,11 @@ _Checklist accionable derivada del `plan.md`. Tareas principales y subtareas peq
 - [ ] 6.5 Validar contra los criterios de aceptación de `spec.md`.
 
 ## [ ] Tarea 7: API REST y seguridad interna del microservicio - Depende de Tarea 5, Tarea 6 - RF-4, RF-7, RF-10, RNF-Seguridad, RNF-Escalabilidad de lecturas
-- [ ] 7.1 Crear `ContextController` con `GET /api/v1/context`, `GET /api/v1/emt/stops` (paginado) y `GET /api/v1/emt/stops/{stopCode}/arrivals`.
-- [ ] 7.2 Validar parámetros (`latitude`, `longitude`, `radiusMeters`, `page`, `size`) y devolver 200 con bloques vacíos ante coordenadas inválidas o fuera de Málaga.
-- [ ] 7.3 Crear `InternalApiKeyFilter` que exija `X-Internal-Api-Key` cuando esté configurada, excluyendo `/actuator/health`.
-- [ ] 7.4 Exponer `/actuator/health` y `/actuator/prometheus` con métricas de duración y fallo de ingesta.
-- [ ] 7.5 Crear pruebas MockMvc: respuesta completa, bloque EMT vacío por frescura, paginación y rechazo sin cabecera interna.
+- [x] 7.1 Crear `ContextController` con `GET /api/v1/context`, `GET /api/v1/emt/stops` (paginado) y `GET /api/v1/emt/stops/{stopCode}/arrivals`.
+- [x] 7.2 Validar parámetros (`latitude`, `longitude`, `radiusMeters`, `page`, `size`) y devolver 200 con bloques vacíos ante coordenadas inválidas o fuera de Málaga.
+- [x] 7.3 Crear `InternalApiKeyFilter` que exija `X-Internal-Api-Key` cuando esté configurada, excluyendo `/actuator/health`.
+- [x] 7.4 Exponer `/actuator/health` y `/actuator/prometheus` con métricas de duración y fallo de ingesta.
+- [x] 7.5 Crear pruebas MockMvc: respuesta completa, bloque EMT vacío por frescura, paginación y rechazo sin cabecera interna.
 - [ ] 7.6 Validar contra los criterios de aceptación de `spec.md`.
 
 ## [ ] Tarea 8: Cliente de integración y DTOs en el Backend principal - Depende de Tarea 7 - RF-10

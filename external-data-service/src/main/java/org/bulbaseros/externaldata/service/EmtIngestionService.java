@@ -1,5 +1,6 @@
 package org.bulbaseros.externaldata.service;
 
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -7,6 +8,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -38,6 +40,7 @@ public class EmtIngestionService {
     private final EmtStopRepository stopRepository;
     private final EmtArrivalRepository arrivalRepository;
     private final Clock clock;
+    private final MeterRegistry meterRegistry;
 
     /**
      * Refresca catálogo y llegadas al cumplirse el intervalo configurado
@@ -45,9 +48,31 @@ public class EmtIngestionService {
      */
     @Scheduled(fixedDelayString = "${external-data.emt.refresh-ms}")
     public void refresh() {
-        refreshCatalog();
-        refreshArrivals();
-        cleanupArrivals();
+        long start = System.nanoTime();
+        boolean success = false;
+        try {
+            boolean catalogOk = refreshCatalog();
+            boolean arrivalsOk = refreshArrivals();
+            cleanupArrivals();
+            success = catalogOk && arrivalsOk;
+        } catch (RuntimeException e) {
+            log.error("Fallo al ingerir los datos de EMT", e);
+        } finally {
+            recordIngestion(start, success);
+        }
+    }
+
+    /**
+     * Registra el resultado y la duración de una ejecución de ingesta.
+     *
+     * @param startNanos instante de inicio en nanosegundos
+     * @param success    {@code true} si catálogo y llegadas se ingirieron bien
+     */
+    private void recordIngestion(long startNanos, boolean success) {
+        String result = success ? "success" : "failure";
+        meterRegistry.counter("external.data.emt.ingestion", "result", result).increment();
+        meterRegistry.timer("external.data.emt.ingestion.duration", "result", result)
+                .record(System.nanoTime() - startNanos, TimeUnit.NANOSECONDS);
     }
 
     /**
@@ -55,18 +80,20 @@ public class EmtIngestionService {
      *
      * <p>Ante un fallo o una descarga vacía no se modifica nada. Con una descarga
      * correcta se eliminan las paradas que ya no aparecen.</p>
+     *
+     * @return {@code true} si el catálogo se descargó y guardó correctamente
      */
-    private void refreshCatalog() {
+    private boolean refreshCatalog() {
         List<EmtStop> stops;
         try {
             stops = emtClient.fetchStops();
         } catch (RuntimeException e) {
             log.error("Fallo al ingerir el catalogo de EMT: se conserva el anterior", e);
-            return;
+            return false;
         }
         if (stops.isEmpty()) {
             log.warn("El catalogo de EMT llego vacio: se conserva el anterior");
-            return;
+            return false;
         }
 
         Map<String, EmtStop> existing = byStopCode(stopRepository.findAll());
@@ -93,6 +120,7 @@ public class EmtIngestionService {
         } else {
             log.info("Catalogo de EMT actualizado: {} paradas", toSave.size());
         }
+        return true;
     }
 
     /**
@@ -100,27 +128,37 @@ public class EmtIngestionService {
      *
      * <p>Las paradas que fallan se omiten del resultado del cliente, por lo que
      * conservan sus llegadas anteriores.</p>
+     *
+     * @return {@code true} si no falló ninguna parada ni la descarga completa
      */
-    private void refreshArrivals() {
-        List<String> stopCodes = stopRepository.findAll().stream()
-                .map(EmtStop::getStopCode)
-                .toList();
-        if (stopCodes.isEmpty()) {
-            return;
+    private boolean refreshArrivals() {
+        boolean allOk = true;
+        try {
+            List<String> stopCodes = stopRepository.findAll().stream()
+                    .map(EmtStop::getStopCode)
+                    .toList();
+            if (stopCodes.isEmpty()) {
+                return true;
+            }
+            Map<String, List<EmtArrival>> arrivals = emtClient.fetchArrivalsByStop(stopCodes);
+            for (Map.Entry<String, List<EmtArrival>> entry : arrivals.entrySet()) {
+                if (entry.getValue().isEmpty()) {
+                    continue;
+                }
+                try {
+                    arrivalRepository.deleteByStopCode(entry.getKey());
+                    arrivalRepository.saveAll(entry.getValue());
+                } catch (RuntimeException e) {
+                    allOk = false;
+                    log.error("Fallo al guardar las llegadas de la parada {}: se conservan las anteriores",
+                            entry.getKey(), e);
+                }
+            }
+        } catch (RuntimeException e) {
+            allOk = false;
+            log.error("Fallo al ingerir las llegadas de EMT", e);
         }
-        Map<String, List<EmtArrival>> arrivals = emtClient.fetchArrivalsByStop(stopCodes);
-        arrivals.forEach((stopCode, stopArrivals) -> {
-            if (stopArrivals.isEmpty()) {
-                return;
-            }
-            try {
-                arrivalRepository.deleteByStopCode(stopCode);
-                arrivalRepository.saveAll(stopArrivals);
-            } catch (RuntimeException e) {
-                log.error("Fallo al guardar las llegadas de la parada {}: se conservan las anteriores",
-                        stopCode, e);
-            }
-        });
+        return allOk;
     }
 
     /**

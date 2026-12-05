@@ -5,6 +5,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
 import java.util.Optional;
 import org.bulbaseros.externaldata.client.AemetClient;
@@ -31,11 +32,14 @@ class AemetIngestionServiceTest {
     @Mock
     private AemetWeatherRepository weatherRepository;
 
+    private SimpleMeterRegistry meterRegistry;
+
     private AemetIngestionService service;
 
     @BeforeEach
     void setUp() {
-        service = new AemetIngestionService(aemetClient, weatherRepository);
+        meterRegistry = new SimpleMeterRegistry();
+        service = new AemetIngestionService(aemetClient, weatherRepository, meterRegistry);
     }
 
     @Test
@@ -62,6 +66,8 @@ class AemetIngestionServiceTest {
         assertThat(fresh.getId()).isEqualTo("existing-id");
         assertThat(fresh.getObservedAt()).isEqualTo(OBSERVED_AT);
         verify(weatherRepository).save(fresh);
+        assertThat(meterRegistry.counter("external.data.aemet.ingestion", "result", "success")
+                .count()).isEqualTo(1.0);
     }
 
     @Test

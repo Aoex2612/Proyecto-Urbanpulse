@@ -17,6 +17,9 @@ import org.bulbaseros.externaldata.document.AemetWeather;
 import org.bulbaseros.externaldata.document.EmtArrival;
 import org.bulbaseros.externaldata.document.EmtStop;
 import org.bulbaseros.externaldata.dto.ContextResponse;
+import org.bulbaseros.externaldata.dto.EmtArrivalResponse;
+import org.bulbaseros.externaldata.dto.EmtStopResponse;
+import org.bulbaseros.externaldata.dto.PageResponse;
 import org.bulbaseros.externaldata.mapper.ContextMapper;
 import org.bulbaseros.externaldata.repository.AemetWeatherRepository;
 import org.bulbaseros.externaldata.repository.EmtArrivalRepository;
@@ -27,6 +30,9 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.geo.Distance;
 import org.springframework.data.geo.Metrics;
 import org.springframework.data.mongodb.core.geo.GeoJsonPoint;
@@ -143,6 +149,54 @@ class ContextServiceTest {
         assertThat(response.getWeather()).isNotNull();
         assertThat(response.getWeather().getObservedAt()).isEqualTo(old.getObservedAt());
         assertThat(response.getEmt().getStops()).isEmpty();
+    }
+
+    @Test
+    void listaParadasPaginadasConElTotalDeElementos() {
+        EmtStop stop = stop("101", 36.7218, -4.4212);
+        when(stopRepository.findByLocationNear(any(), any(), any()))
+                .thenReturn(new PageImpl<>(List.of(stop), PageRequest.of(1, 20), 21));
+        when(arrivalRepository.findByStopCodeOrderByObservedAtDesc("101"))
+                .thenReturn(List.of(freshArrival("1")));
+
+        PageResponse<EmtStopResponse> page = service.getStops(LAT, LON, null, 1, 20);
+
+        assertThat(page.getPage()).isEqualTo(1);
+        assertThat(page.getSize()).isEqualTo(20);
+        assertThat(page.getTotalElements()).isEqualTo(21);
+        assertThat(page.getContent()).extracting(EmtStopResponse::getStopCode)
+                .containsExactly("101");
+    }
+
+    @Test
+    void limitaElTamanoMaximoDePaginaACien() {
+        when(stopRepository.findByLocationNear(any(), any(), any()))
+                .thenReturn(new PageImpl<>(List.of(), PageRequest.of(0, 100), 0));
+
+        service.getStops(LAT, LON, null, 0, 500);
+
+        ArgumentCaptor<Pageable> captor = ArgumentCaptor.forClass(Pageable.class);
+        verify(stopRepository).findByLocationNear(any(), any(), captor.capture());
+        assertThat(captor.getValue().getPageSize()).isEqualTo(100);
+    }
+
+    @Test
+    void devuelveUnaPaginaVaciaSiLasCoordenadasEstanFueraDeMalaga() {
+        PageResponse<EmtStopResponse> page = service.getStops(40.4168, -3.7038, null, 0, 20);
+
+        assertThat(page.getContent()).isEmpty();
+        assertThat(page.getTotalElements()).isZero();
+        verify(stopRepository, never()).findByLocationNear(any(), any(), any());
+    }
+
+    @Test
+    void devuelveSoloLasLlegadasFrescasDeUnaParada() {
+        when(arrivalRepository.findByStopCodeOrderByObservedAtDesc("101"))
+                .thenReturn(List.of(freshArrival("1"), staleArrival("2")));
+
+        List<EmtArrivalResponse> arrivals = service.getArrivals("101");
+
+        assertThat(arrivals).extracting(EmtArrivalResponse::getLine).containsExactly("1");
     }
 
     @Test

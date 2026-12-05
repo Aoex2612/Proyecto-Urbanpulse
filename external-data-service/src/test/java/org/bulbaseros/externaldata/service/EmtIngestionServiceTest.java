@@ -6,6 +6,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -43,11 +44,15 @@ class EmtIngestionServiceTest {
     @Mock
     private EmtArrivalRepository arrivalRepository;
 
+    private SimpleMeterRegistry meterRegistry;
+
     private EmtIngestionService service;
 
     @BeforeEach
     void setUp() {
-        service = new EmtIngestionService(emtClient, stopRepository, arrivalRepository, CLOCK);
+        meterRegistry = new SimpleMeterRegistry();
+        service = new EmtIngestionService(
+                emtClient, stopRepository, arrivalRepository, CLOCK, meterRegistry);
     }
 
     @Test
@@ -66,6 +71,8 @@ class EmtIngestionServiceTest {
         assertThat(added.getId()).isNull();
         verify(stopRepository).saveAll(List.of(fresh, added));
         verify(stopRepository).deleteAll(List.of(obsolete));
+        assertThat(meterRegistry.counter("external.data.emt.ingestion", "result", "success")
+                .count()).isEqualTo(1.0);
     }
 
     @Test

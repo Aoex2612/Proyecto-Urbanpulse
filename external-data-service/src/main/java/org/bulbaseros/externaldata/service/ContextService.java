@@ -1,18 +1,24 @@
 package org.bulbaseros.externaldata.service;
 
 import java.time.Clock;
+import java.time.Instant;
 import java.util.Comparator;
 import java.util.List;
 import org.bulbaseros.externaldata.document.AemetWeather;
 import org.bulbaseros.externaldata.document.EmtArrival;
 import org.bulbaseros.externaldata.document.EmtStop;
 import org.bulbaseros.externaldata.dto.ContextResponse;
+import org.bulbaseros.externaldata.dto.EmtArrivalResponse;
 import org.bulbaseros.externaldata.dto.EmtStopResponse;
+import org.bulbaseros.externaldata.dto.PageResponse;
 import org.bulbaseros.externaldata.mapper.ContextMapper;
 import org.bulbaseros.externaldata.repository.AemetWeatherRepository;
 import org.bulbaseros.externaldata.repository.EmtArrivalRepository;
 import org.bulbaseros.externaldata.repository.EmtStopRepository;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.geo.Distance;
 import org.springframework.data.geo.Metrics;
 import org.springframework.data.geo.Point;
@@ -45,6 +51,9 @@ public class ContextService {
 
     /** Radio terrestre medio en metros para la fórmula de Haversine. */
     private static final double EARTH_RADIUS_METERS = 6_371_000.0;
+
+    /** Tamaño máximo permitido para una página del listado de paradas. */
+    private static final int MAX_PAGE_SIZE = 100;
 
     private final AemetWeatherRepository weatherRepository;
     private final EmtStopRepository stopRepository;
@@ -116,6 +125,78 @@ public class ContextService {
                 .sorted(Comparator.comparingDouble(EmtStopResponse::getDistanceMeters))
                 .toList();
         return mapper.toContext(weather, stops);
+    }
+
+    /**
+     * Lista de forma paginada las paradas de EMT cercanas a unas coordenadas.
+     *
+     * <p>Las coordenadas inválidas o fuera de Málaga devuelven una página vacía
+     * sin error. El tamaño de página se limita a {@value #MAX_PAGE_SIZE}.</p>
+     *
+     * @param latitude     latitud consultada; puede ser {@code null}
+     * @param longitude    longitud consultada; puede ser {@code null}
+     * @param radiusMeters radio de búsqueda en metros; {@code null} o no positivo
+     *                     usa el radio por defecto
+     * @param page         número de página, comenzando en cero
+     * @param size         tamaño de página solicitado
+     * @return página de paradas con sus llegadas frescas
+     */
+    public PageResponse<EmtStopResponse> getStops(
+            Double latitude, Double longitude, Integer radiusMeters, int page, int size) {
+        int safePage = Math.max(page, 0);
+        int safeSize = Math.min(Math.max(size, 1), MAX_PAGE_SIZE);
+        if (!insideMalaga(latitude, longitude)) {
+            return emptyPage(safePage, safeSize);
+        }
+
+        int radius = radiusMeters == null || radiusMeters <= 0
+                ? defaultRadiusMeters
+                : radiusMeters;
+        Pageable pageable = PageRequest.of(safePage, safeSize);
+        Page<EmtStop> stops = stopRepository.findByLocationNear(
+                new Point(longitude, latitude),
+                new Distance(radius / 1000.0, Metrics.KILOMETERS),
+                pageable);
+
+        List<EmtStopResponse> content = stops.getContent().stream()
+                .filter(stop -> stop.getLocation() != null)
+                .map(stop -> toStop(stop, latitude, longitude))
+                .toList();
+        return PageResponse.<EmtStopResponse>builder()
+                .content(content)
+                .page(stops.getNumber())
+                .size(stops.getSize())
+                .totalElements(stops.getTotalElements())
+                .totalPages(stops.getTotalPages())
+                .build();
+    }
+
+    /**
+     * Obtiene las llegadas frescas de una parada de EMT.
+     *
+     * @param stopCode código oficial de la parada
+     * @return llegadas vigentes ordenadas de la más reciente a la más antigua;
+     *         vacío si la parada no existe o no tiene datos frescos
+     */
+    public List<EmtArrivalResponse> getArrivals(String stopCode) {
+        Instant now = clock.instant();
+        return arrivalRepository.findByStopCodeOrderByObservedAtDesc(stopCode).stream()
+                .filter(arrival -> freshnessPolicy.isFresh(arrival.getObservedAt(), now))
+                .map(mapper::toArrival)
+                .toList();
+    }
+
+    /**
+     * Compone una página vacía para coordenadas inválidas o fuera de Málaga.
+     */
+    private static PageResponse<EmtStopResponse> emptyPage(int page, int size) {
+        return PageResponse.<EmtStopResponse>builder()
+                .content(List.of())
+                .page(page)
+                .size(size)
+                .totalElements(0)
+                .totalPages(0)
+                .build();
     }
 
     /**
