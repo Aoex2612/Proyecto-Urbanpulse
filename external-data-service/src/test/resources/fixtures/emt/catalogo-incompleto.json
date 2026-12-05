@@ -1,0 +1,37 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "codParada": "303",
+        "nombreParada": "Parada sin coordenadas"
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "codParada": "304",
+        "lat": 36.7200,
+        "lon": -4.4300
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "nombreParada": "Parada sin codigo",
+        "lat": 36.7200,
+        "lon": -4.4300
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": { "type": "Point", "coordinates": [-4.4500, 36.7150] },
+      "properties": {
+        "codParada": "305",
+        "nombreParada": "Parada valida",
+        "lineas": "7"
+      }
+    }
+  ]
+}

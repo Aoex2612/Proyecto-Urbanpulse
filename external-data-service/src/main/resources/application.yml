@@ -31,7 +31,10 @@ external-data:
     refresh-ms: ${AEMET_REFRESH_MS:3600000}
   emt:
     catalog-url: ${EMT_CATALOG_URL:https://datosabiertos.malaga.eu/recursos/transporte/EMT/EMTlineasYParadas/lineasyparadas.geojson}
-    arrivals-url: ${EMT_ARRIVALS_URL:https://www.emtmalaga.es/emt-no-oficial-api/api/GetEstimacionesByStopCode}
+    # Plantilla de llegadas: debe contener {stopCode}. Validar con el contrato real de EMT.
+    arrivals-url: ${EMT_ARRIVALS_URL:https://www.emtmalaga.es/emt-no-oficial-api/api/GetEstimacionesByStopCode?stopCode={stopCode}}
+    connect-timeout-ms: ${EMT_CONNECT_TIMEOUT_MS:3000}
+    read-timeout-ms: ${EMT_READ_TIMEOUT_MS:3000}
     # 3 minutos por defecto, inferior al umbral de frescura de 5 minutos.
     refresh-ms: ${EMT_REFRESH_MS:180000}
     # 5 minutos: los datos mas antiguos se descartan en lectura.

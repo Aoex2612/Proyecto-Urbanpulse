@@ -24,9 +24,9 @@ _Checklist accionable derivada del `plan.md`. Tareas principales y subtareas peq
 - [ ] 3.4 Validar contra los criterios de aceptación de `spec.md`.
 
 ## [ ] Tarea 4: Cliente EMT y normalización de paradas y llegadas - Depende de Tarea 1 - RF-2, RF-3, RF-5
-- [ ] 4.1 Crear `EmtClient` con URLs configurables para el catálogo de paradas (GeoJSON/CSV) y los tiempos de llegada por parada, con timeout y concurrencia acotada.
-- [ ] 4.2 Implementar el parseo tolerante del catálogo y de las llegadas, la validación de coordenadas dentro de Málaga y el descarte de registros inválidos.
-- [ ] 4.3 Añadir fixtures y pruebas unitarias `EmtClientTest` (catálogo válido, respuesta incompleta, formato inesperado y coordenadas fuera de Málaga).
+- [x] 4.1 Crear `EmtClient` con URLs configurables para el catálogo de paradas (GeoJSON/CSV) y los tiempos de llegada por parada, con timeout y concurrencia acotada.
+- [x] 4.2 Implementar el parseo tolerante del catálogo y de las llegadas, la validación de coordenadas dentro de Málaga y el descarte de registros inválidos.
+- [x] 4.3 Añadir fixtures y pruebas unitarias `EmtClientTest` (catálogo válido, respuesta incompleta, formato inesperado y coordenadas fuera de Málaga).
 - [ ] 4.4 Validar contra los criterios de aceptación de `spec.md`.
 
 ## [ ] Tarea 5: Servicios de ingesta programada y conservación ante fallos - Depende de Tarea 2, Tarea 3, Tarea 4 - RF-1, RF-2, RF-3

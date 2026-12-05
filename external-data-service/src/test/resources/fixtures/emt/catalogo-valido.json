@@ -1,0 +1,39 @@
+{
+  "type": "FeatureCollection",
+  "name": "paradas_emt_malaga",
+  "features": [
+    {
+      "type": "Feature",
+      "geometry": { "type": "Point", "coordinates": [-4.4212, 36.7213] },
+      "properties": {
+        "codParada": "101",
+        "nombreParada": "Alameda Principal",
+        "lat": 36.7213,
+        "lon": -4.4212,
+        "lineas": ["1", "37"]
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": { "type": "Point", "coordinates": [-4.4213, 36.7214] },
+      "properties": {
+        "codParada": "101",
+        "nombreParada": "Alameda Principal",
+        "lat": 36.7213,
+        "lon": -4.4212,
+        "codLinea": "C2"
+      }
+    },
+    {
+      "type": "Feature",
+      "geometry": { "type": "Point", "coordinates": [-4.4400, 36.7100] },
+      "properties": {
+        "codParada": "202",
+        "nombreParada": "Plaza de la Marina",
+        "lat": 36.7100,
+        "lon": -4.4400,
+        "nombreLinea": "3, 11"
+      }
+    }
+  ]
+}
