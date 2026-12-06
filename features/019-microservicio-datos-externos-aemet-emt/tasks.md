@@ -67,12 +67,12 @@ _Checklist accionable derivada del `plan.md`. Tareas principales y subtareas peq
 - [ ] 9.6 Validar contra los criterios de aceptación de `spec.md`.
 
 ## [ ] Tarea 10: Frontend del contexto externo y cierre de CI/documentación - Depende de Tarea 9 - RF-4, RNF-Usabilidad y Accesibilidad
-- [ ] 10.1 Añadir `getIncidentExternalContext(incidentId)` en `frontend/src/services/incidentService.js` con JSDoc.
-- [ ] 10.2 Crear `frontend/src/components/Map/ExternalContextCard.jsx` con meteorología AEMET, barrio/distrito, paradas EMT (líneas, distancia y próximos minutos) y estado vacío “Sin datos de EMT disponibles”.
-- [ ] 10.3 Integrar la tarjeta en `frontend/src/components/Map/IncidentDetailModal.jsx` con carga bajo demanda y manejo silencioso de errores.
-- [ ] 10.4 Crear pruebas Vitest de `ExternalContextCard` (datos completos, EMT vacío y error de red) y de `getIncidentExternalContext` con Axios mockeado.
-- [ ] 10.5 Añadir el job `external-service` a `.github/workflows/ci.yml`, actualizar `README.md` con el comando de arranque y cerrar las variables de `.env.example`.
-- [ ] 10.6 Ejecutar la validación completa: `cd external-data-service && mvn test`, `cd Backend && mvn test`, `cd frontend && npm run lint && npm test`.
+- [x] 10.1 Añadir `getIncidentExternalContext(incidentId)` en `frontend/src/services/incidentService.js` con JSDoc.
+- [x] 10.2 Crear `frontend/src/components/Map/ExternalContextCard.jsx` con meteorología AEMET, barrio/distrito, paradas EMT (líneas, distancia y próximos minutos) y estado vacío “Sin datos de EMT disponibles”.
+- [x] 10.3 Integrar la tarjeta en `frontend/src/components/Map/IncidentDetailModal.jsx` con carga bajo demanda y manejo silencioso de errores.
+- [x] 10.4 Crear pruebas Vitest de `ExternalContextCard` (datos completos, EMT vacío y error de red) y de `getIncidentExternalContext` con Axios mockeado.
+- [x] 10.5 Añadir el job `external-service` a `.github/workflows/ci.yml`, actualizar `README.md` con el comando de arranque y cerrar las variables de `.env.example`.
+- [x] 10.6 Ejecutar la validación completa: `cd external-data-service && mvn test`, `cd Backend && mvn test`, `cd frontend && npm run lint && npm test`.
 - [ ] 10.7 Validar contra los criterios de aceptación de `spec.md`.
 
 ---

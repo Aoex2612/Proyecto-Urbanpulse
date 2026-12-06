@@ -10,6 +10,7 @@ vi.mock('../../services/incidentService', () => ({
   default: {
     getIncidentAttachments: vi.fn(),
     getIncidentHistory: vi.fn(),
+    getIncidentExternalContext: vi.fn(),
   },
 }))
 
@@ -57,6 +58,7 @@ describe('IncidentDetailModal', () => {
     vi.clearAllMocks()
     incidentService.getIncidentAttachments.mockResolvedValue([])
     incidentService.getIncidentHistory.mockResolvedValue([])
+    incidentService.getIncidentExternalContext.mockResolvedValue(null)
     triageService.getIncidentComments.mockResolvedValue([])
     authService.getCurrentUser.mockReturnValue({ role: 'CITIZEN' })
   })
@@ -163,6 +165,44 @@ describe('IncidentDetailModal', () => {
     await waitFor(() => {
       expect(screen.getByText('Aviso público de inspección técnica en curso')).toBeInTheDocument()
     })
+  })
+
+  it('carga y muestra el contexto externo de la incidencia', async () => {
+    incidentService.getIncidentExternalContext.mockResolvedValueOnce({
+      weather: { temperature: 21.4, precipitation: 0, windSpeed: 10 },
+      emt: { stops: [] },
+      district: 'Centro',
+      neighborhood: 'La Alameda',
+    })
+
+    render(
+      <IncidentDetailModal
+        isOpen={true}
+        incident={mockIncident}
+        currentUser={{ role: 'CITIZEN' }}
+      />
+    )
+
+    await waitFor(() => {
+      expect(incidentService.getIncidentExternalContext).toHaveBeenCalledWith(42)
+    })
+    expect(await screen.findByText(/Entorno y Transporte Público/i)).toBeInTheDocument()
+    expect(screen.getByText('21.4 °C')).toBeInTheDocument()
+  })
+
+  it('degrada silenciosamente el contexto externo ante un error de red', async () => {
+    incidentService.getIncidentExternalContext.mockRejectedValueOnce(new Error('Network Error'))
+
+    render(
+      <IncidentDetailModal
+        isOpen={true}
+        incident={mockIncident}
+        currentUser={{ role: 'CITIZEN' }}
+      />
+    )
+
+    expect(await screen.findByText(/Sin datos de EMT disponibles/i)).toBeInTheDocument()
+    expect(screen.getByText(/Sin datos meteorológicos disponibles/i)).toBeInTheDocument()
   })
 
   it('llama a la función onClose al hacer clic en el botón de cerrar', async () => {

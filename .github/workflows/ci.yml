@@ -82,3 +82,28 @@ jobs:
           name: reporte-cobertura-frontend
           path: frontend/coverage/
           retention-days: 14
+
+  # =========================================================================
+  # JOB 3: MICROSERVICIO DE DATOS EXTERNOS (AEMET y EMT)
+  # =========================================================================
+  external-service:
+    name: External Data Service - Tests (Java 21)
+    runs-on: ubuntu-latest
+
+    defaults:
+      run:
+        working-directory: external-data-service
+
+    steps:
+      - name: Descargar codigo del repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Java Development Kit (JDK 21)
+        uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - name: Compilar y ejecutar tests del microservicio
+        run: mvn -B clean test

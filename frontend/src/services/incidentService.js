@@ -213,6 +213,20 @@ export const reverseGeocode = async (latitude, longitude) => {
 };
 
 /**
+ * Obtiene el contexto externo enriquecido de una incidencia: meteorología de AEMET,
+ * paradas de EMT cercanas con sus próximos tiempos de llegada y la resolución
+ * territorial (distrito y barrio) calculada bajo demanda.
+ *
+ * @param {number|string} incidentId - Identificador numérico o UUID público de la incidencia.
+ * @returns {Promise<{weather: Object|null, emt: {stops: Array<Object>}, district: string|null, neighborhood: string|null}>} Contexto externo de la incidencia.
+ * @throws {import('axios').AxiosError} Si la incidencia no existe (HTTP 404) o falla la petición.
+ */
+export const getIncidentExternalContext = async (incidentId) => {
+  const response = await api.get(`/api/v2/incidents/${incidentId}/external-context`);
+  return response.data;
+};
+
+/**
  * Registra una nueva incidencia urbana en la plataforma asociada al ciudadano autenticado.
  *
  * @param {{title: string, description: string, category: string, latitude: number, longitude: number}} incidentData - Datos del formulario de creación de incidencia.
@@ -341,6 +355,7 @@ const incidentService = {
   normalizeIncidentPage,
   getMyIncidents,
   reverseGeocode,
+  getIncidentExternalContext,
   createIncident,
   updateIncidentStatus,
   updateStatus,
