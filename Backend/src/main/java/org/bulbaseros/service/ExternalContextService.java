@@ -311,8 +311,8 @@ public class ExternalContextService {
 
         return builder
                 .requestFactory(() -> factory)
-                .setConnectTimeout(Duration.ofMillis(TIMEOUT_MILLIS))
-                .setReadTimeout(Duration.ofMillis(TIMEOUT_MILLIS))
+                .connectTimeout(Duration.ofMillis(TIMEOUT_MILLIS))
+                .readTimeout(Duration.ofMillis(TIMEOUT_MILLIS))
                 .build();
     }
 
