@@ -121,7 +121,6 @@ public class ContextService {
         List<EmtStopResponse> stops = stopRepository.findByLocationNear(point, distance).stream()
                 .filter(stop -> stop.getLocation() != null)
                 .map(stop -> toStop(stop, latitude, longitude))
-                .filter(stop -> !stop.getArrivals().isEmpty())
                 .sorted(Comparator.comparingDouble(EmtStopResponse::getDistanceMeters))
                 .toList();
         return mapper.toContext(weather, stops);

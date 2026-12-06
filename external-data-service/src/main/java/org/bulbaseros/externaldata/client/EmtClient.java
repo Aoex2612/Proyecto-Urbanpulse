@@ -101,19 +101,20 @@ public class EmtClient {
     public List<EmtStop> fetchStops() {
         String body = get(catalogUrl);
         JsonNode root = readTree(body);
+        Map<String, EmtStop> stopsByCode = new LinkedHashMap<>();
         JsonNode features = root.path("features");
-        if (!features.isArray()) {
+        if (features.isArray()) {
+            for (JsonNode feature : features) {
+                EmtStop stop = toStop(feature);
+                if (stop != null) {
+                    stopsByCode.merge(stop.getStopCode(), stop, EmtClient::mergeLines);
+                }
+            }
+        } else if (root.isArray()) {
+            addLineStops(stopsByCode, root);
+        } else {
             log.warn("Catalogo de EMT con formato inesperado: se ignora");
             return List.of();
-        }
-
-        Map<String, EmtStop> stopsByCode = new LinkedHashMap<>();
-        for (JsonNode feature : features) {
-            EmtStop stop = toStop(feature);
-            if (stop == null) {
-                continue;
-            }
-            stopsByCode.merge(stop.getStopCode(), stop, EmtClient::mergeLines);
         }
         return new ArrayList<>(stopsByCode.values());
     }
@@ -219,8 +220,40 @@ public class EmtClient {
                 .build();
     }
 
-    private static EmtStop mergeLines(EmtStop first, EmtStop second) {
-        Set<String> lines = new LinkedHashSet<>(first.getLines());
+    /**
+     * Añade las paradas del catálogo real de EMT, que llega como array de líneas
+     * con un objeto {@code paradas} anidado, deduplicando por código y acumulando
+     * las líneas que pasan por cada parada.
+     */
+    private void addLineStops(Map<String, EmtStop> target, JsonNode lines) {
+        for (JsonNode line : lines) {
+            String lineCode = text(line, "codLineaStr", "codLinea", "nombreLinea");
+            JsonNode paradas = line.path("paradas");
+            if (lineCode == null || !paradas.isArray()) {
+                continue;
+            }
+            for (JsonNode entry : paradas) {
+                JsonNode parada = entry.path("parada");
+                String stopCode = text(parada, "codParada");
+                String name = text(parada, "nombreParada");
+                Double latitude = number(parada, "latitud", "lat", "latitude");
+                Double longitude = number(parada, "longitud", "lon", "longitude");
+                if (stopCode == null || name == null || !insideMalaga(latitude, longitude)) {
+                    continue;
+                }
+                EmtStop stop = EmtStop.builder()
+                        .stopCode(stopCode)
+                        .name(name)
+                        .location(new GeoJsonPoint(longitude, latitude))
+                        .lines(List.of(lineCode))
+                        .fetchedAt(clock.instant())
+                        .build();
+                target.merge(stop.getStopCode(), stop, EmtClient::mergeLines);
+            }
+        }
+    }
+
+    private static EmtStop mergeLines(EmtStop first, EmtStop second) {        Set<String> lines = new LinkedHashSet<>(first.getLines());
         lines.addAll(second.getLines());
         return EmtStop.builder()
                 .id(first.getId())

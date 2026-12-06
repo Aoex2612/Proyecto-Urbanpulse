@@ -119,7 +119,7 @@ class ContextServiceTest {
     }
 
     @Test
-    void devuelveElBloqueEmtVacioSiNoHayLlegadasFrescas() {
+    void incluyeLaParadaConLlegadasVaciasCuandoNoHayLlegadasFrescas() {
         EmtStop stop = stop("101", 36.7218, -4.4212);
         when(weatherRepository.findByMunicipalityCode("29067")).thenReturn(Optional.empty());
         when(stopRepository.findByLocationNear(any(), any())).thenReturn(List.of(stop));
@@ -128,7 +128,8 @@ class ContextServiceTest {
 
         ContextResponse response = service.getContext(LAT, LON, null);
 
-        assertThat(response.getEmt().getStops()).isEmpty();
+        assertThat(response.getEmt().getStops()).hasSize(1);
+        assertThat(response.getEmt().getStops().get(0).getArrivals()).isEmpty();
     }
 
     @Test
