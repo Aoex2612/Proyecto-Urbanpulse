@@ -138,84 +138,136 @@ public class AemetClient {
 
         Instant now = clock.instant();
         Instant bestInstant = null;
-        JsonNode bestHour = null;
+        JsonNode bestDay = null;
+        String bestPeriod = null;
 
         for (JsonNode day : root.get(0).path("prediccion").path("dia")) {
             String fecha = day.path("fecha").asText(null);
-            if (fecha == null) {
+            if (fecha == null || fecha.length() < 10) {
                 continue;
             }
             LocalDate date;
             try {
-                date = LocalDate.parse(fecha);
+                date = LocalDate.parse(fecha.substring(0, 10));
             } catch (DateTimeParseException e) {
                 continue;
             }
-            for (JsonNode hour : day.path("hora")) {
-                if (!isComplete(hour)) {
+            for (JsonNode temperature : day.path("temperatura")) {
+                String periodo = temperature.path("periodo").asText(null);
+                Integer hourOfDay = hourOfDay(periodo);
+                if (hourOfDay == null) {
                     continue;
                 }
-                Optional<Instant> instant = hourInstant(date, hour);
-                if (instant.isEmpty()) {
-                    continue;
-                }
-                Duration distance = Duration.between(now, instant.get()).abs();
+                Instant instant = date.atTime(LocalTime.of(hourOfDay, 0)).toInstant(ZoneOffset.UTC);
+                Duration distance = Duration.between(now, instant).abs();
                 if (bestInstant == null
                         || distance.compareTo(Duration.between(now, bestInstant).abs()) < 0) {
-                    bestInstant = instant.get();
-                    bestHour = hour;
+                    bestInstant = instant;
+                    bestDay = day;
+                    bestPeriod = periodo;
                 }
             }
         }
 
-        if (bestHour == null) {
+        if (bestDay == null) {
+            return Optional.empty();
+        }
+
+        Double temperature = valueForPeriod(bestDay.path("temperatura"), bestPeriod);
+        Double precipitation = valueForPeriod(bestDay.path("precipitacion"), bestPeriod);
+        String skyState = descriptionForPeriod(bestDay.path("estadoCielo"), bestPeriod);
+        if (temperature == null || precipitation == null || skyState == null || skyState.isBlank()) {
             return Optional.empty();
         }
 
         return Optional.of(AemetWeather.builder()
                 .municipalityCode(municipalityCode)
-                .temperature(bestHour.path("temperatura").path("value").asDouble())
-                .precipitation(bestHour.path("precipitacion").path("value").asDouble())
-                .windSpeed(windSpeed(bestHour))
-                .skyState(bestHour.path("estadoCielo").path("descripcion").asText())
+                .temperature(temperature)
+                .precipitation(precipitation)
+                .windSpeed(windForPeriod(bestDay.path("vientoAndRachaMax"), bestPeriod))
+                .skyState(skyState)
                 .observedAt(bestInstant)
                 .build());
     }
 
-    private boolean isComplete(JsonNode hour) {
-        return hour.path("temperatura").path("value").isNumber()
-                && hour.path("precipitacion").path("value").isNumber()
-                && windSpeed(hour) != null
-                && !hour.path("estadoCielo").path("descripcion").asText("").isBlank();
+    private static Integer hourOfDay(String periodo) {
+        if (periodo == null || periodo.isBlank()) {
+            return null;
+        }
+        try {
+            int value = Integer.parseInt(periodo.trim());
+            return value >= 0 && value <= 23 ? value : null;
+        } catch (NumberFormatException e) {
+            return null;
+        }
     }
 
-    private Double windSpeed(JsonNode hour) {
-        JsonNode velocidad = hour.path("viento").path("velocidad");
-        if (velocidad.isNumber()) {
-            return velocidad.asDouble();
+    private static Double valueForPeriod(JsonNode series, String periodo) {
+        if (periodo == null) {
+            return null;
         }
-        if (velocidad.path("value").isNumber()) {
-            return velocidad.path("value").asDouble();
+        for (JsonNode item : series) {
+            if (periodo.equals(item.path("periodo").asText())) {
+                return number(item.path("value"));
+            }
         }
         return null;
     }
 
-    private Optional<Instant> hourInstant(LocalDate date, JsonNode hour) {
-        String periodo = hour.path("periodo").asText(null);
+    private static String descriptionForPeriod(JsonNode series, String periodo) {
         if (periodo == null) {
-            periodo = hour.path("hora").asText(null);
+            return null;
         }
-        if (periodo == null) {
-            return Optional.empty();
-        }
-        try {
-            int hourOfDay = Integer.parseInt(periodo.trim());
-            if (hourOfDay < 0 || hourOfDay > 23) {
-                return Optional.empty();
+        for (JsonNode item : series) {
+            if (periodo.equals(item.path("periodo").asText())) {
+                return item.path("descripcion").asText(null);
             }
-            return Optional.of(date.atTime(LocalTime.of(hourOfDay, 0)).toInstant(ZoneOffset.UTC));
-        } catch (NumberFormatException e) {
-            return Optional.empty();
         }
+        return null;
+    }
+
+    private static Double windForPeriod(JsonNode series, String periodo) {
+        if (periodo == null) {
+            return null;
+        }
+        for (JsonNode item : series) {
+            JsonNode periodos = item.path("periodo");
+            JsonNode velocidad = item.path("velocidad");
+            if (periodos.isArray()) {
+                for (int i = 0; i < periodos.size(); i++) {
+                    if (!periodo.equals(periodos.get(i).asText())) {
+                        continue;
+                    }
+                    if (velocidad.isArray() && i < velocidad.size()) {
+                        Double value = number(velocidad.get(i));
+                        if (value != null) {
+                            return value;
+                        }
+                    }
+                }
+            } else if (periodo.equals(periodos.asText())) {
+                Double value = velocidad.isArray() && !velocidad.isEmpty()
+                        ? number(velocidad.get(0))
+                        : number(item.path("value"));
+                if (value != null) {
+                    return value;
+                }
+            }
+        }
+        return null;
+    }
+
+    private static Double number(JsonNode node) {
+        if (node.isNumber()) {
+            return node.asDouble();
+        }
+        if (node.isTextual() && !node.asText().isBlank()) {
+            try {
+                return Double.parseDouble(node.asText().trim());
+            } catch (NumberFormatException e) {
+                return null;
+            }
+        }
+        return null;
     }
 }
