@@ -1,6 +1,6 @@
 # Spec 015 — Paginación obligatoria en servicios REST masivos y mapa por área visible (Bounding Box)
 
-**Estado:** Pendiente de aprobación
+**Estado:** Aprobada
 
 **Origen:** Issue #105 ([Feature]: Paginación obligatoria en servicios REST masivos y mapa por área visible (Bounding Box)) y documento de diseño `docs/SWDD/DD-013-evolucion-arquitectonica-requisitos-finalizacion.md` (`RF-6`, `O6`).
 
