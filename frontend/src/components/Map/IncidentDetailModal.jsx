@@ -21,6 +21,7 @@ import StatusTimeline from '../Timeline/StatusTimeline';
 import { IncidentCommentsSection } from '../Comments';
 import IncidentAssetCard from './IncidentAssetCard';
 import IncidentContextCard from './IncidentContextCard';
+import ExternalContextCard from './ExternalContextCard';
 import './Map.css';
 
 /**
@@ -44,6 +45,7 @@ export default function IncidentDetailModal({
   const [historyError, setHistoryError] = useState(null);
 
   const [attachments, setAttachments] = useState([]);
+  const [externalContext, setExternalContext] = useState(null);
 
   const closeButtonRef = useRef(null);
 
@@ -122,6 +124,41 @@ export default function IncidentDetailModal({
         });
         if (isMounted) {
           setAttachments([]);
+        }
+      });
+
+    return () => {
+      isMounted = false;
+    };
+  }, [isOpen, incident?.id]);
+
+  // Consulta asíncrona del contexto externo (AEMET, EMT y territorio)
+  useEffect(() => {
+    if (
+      !isOpen ||
+      !incident?.id ||
+      typeof incidentService.getIncidentExternalContext !== 'function'
+    ) {
+      return;
+    }
+
+    let isMounted = true;
+
+    incidentService
+      .getIncidentExternalContext(incident.id)
+      .then((data) => {
+        if (isMounted) {
+          setExternalContext(data ?? null);
+        }
+      })
+      .catch((err) => {
+        logger.error('Error al recuperar el contexto externo de la incidencia', {
+          operation: 'getIncidentExternalContext',
+          incidentId: incident.id,
+          error: err,
+        });
+        if (isMounted) {
+          setExternalContext(null);
         }
       });
 
@@ -344,6 +381,9 @@ export default function IncidentDetailModal({
           <IncidentContextCard
             observations={incident.urbanContext || []}
           />
+
+          {/* Contexto Externo: AEMET, EMT y territorio (feature 019) */}
+          <ExternalContextCard context={externalContext} />
 
           {/* Muro de Comentarios, Notas Internas y Avisos Públicos */}
           <IncidentCommentsSection

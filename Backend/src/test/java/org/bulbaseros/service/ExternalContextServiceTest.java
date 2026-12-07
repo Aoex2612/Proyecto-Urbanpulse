@@ -1,15 +1,18 @@
 package org.bulbaseros.service;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import org.bulbaseros.client.ExternalDataClient;
 import org.bulbaseros.dto.ExternalObservationResponse;
+import org.bulbaseros.dto.external.EmtBlock;
+import org.bulbaseros.dto.external.ExternalContextResponse;
+import org.bulbaseros.dto.external.WeatherSnapshot;
 import org.bulbaseros.entity.ContextoIncidencia;
 import org.bulbaseros.entity.Incidencia;
 import org.bulbaseros.entity.ObservacionesExternas;
+import org.bulbaseros.mappers.ExternalContextMapper;
 import org.bulbaseros.mappers.UrbanContextMapper;
 import org.bulbaseros.repository.ContextoIncidenciaRepository;
 import org.bulbaseros.repository.ObservacionesExternasRepository;
 import org.bulbaseros.service.resilience.CircuitBreaker;
-import org.bulbaseros.service.resilience.CircuitState;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -18,19 +21,29 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.client.HttpServerErrorException;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestTemplate;
 
-import java.net.SocketTimeoutException;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
+/**
+ * Pruebas unitarias de {@link ExternalContextService}.
+ *
+ * <p>Verifica la ingesta de meteorologia AEMET a traves de {@link ExternalDataClient}, la
+ * persistencia de observaciones, la ingesta de trafico, el fallback silencioso y la
+ * degradacion inmediata con el circuito abierto.</p>
+ *
+ * @author UrbanPulse Team
+ * @version 2.0
+ */
 @ExtendWith(MockitoExtension.class)
 @DisplayName("ExternalContextService - Pruebas Unitarias de Ingesta, Circuit Breaker y Fallback")
 class ExternalContextServiceTest {
@@ -47,24 +60,23 @@ class ExternalContextServiceTest {
     @Mock
     private ContextoIncidenciaRepository contextoIncidenciaRepository;
 
-    private UrbanContextMapper urbanContextMapper;
-    private ObjectMapper objectMapper;
+    @Mock
+    private ExternalDataClient externalDataClient;
+
     private ExternalContextService externalContextService;
 
     private Incidencia testIncident;
 
     @BeforeEach
     void setUp() {
-        urbanContextMapper = new UrbanContextMapper();
-        objectMapper = new ObjectMapper();
-
         externalContextService = new ExternalContextService(
                 restTemplate,
                 circuitBreaker,
                 observacionesRepository,
                 contextoIncidenciaRepository,
-                urbanContextMapper,
-                objectMapper
+                new UrbanContextMapper(),
+                externalDataClient,
+                new ExternalContextMapper()
         );
 
         testIncident = new Incidencia();
@@ -75,29 +87,13 @@ class ExternalContextServiceTest {
     }
 
     @Test
-    @DisplayName("Debe capturar clima exitosamente, persistir observaciones y retornar DTOs")
-    void shouldCaptureAndSaveWeatherContextSuccessfully() {
-        // Dado que el circuit breaker permite ejecución
+    @DisplayName("Debe capturar la meteorologia de AEMET, persistir observaciones y retornar DTOs")
+    void shouldCaptureAndSaveAemetWeatherContextSuccessfully() {
         when(circuitBreaker.allowExecution()).thenReturn(true);
+        when(externalDataClient.fetchContext(36.7196, -4.4200, 1000))
+                .thenReturn(Optional.of(aemetContext()));
 
-        String jsonResponse = """
-                {
-                  "latitude": 36.72,
-                  "longitude": -4.42,
-                  "current": {
-                    "time": "2026-11-08T20:00",
-                    "interval": 900,
-                    "temperature_2m": 19.5,
-                    "precipitation": 0.0,
-                    "wind_speed_10m": 12.3
-                  }
-                }
-                """;
-
-        ResponseEntity<String> weatherEntity = new ResponseEntity<>(jsonResponse, HttpStatus.OK);
-        when(restTemplate.getForEntity(contains("open-meteo"), eq(String.class))).thenReturn(weatherEntity);
-
-        // Tráfico falla o no disponible (simulación 404 o timeout suave)
+        // Trafico no disponible: se omite sin afectar a la meteorologia
         when(restTemplate.getForEntity(contains("trafico"), eq(String.class)))
                 .thenThrow(new ResourceAccessException("Traffic API unavailable"));
 
@@ -107,13 +103,10 @@ class ExternalContextServiceTest {
             return obs;
         });
 
-        // Cuando
         List<ExternalObservationResponse> result = externalContextService.captureAndSaveContext(testIncident);
 
-        // Entonces
         assertNotNull(result);
-        assertEquals(3, result.size()); // temperatura, lluvia, viento
-        verify(circuitBreaker).recordSuccess();
+        assertEquals(3, result.size());
         verify(observacionesRepository, times(3)).save(any(ObservacionesExternas.class));
         verify(contextoIncidenciaRepository, times(3)).save(any(ContextoIncidencia.class));
 
@@ -122,73 +115,63 @@ class ExternalContextServiceTest {
                 .findFirst()
                 .orElse(null);
         assertNotNull(tempDto);
-        assertEquals(19.5, tempDto.getValueNum());
-        assertEquals("Open-Meteo", tempDto.getSource());
+        assertEquals(21.5, tempDto.getValueNum());
+        assertEquals("AEMET", tempDto.getSource());
+        assertTrue(result.stream().allMatch(r -> "AEMET".equals(r.getSource())));
     }
 
     @Test
-    @DisplayName("Debe activar Fallback silencioso y retornar lista vacía ante SocketTimeoutException (RF-12, RF-13)")
-    void shouldFallbackSilentlyOnSocketTimeout() {
+    @DisplayName("Debe activar fallback silencioso y retornar lista vacia si el microservicio no responde")
+    void shouldFallbackSilentlyWhenExternalServiceIsUnavailable() {
         when(circuitBreaker.allowExecution()).thenReturn(true);
-
-        // Simular timeout estricto de conexión/lectura (SocketTimeoutException)
-        when(restTemplate.getForEntity(contains("open-meteo"), eq(String.class)))
-                .thenThrow(new ResourceAccessException("Connection timed out", new SocketTimeoutException("Read timed out")));
-
+        when(externalDataClient.fetchContext(anyDouble(), anyDouble(), anyInt())).thenReturn(Optional.empty());
         when(restTemplate.getForEntity(contains("trafico"), eq(String.class)))
                 .thenThrow(new ResourceAccessException("Traffic API timeout"));
 
-        // Cuando
         List<ExternalObservationResponse> result = externalContextService.captureAndSaveContext(testIncident);
 
-        // Entonces: no propaga excepción, registra fallo en Circuit Breaker y retorna lista vacía
         assertNotNull(result);
         assertTrue(result.isEmpty());
-        verify(circuitBreaker).recordFailure();
         verify(observacionesRepository, never()).save(any());
         verify(contextoIncidenciaRepository, never()).save(any());
     }
 
     @Test
-    @DisplayName("Debe activar Fallback silencioso ante error HTTP 500 del servicio remoto")
-    void shouldFallbackSilentlyOnHttpServerError() {
+    @DisplayName("Debe conservar la ingesta de trafico aunque la meteorologia no este disponible")
+    void shouldKeepTrafficObservationsWhenWeatherIsUnavailable() {
         when(circuitBreaker.allowExecution()).thenReturn(true);
-
-        when(restTemplate.getForEntity(contains("open-meteo"), eq(String.class)))
-                .thenThrow(new HttpServerErrorException(HttpStatus.INTERNAL_SERVER_ERROR, "Server Error"));
-
+        when(externalDataClient.fetchContext(anyDouble(), anyDouble(), anyInt())).thenReturn(Optional.empty());
         when(restTemplate.getForEntity(contains("trafico"), eq(String.class)))
-                .thenThrow(new HttpServerErrorException(HttpStatus.BAD_GATEWAY, "Bad Gateway"));
+                .thenReturn(new ResponseEntity<>("{\"features\":[]}", HttpStatus.OK));
+        when(observacionesRepository.save(any(ObservacionesExternas.class))).thenAnswer(invocation -> {
+            ObservacionesExternas obs = invocation.getArgument(0);
+            obs.setId(2L);
+            return obs;
+        });
 
-        // Cuando
         List<ExternalObservationResponse> result = externalContextService.captureAndSaveContext(testIncident);
 
-        // Entonces
+        assertEquals(1, result.size());
+        assertEquals("TRAFFIC_LEVEL", result.get(0).getMetricType());
+        verify(observacionesRepository, times(1)).save(any(ObservacionesExternas.class));
+    }
+
+    @Test
+    @DisplayName("Debe degradar de inmediato sin invocar la red si el Circuit Breaker esta OPEN")
+    void shouldDegradeImmediatelyWithoutNetworkCallWhenCircuitBreakerIsOpen() {
+        when(circuitBreaker.allowExecution()).thenReturn(false);
+
+        List<ExternalObservationResponse> result = externalContextService.captureAndSaveContext(testIncident);
+
         assertNotNull(result);
         assertTrue(result.isEmpty());
-        verify(circuitBreaker).recordFailure();
+        verifyNoInteractions(externalDataClient);
+        verify(restTemplate, never()).getForEntity(anyString(), eq(String.class));
         verify(observacionesRepository, never()).save(any());
     }
 
     @Test
-    @DisplayName("Debe degradar de inmediato sin invocar la red si el Circuit Breaker está OPEN (RF-14)")
-    void shouldDegradeImmediatelyWithoutNetworkCallWhenCircuitBreakerIsOpen() {
-        // Circuito abierto: allowExecution() retorna false
-        when(circuitBreaker.allowExecution()).thenReturn(false);
-
-        // Cuando
-        List<ExternalObservationResponse> result = externalContextService.captureAndSaveContext(testIncident);
-
-        // Entonces
-        assertNotNull(result);
-        assertTrue(result.isEmpty());
-        verify(restTemplate, never()).getForEntity(anyString(), eq(String.class));
-        verify(circuitBreaker, never()).recordSuccess();
-        verify(circuitBreaker, never()).recordFailure();
-    }
-
-    @Test
-    @DisplayName("Debe retornar lista vacía si la incidencia es nula o carece de ID o coordenadas")
+    @DisplayName("Debe retornar lista vacia si la incidencia es nula o carece de ID o coordenadas")
     void shouldReturnEmptyListWhenIncidentOrCoordinatesAreMissing() {
         assertTrue(externalContextService.captureAndSaveContext(null).isEmpty());
 
@@ -207,7 +190,7 @@ class ExternalContextServiceTest {
     void shouldRetrieveObservationsByIncidentId() {
         ObservacionesExternas obs = new ObservacionesExternas();
         obs.setId(10L);
-        obs.setSource("Open-Meteo");
+        obs.setSource("AEMET");
         obs.setMetricType("TEMPERATURE");
         obs.setValueNum(21.0);
         obs.setObservedAt(OffsetDateTime.now());
@@ -226,11 +209,29 @@ class ExternalContextServiceTest {
     }
 
     @Test
-    @DisplayName("Debe retornar lista vacía cuando no hay contexto para la incidencia o ID es nulo")
+    @DisplayName("Debe retornar lista vacia cuando no hay contexto para la incidencia o ID es nulo")
     void shouldReturnEmptyListWhenNoContextOrNullIncidentId() {
         assertTrue(externalContextService.getContextByIncidentId(null).isEmpty());
 
         when(contextoIncidenciaRepository.findByIncidentId(999L)).thenReturn(Collections.emptyList());
         assertTrue(externalContextService.getContextByIncidentId(999L).isEmpty());
+    }
+
+    /**
+     * Construye una respuesta externa con meteorologia completa y bloque EMT vacio.
+     *
+     * @return respuesta externa de prueba
+     */
+    private ExternalContextResponse aemetContext() {
+        return ExternalContextResponse.builder()
+                .weather(WeatherSnapshot.builder()
+                        .temperature(21.5)
+                        .precipitation(0.0)
+                        .windSpeed(12.0)
+                        .skyState("Despejado")
+                        .observedAt(Instant.parse("2026-12-05T10:00:00Z"))
+                        .build())
+                .emt(EmtBlock.builder().stops(List.of()).build())
+                .build();
     }
 }

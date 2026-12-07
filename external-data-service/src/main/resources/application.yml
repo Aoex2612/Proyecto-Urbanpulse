@@ -1,0 +1,45 @@
+server:
+  port: ${SERVER_PORT:8081}
+
+spring:
+  application:
+    name: external-data-service
+  data:
+    mongodb:
+      uri: ${EXTERNAL_DATA_MONGO_URI:mongodb://localhost:27017/urbanpulse_external}
+      auto-index-creation: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,prometheus
+  endpoint:
+    health:
+      show-details: when-authorized
+
+external-data:
+  # Clave compartida con el Backend principal (cabecera X-Internal-Api-Key).
+  internal-api-key: ${EXTERNAL_INTERNAL_API_KEY:}
+  aemet:
+    api-key: ${AEMET_API_KEY:}
+    municipio: "29067"
+    base-url: ${AEMET_BASE_URL:https://opendata.aemet.es/opendata}
+    connect-timeout-ms: ${AEMET_CONNECT_TIMEOUT_MS:3000}
+    read-timeout-ms: ${AEMET_READ_TIMEOUT_MS:3000}
+    # 1 hora por defecto.
+    refresh-ms: ${AEMET_REFRESH_MS:3600000}
+  emt:
+    catalog-url: ${EMT_CATALOG_URL:https://datosabiertos.malaga.eu/recursos/transporte/EMT/EMTlineasYParadas/lineasyparadas.geojson}
+    # Plantilla de llegadas: debe contener {stopCode}. Validar con el contrato real de EMT.
+    arrivals-url: ${EMT_ARRIVALS_URL:https://www.emtmalaga.es/emt-no-oficial-api/api/GetEstimacionesByStopCode?stopCode={stopCode}}
+    connect-timeout-ms: ${EMT_CONNECT_TIMEOUT_MS:3000}
+    read-timeout-ms: ${EMT_READ_TIMEOUT_MS:3000}
+    # 3 minutos por defecto, inferior al umbral de frescura de 5 minutos.
+    refresh-ms: ${EMT_REFRESH_MS:180000}
+    # 5 minutos: los datos mas antiguos se descartan en lectura.
+    max-age-ms: ${EMT_MAX_AGE_MS:300000}
+    max-concurrency: ${EMT_MAX_CONCURRENCY:4}
+  context:
+    # Radio de busqueda de paradas por defecto (1 km).
+    default-radius-meters: ${CONTEXT_DEFAULT_RADIUS_METERS:1000}

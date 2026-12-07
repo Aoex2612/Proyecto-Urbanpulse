@@ -8,6 +8,7 @@ import incidentService, {
   getAllIncidents,
   reverseGeocode,
   getIncidentPublicComments,
+  getIncidentExternalContext,
 } from './incidentService';
 import api from './api';
 import logger from '../utils/logger';
@@ -63,6 +64,23 @@ describe('incidentService', () => {
 
       expect(api.get).toHaveBeenCalledWith('/api/v2/incidents/search', { params: {} });
       expect(result).toEqual([]);
+    });
+  });
+
+  describe('getIncidentExternalContext', () => {
+    it('consulta el contexto externo de la incidencia y devuelve la respuesta', async () => {
+      const context = {
+        weather: { temperature: 21.4 },
+        emt: { stops: [] },
+        district: 'Centro',
+        neighborhood: 'La Alameda',
+      };
+      api.get.mockResolvedValueOnce({ data: context });
+
+      const result = await getIncidentExternalContext(42);
+
+      expect(api.get).toHaveBeenCalledWith('/api/v2/incidents/42/external-context');
+      expect(result).toEqual(context);
     });
   });
 
