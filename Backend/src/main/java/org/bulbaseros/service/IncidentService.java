@@ -835,6 +835,75 @@ public class IncidentService {
     }
 
     /**
+     * Recupera de forma paginada las incidencias activas dentro de un área visible (Bounding Box)
+     * en formato ligero de mapa, aplicando opcionalmente filtros de búsqueda y control RBAC.
+     *
+     * @param minLat               Latitud mínima del área visible (obligatoria, [-90, 90]).
+     * @param maxLat               Latitud máxima del área visible (obligatoria, [-90, 90]).
+     * @param minLng               Longitud mínima del área visible (obligatoria, [-180, 180]).
+     * @param maxLng               Longitud máxima del área visible (obligatoria, [-180, 180]).
+     * @param page                 Número de página basado en 0 (por defecto 0).
+     * @param size                 Tamaño de página entre 1 y 100 (por defecto 100).
+     * @param text                 Texto libre (opcional).
+     * @param category             Categoría (opcional).
+     * @param start                Fecha inicial (opcional).
+     * @param end                  Fecha final (opcional).
+     * @param status               Estado (opcional).
+     * @param district             Distrito (opcional).
+     * @param priority             Prioridad (opcional).
+     * @param departmentPublicId   Departamento (opcional).
+     * @param unassignedDepartment Sin departamento (opcional).
+     * @param userEmail            Correo del usuario autenticado (opcional).
+     * @return Respuesta paginada con los DTOs ligeros dentro del área visible.
+     */
+    @Transactional(readOnly = true)
+    public PageResponse<IncidentMapResponseV2> getActiveIncidentsMapV2(
+            Double minLat, Double maxLat, Double minLng, Double maxLng,
+            Integer page, Integer size,
+            String text, String category, OffsetDateTime start, OffsetDateTime end,
+            EstadoIncidencia status, String district, PrioridadIncidencia priority,
+            UUID departmentPublicId, boolean unassignedDepartment, String userEmail) {
+        if (minLat == null || maxLat == null || minLng == null || maxLng == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Los parametros minLat, maxLat, minLng y maxLng son obligatorios");
+        }
+        if (minLat < -90.0 || maxLat > 90.0 || minLat > maxLat) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Rango de latitud invalido: debe cumplir -90 <= minLat <= maxLat <= 90");
+        }
+        if (minLng < -180.0 || maxLng > 180.0 || minLng > maxLng) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Rango de longitud invalido: debe cumplir -180 <= minLng <= maxLng <= 180");
+        }
+
+        Pageable pageable = buildStablePageable(page, size != null ? size : 100);
+        IncidentFilterCriteria criteria = buildSearchCriteria(text, category, start, end, status, district,
+                priority, departmentPublicId, unassignedDepartment, hasInternalAccess(userEmail));
+        if (criteria == null) {
+            return new PageResponse<>(List.of(), 0L, 0, pageable.getPageNumber(), pageable.getPageSize());
+        }
+
+        Specification<Incidencia> bboxAndActive = (root, query, cb) -> cb.and(
+                cb.not(root.get("status").in(List.of(EstadoIncidencia.CLOSED, EstadoIncidencia.REJECTED))),
+                cb.isNotNull(root.get("latitude")),
+                cb.isNotNull(root.get("longitude")),
+                cb.between(root.get("latitude"), minLat, maxLat),
+                cb.between(root.get("longitude"), minLng, maxLng)
+        );
+
+        Page<Incidencia> mapPage = incidenciaRepository.findAll(
+                bboxAndActive.and(IncidentSpecifications.build(criteria)), pageable);
+        List<IncidentMapResponseV2> content = incidentMapMapperV2.toDtoList(mapPage.getContent());
+        return new PageResponse<>(
+                content,
+                mapPage.getTotalElements(),
+                mapPage.getTotalPages(),
+                mapPage.getNumber(),
+                mapPage.getSize()
+        );
+    }
+
+    /**
      * Recupera una pagina de incidencias activas con el contrato canonico de paginacion (RF-6 a RF-9).
      * <p>
      * La pagina es base 0, el tamano por defecto es 10 cuando solo se envia {@code page} y la pagina
@@ -868,7 +937,7 @@ public class IncidentService {
      */
     private Pageable buildStablePageable(Integer page, Integer size) {
         int effectivePage = page != null ? page : 0;
-        int effectiveSize = size != null ? size : 10;
+        int effectiveSize = size != null ? size : 20;
         if (effectivePage < 0) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El parametro page debe ser mayor o igual que 0");
         }

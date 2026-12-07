@@ -83,12 +83,9 @@ public class IncidentControllerV2 {
      * @return Lista completa o respuesta paginada segun corresponda.
      */
     @GetMapping
-    public ResponseEntity<?> getActiveIncidents(
+    public ResponseEntity<PageResponse<IncidentResponseV2>> getActiveIncidents(
             @RequestParam(name = "page", required = false) Integer page,
             @RequestParam(name = "size", required = false) Integer size) {
-        if (page == null && size == null) {
-            return ResponseEntity.ok(incidentService.getActiveIncidentsV2());
-        }
         return ResponseEntity.ok(incidentService.getActiveIncidentsV2(page, size));
     }
 
@@ -149,7 +146,13 @@ public class IncidentControllerV2 {
      * @throws ResponseStatusException con HTTP 400 si el estado indicado no es un valor valido.
      */
     @GetMapping("/map")
-    public ResponseEntity<List<IncidentMapResponseV2>> getActiveIncidentsMap(
+    public ResponseEntity<PageResponse<IncidentMapResponseV2>> getActiveIncidentsMap(
+            @RequestParam(value = "minLat", required = false) Double minLat,
+            @RequestParam(value = "maxLat", required = false) Double maxLat,
+            @RequestParam(value = "minLng", required = false) Double minLng,
+            @RequestParam(value = "maxLng", required = false) Double maxLng,
+            @RequestParam(value = "page", required = false) Integer page,
+            @RequestParam(value = "size", required = false) Integer size,
             @RequestParam(value = "text", required = false) String text,
             @RequestParam(value = "category", required = false) String category,
             @RequestParam(value = "start", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime start,
@@ -170,12 +173,9 @@ public class IncidentControllerV2 {
         }
 
         String userEmail = authentication != null ? authentication.getName() : null;
-        if (!hasMapFilters(text, category, start, end, status, district, priority, departmentId,
-                unassignedDepartment)) {
-            return ResponseEntity.ok(incidentService.getActiveIncidentsMapV2());
-        }
-        return ResponseEntity.ok(incidentService.getActiveIncidentsMapV2(text, category, start, end, status,
-                district, priority, departmentId, unassignedDepartment, userEmail));
+        return ResponseEntity.ok(incidentService.getActiveIncidentsMapV2(
+                minLat, maxLat, minLng, maxLng, page, size,
+                text, category, start, end, status, district, priority, departmentId, unassignedDepartment, userEmail));
     }
 
     /**
@@ -352,10 +352,6 @@ public class IncidentControllerV2 {
         }
 
         String userEmail = authentication != null ? authentication.getName() : null;
-        if (page == null && size == null) {
-            return ResponseEntity.ok(incidentService.searchIncidentsV2(text, category, start, end, status, district,
-                    priority, departmentId, unassignedDepartment, userEmail));
-        }
         return ResponseEntity.ok(incidentService.searchIncidentsV2(text, category, start, end, status, district,
                 priority, departmentId, unassignedDepartment, userEmail, page, size));
     }

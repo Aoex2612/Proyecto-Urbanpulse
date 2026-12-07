@@ -104,13 +104,14 @@ class IncidentControllerV2Test {
                 .updatedAt(OffsetDateTime.now())
                 .build();
 
-        when(incidentService.getActiveIncidentsV2()).thenReturn(List.of(incident));
+        when(incidentService.getActiveIncidentsV2(null, null))
+                .thenReturn(new PageResponse<>(List.of(incident), 1L, 1, 0, 20));
 
         mockMvc.perform(get("/api/v2/incidents"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].id").value(publicId.toString()))
-                .andExpect(jsonPath("$[0].title").value("Farola rota"))
-                .andExpect(jsonPath("$[0].status").value("REPORTED"));
+                .andExpect(jsonPath("$.content[0].id").value(publicId.toString()))
+                .andExpect(jsonPath("$.content[0].title").value("Farola rota"))
+                .andExpect(jsonPath("$.content[0].status").value("REPORTED"));
     }
 
     @Test
@@ -189,28 +190,35 @@ class IncidentControllerV2Test {
                 .createdAt("2026-11-26")
                 .build();
 
-        when(incidentService.getActiveIncidentsMapV2()).thenReturn(List.of(lightIncident));
+        when(incidentService.getActiveIncidentsMapV2(
+                eq(36.7), eq(36.8), eq(-4.5), eq(-4.4), any(), any(),
+                any(), any(), any(), any(), any(), any(), any(), any(), eq(false), any()))
+                .thenReturn(new PageResponse<>(List.of(lightIncident), 1L, 1, 0, 100));
 
-        mockMvc.perform(get("/api/v2/incidents/map"))
+        mockMvc.perform(get("/api/v2/incidents/map")
+                        .param("minLat", "36.7")
+                        .param("maxLat", "36.8")
+                        .param("minLng", "-4.5")
+                        .param("maxLng", "-4.4"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].id").value("L1sO4F7a9b2e4c3d8e5f6a7b"))
-                .andExpect(jsonPath("$[0].title").value("Farola rota"))
-                .andExpect(jsonPath("$[0].latitude").value(36.7213))
-                .andExpect(jsonPath("$[0].longitude").value(-4.4214))
-                .andExpect(jsonPath("$[0].status").value("R"))
-                .andExpect(jsonPath("$[0].priority").value("M"))
-                .andExpect(jsonPath("$[0].category").value("AL"))
-                .andExpect(jsonPath("$[0].createdAt").value("2026-11-26"))
-                .andExpect(jsonPath("$[0].citizenEmail").doesNotExist())
-                .andExpect(jsonPath("$[0].citizenName").doesNotExist())
-                .andExpect(jsonPath("$[0].citizenId").doesNotExist())
-                .andExpect(jsonPath("$[0].description").doesNotExist())
-                .andExpect(jsonPath("$[0].urbanAssets").doesNotExist())
-                .andExpect(jsonPath("$[0].urbanContext").doesNotExist())
-                .andExpect(jsonPath("$[0].activeAssignments").doesNotExist())
-                .andExpect(jsonPath("$[0].address").doesNotExist())
-                .andExpect(jsonPath("$[0].district").doesNotExist())
-                .andExpect(jsonPath("$[0].neighborhood").doesNotExist());
+                .andExpect(jsonPath("$.content[0].id").value("L1sO4F7a9b2e4c3d8e5f6a7b"))
+                .andExpect(jsonPath("$.content[0].title").value("Farola rota"))
+                .andExpect(jsonPath("$.content[0].latitude").value(36.7213))
+                .andExpect(jsonPath("$.content[0].longitude").value(-4.4214))
+                .andExpect(jsonPath("$.content[0].status").value("R"))
+                .andExpect(jsonPath("$.content[0].priority").value("M"))
+                .andExpect(jsonPath("$.content[0].category").value("AL"))
+                .andExpect(jsonPath("$.content[0].createdAt").value("2026-11-26"))
+                .andExpect(jsonPath("$.content[0].citizenEmail").doesNotExist())
+                .andExpect(jsonPath("$.content[0].citizenName").doesNotExist())
+                .andExpect(jsonPath("$.content[0].citizenId").doesNotExist())
+                .andExpect(jsonPath("$.content[0].description").doesNotExist())
+                .andExpect(jsonPath("$.content[0].urbanAssets").doesNotExist())
+                .andExpect(jsonPath("$.content[0].urbanContext").doesNotExist())
+                .andExpect(jsonPath("$.content[0].activeAssignments").doesNotExist())
+                .andExpect(jsonPath("$.content[0].address").doesNotExist())
+                .andExpect(jsonPath("$.content[0].district").doesNotExist())
+                .andExpect(jsonPath("$.content[0].neighborhood").doesNotExist());
     }
 
     @Test
@@ -229,27 +237,33 @@ class IncidentControllerV2Test {
                 .build();
 
         when(incidentService.getActiveIncidentsMapV2(
-                isNull(), eq("Alumbrado"), isNull(), isNull(), isNull(), eq("Centro"),
-                isNull(), isNull(), eq(false), eq("operador@malaga.es")))
-                .thenReturn(List.of(lightIncident));
+                eq(36.7), eq(36.8), eq(-4.5), eq(-4.4), any(), any(),
+                any(), eq("Alumbrado"), any(), any(), any(), eq("Centro"),
+                any(), any(), eq(false), eq("operador@malaga.es")))
+                .thenReturn(new PageResponse<>(List.of(lightIncident), 1L, 1, 0, 100));
 
         mockMvc.perform(get("/api/v2/incidents/map")
+                        .param("minLat", "36.7")
+                        .param("maxLat", "36.8")
+                        .param("minLng", "-4.5")
+                        .param("maxLng", "-4.4")
                         .param("category", "Alumbrado")
                         .param("district", "Centro"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].title").value("Farola filtrada"))
-                .andExpect(jsonPath("$[0].category").value("AL"))
-                .andExpect(jsonPath("$[0].citizenEmail").doesNotExist())
-                .andExpect(jsonPath("$[0].citizenName").doesNotExist())
-                .andExpect(jsonPath("$[0].citizenId").doesNotExist())
-                .andExpect(jsonPath("$[0].description").doesNotExist())
-                .andExpect(jsonPath("$[0].urbanAssets").doesNotExist())
-                .andExpect(jsonPath("$[0].urbanContext").doesNotExist())
-                .andExpect(jsonPath("$[0].activeAssignments").doesNotExist());
+                .andExpect(jsonPath("$.content[0].title").value("Farola filtrada"))
+                .andExpect(jsonPath("$.content[0].category").value("AL"))
+                .andExpect(jsonPath("$.content[0].citizenEmail").doesNotExist())
+                .andExpect(jsonPath("$.content[0].citizenName").doesNotExist())
+                .andExpect(jsonPath("$.content[0].citizenId").doesNotExist())
+                .andExpect(jsonPath("$.content[0].description").doesNotExist())
+                .andExpect(jsonPath("$.content[0].urbanAssets").doesNotExist())
+                .andExpect(jsonPath("$.content[0].urbanContext").doesNotExist())
+                .andExpect(jsonPath("$.content[0].activeAssignments").doesNotExist());
 
         verify(incidentService).getActiveIncidentsMapV2(
-                isNull(), eq("Alumbrado"), isNull(), isNull(), isNull(), eq("Centro"),
-                isNull(), isNull(), eq(false), eq("operador@malaga.es"));
+                eq(36.7), eq(36.8), eq(-4.5), eq(-4.4), any(), any(),
+                any(), eq("Alumbrado"), any(), any(), any(), eq("Centro"),
+                any(), any(), eq(false), eq("operador@malaga.es"));
     }
 
     @Test
@@ -453,17 +467,21 @@ class IncidentControllerV2Test {
                 eq(false), eq("operador@urbanpulse.es")))
                 .thenReturn(List.of(incident));
 
+        when(incidentService.searchIncidentsV2(any(), any(), any(), any(), any(), any(), any(), any(),
+                eq(false), eq("operador@urbanpulse.es"), isNull(), isNull()))
+                .thenReturn(new PageResponse<>(List.of(incident), 1L, 1, 0, 20));
+
         mockMvc.perform(get("/api/v2/incidents/search")
                         .param("priority", "CRITICAL")
                         .param("district", "Centro")
                         .param("departmentId", departmentId.toString())
                         .param("unassignedDepartment", "false"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].id").value(publicId.toString()));
+                .andExpect(jsonPath("$.content[0].id").value(publicId.toString()));
 
         verify(incidentService).searchIncidentsV2(isNull(), isNull(), isNull(), isNull(), isNull(),
                 eq("Centro"), eq(PrioridadIncidencia.CRITICAL), eq(departmentId), eq(false),
-                eq("operador@urbanpulse.es"));
+                eq("operador@urbanpulse.es"), isNull(), isNull());
     }
 
     @Test
@@ -482,8 +500,8 @@ class IncidentControllerV2Test {
                 .build();
 
         when(incidentService.searchIncidentsV2(any(), any(), any(), any(), any(), any(), any(), any(),
-                eq(false), eq("ciudadano@malaga.es")))
-                .thenReturn(List.of(incident));
+                eq(false), eq("ciudadano@malaga.es"), isNull(), isNull()))
+                .thenReturn(new PageResponse<>(List.of(incident), 1L, 1, 0, 20));
 
         mockMvc.perform(get("/api/v2/incidents/search")
                         .param("text", "bache")
@@ -491,10 +509,10 @@ class IncidentControllerV2Test {
                         .param("district", "Centro")
                         .param("departmentId", departmentId.toString()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].id").value(publicId.toString()));
+                .andExpect(jsonPath("$.content[0].id").value(publicId.toString()));
 
         verify(incidentService).searchIncidentsV2(eq("bache"), any(), any(), any(), any(), eq("Centro"),
-                eq(PrioridadIncidencia.HIGH), eq(departmentId), eq(false), eq("ciudadano@malaga.es"));
+                eq(PrioridadIncidencia.HIGH), eq(departmentId), eq(false), eq("ciudadano@malaga.es"), isNull(), isNull());
     }
 
     @Test
@@ -503,14 +521,14 @@ class IncidentControllerV2Test {
     void searchIncidents_withUnknownDepartment_shouldReturnEmptyList() throws Exception {
         UUID missingDepartmentId = UUID.randomUUID();
         when(incidentService.searchIncidentsV2(any(), any(), any(), any(), any(), any(), any(),
-                eq(missingDepartmentId), eq(false), eq("operador@urbanpulse.es")))
-                .thenReturn(List.of());
+                eq(missingDepartmentId), eq(false), eq("operador@urbanpulse.es"), isNull(), isNull()))
+                .thenReturn(new PageResponse<>(List.of(), 0L, 0, 0, 20));
 
         mockMvc.perform(get("/api/v2/incidents/search")
                         .param("departmentId", missingDepartmentId.toString()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$").isArray())
-                .andExpect(jsonPath("$").isEmpty());
+                .andExpect(jsonPath("$.content").isArray())
+                .andExpect(jsonPath("$.content").isEmpty());
     }
 
     @Test

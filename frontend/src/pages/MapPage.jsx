@@ -30,6 +30,13 @@ import './MapPage.css';
  */
 const SERVER_FILTER_KEYS = ['text', 'category', 'status', 'district', 'priority', 'department'];
 
+const DEFAULT_MAP_BOUNDS = {
+  minLat: 36.65,
+  maxLat: 36.79,
+  minLng: -4.52,
+  maxLng: -4.32,
+};
+
 /**
  * Transforma los criterios de la barra de filtros en parametros del endpoint ligero `/map`.
  * Los valores vacios se envian como `undefined` para que el servicio los omita.
@@ -77,6 +84,17 @@ export default function MapPage() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
+  const [mapBounds, setMapBounds] = useState(DEFAULT_MAP_BOUNDS);
+  const boundsDebounceRef = useRef(null);
+
+  const handleBoundsChange = useCallback((nextBounds) => {
+    if (boundsDebounceRef.current) {
+      clearTimeout(boundsDebounceRef.current);
+    }
+    boundsDebounceRef.current = setTimeout(() => {
+      setMapBounds(nextBounds);
+    }, 300);
+  }, []);
 
   // Estado del filtro temporal (preset predeterminado: 'week' - ultimos 7 dias)
   const [dateFilter, setDateFilter] = useState({
@@ -146,7 +164,7 @@ export default function MapPage() {
     setError(null);
 
     try {
-      const data = await incidentService.getMapIncidents();
+      const data = await incidentService.getMapIncidents(mapBounds);
       setIncidents(Array.isArray(data) ? data.map(adaptMapIncident) : []);
     } catch (err) {
       const errorMsg =
@@ -157,7 +175,7 @@ export default function MapPage() {
       setLoading(false);
       setRefreshing(false);
     }
-  }, []);
+  }, [mapBounds]);
 
   // Carga inicial asincrona al montar la pagina
   useEffect(() => {
@@ -218,7 +236,7 @@ export default function MapPage() {
 
     const timer = setTimeout(() => {
       incidentService
-        .getMapIncidents(toMapFilterParams(multiFilterCriteria))
+        .getMapIncidents({ ...toMapFilterParams(multiFilterCriteria), ...mapBounds })
         .then((data) => {
           if (activeSearchRequestIdRef.current === requestId) {
             setSearchResults(
@@ -620,6 +638,7 @@ export default function MapPage() {
         ) : (
           <IncidentsMap
             incidents={filteredIncidents}
+            onBoundsChange={handleBoundsChange}
             isSelectingLocation={isSelectingLocation}
             onLocationSelected={handleLocationSelected}
             onSelectIncident={handleSelectIncident}

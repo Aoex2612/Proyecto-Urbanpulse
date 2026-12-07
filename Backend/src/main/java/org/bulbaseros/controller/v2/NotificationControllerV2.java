@@ -1,13 +1,13 @@
 package org.bulbaseros.controller.v2;
 
 import lombok.AllArgsConstructor;
+import org.bulbaseros.dto.PageResponse;
 import org.bulbaseros.dto.v2.NotificationResponseV2;
 import org.bulbaseros.service.NotificationService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -26,9 +26,12 @@ public class NotificationControllerV2 {
     private final NotificationService notificationService;
 
     @GetMapping
-    public ResponseEntity<List<NotificationResponseV2>> getUserNotifications(Authentication authentication) {
+    public ResponseEntity<PageResponse<NotificationResponseV2>> getUserNotifications(
+            @RequestParam(name = "page", required = false) Integer page,
+            @RequestParam(name = "size", required = false) Integer size,
+            Authentication authentication) {
         String email = extractUserEmail(authentication);
-        return ResponseEntity.ok(notificationService.getUserNotificationsV2(email));
+        return ResponseEntity.ok(notificationService.getUserNotificationsV2(email, page, size));
     }
 
     @GetMapping("/unread-count")

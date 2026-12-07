@@ -20,7 +20,8 @@ async function getNotifications() {
   const response = await axios.get(`${API_BASE}/api/v2/notifications`, {
     headers: { Authorization: `Bearer ${token}` },
   });
-  return response.data;
+  const data = response.data;
+  return Array.isArray(data) ? data : (Array.isArray(data?.content) ? data.content : []);
 }
 
 /**

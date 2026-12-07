@@ -81,7 +81,8 @@ export const getMapIncidents = async (filters = {}) => {
   const response = hasFilters
     ? await api.get('/api/v2/incidents/map', { params })
     : await api.get('/api/v2/incidents/map');
-  return response.data;
+  const data = response.data;
+  return Array.isArray(data) ? data : (Array.isArray(data?.content) ? data.content : []);
 };
 
 /**
@@ -315,7 +316,8 @@ export const getIncidentAttachments = async (incidentId) => {
  */
 export const getIncidentPublicComments = async (incidentId) => {
   const response = await api.get(`/api/v2/incidents/${incidentId}/comments`);
-  return response.data;
+  const data = response.data;
+  return Array.isArray(data) ? data : (Array.isArray(data?.content) ? data.content : []);
 };
 
 /**
