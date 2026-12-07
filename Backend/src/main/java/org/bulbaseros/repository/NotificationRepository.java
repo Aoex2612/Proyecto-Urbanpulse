@@ -1,6 +1,8 @@
 package org.bulbaseros.repository;
 
 import org.bulbaseros.entity.Notification;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
@@ -32,6 +34,15 @@ public interface NotificationRepository extends JpaRepository<Notification, Long
      * @return Lista cronológica descendente de notificaciones del usuario.
      */
     List<Notification> findByUserIdOrderByCreatedAtDesc(Long userId);
+
+    /**
+     * Recupera de forma paginada las notificaciones destinadas a un usuario específico.
+     *
+     * @param userId   Identificador único del usuario destinatario.
+     * @param pageable Configuración de paginación y ordenación.
+     * @return Página de notificaciones del usuario.
+     */
+    Page<Notification> findByUserId(Long userId, Pageable pageable);
 
     /**
      * Contabiliza el número total de notificaciones no leídas ({@code isRead = false}) asociadas a un usuario.

@@ -81,7 +81,8 @@ export const getMapIncidents = async (filters = {}) => {
   const response = hasFilters
     ? await api.get('/api/v2/incidents/map', { params })
     : await api.get('/api/v2/incidents/map');
-  return response.data;
+  const data = response.data;
+  return Array.isArray(data) ? data : (Array.isArray(data?.content) ? data.content : []);
 };
 
 /**

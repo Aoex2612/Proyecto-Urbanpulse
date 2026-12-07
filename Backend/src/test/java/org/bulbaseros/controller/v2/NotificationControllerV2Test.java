@@ -54,14 +54,14 @@ class NotificationControllerV2Test {
                 .createdAt(OffsetDateTime.now())
                 .build();
 
-        when(notificationService.getUserNotificationsV2("operario@malaga.es"))
-                .thenReturn(List.of(notif));
+        when(notificationService.getUserNotificationsV2("operario@malaga.es", null, null))
+                .thenReturn(new org.bulbaseros.dto.PageResponse<>(List.of(notif), 1L, 1, 0, 20));
 
         mockMvc.perform(get("/api/v2/notifications"))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$[0].id").value(notifId.toString()))
-                .andExpect(jsonPath("$[0].incidentId").value(incidentId.toString()))
-                .andExpect(jsonPath("$[0].isRead").value(false));
+                .andExpect(jsonPath("$.content[0].id").value(notifId.toString()))
+                .andExpect(jsonPath("$.content[0].incidentId").value(incidentId.toString()))
+                .andExpect(jsonPath("$.content[0].isRead").value(false));
     }
 
     @Test
