@@ -261,7 +261,7 @@ export default function MapPage() {
     return () => {
       clearTimeout(timer);
     };
-  }, [hasServerCriteria, multiFilterCriteria]);
+  }, [hasServerCriteria, multiFilterCriteria, mapBounds]);
 
   /**
    * Conmuta el modo de seleccion geografica en el mapa (RF-6 y RF-7).
