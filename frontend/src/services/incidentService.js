@@ -82,7 +82,23 @@ export const getMapIncidents = async (filters = {}) => {
     ? await api.get('/api/v2/incidents/map', { params })
     : await api.get('/api/v2/incidents/map');
   const data = response.data;
-  return Array.isArray(data) ? data : (Array.isArray(data?.content) ? data.content : []);
+  if (Array.isArray(data)) {
+    return data;
+  }
+  const firstPage = Array.isArray(data?.content) ? data.content : [];
+  const totalPages = Number(data?.totalPages ?? 1);
+  if (filters.page !== undefined || totalPages <= 1) {
+    return firstPage;
+  }
+  const allMarkers = [...firstPage];
+  for (let nextPage = 1; nextPage < totalPages; nextPage += 1) {
+    const nextRes = await api.get('/api/v2/incidents/map', {
+      params: { ...params, page: nextPage, size: data?.size ?? 100 },
+    });
+    const nextContent = Array.isArray(nextRes?.data?.content) ? nextRes.data.content : [];
+    allMarkers.push(...nextContent);
+  }
+  return allMarkers;
 };
 
 /**
