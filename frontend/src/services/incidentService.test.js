@@ -419,6 +419,30 @@ describe('incidentService', () => {
       expect(result).toEqual(mockComments);
     });
 
+    it('recorre paginas adicionales cuando totalPages > 1 en getMapIncidents y getIncidentPublicComments', async () => {
+      api.get
+        .mockResolvedValueOnce({
+          data: { content: [{ id: 'm1' }], totalPages: 2, size: 100 },
+        })
+        .mockResolvedValueOnce({
+          data: { content: [{ id: 'm2' }], totalPages: 2, size: 100 },
+        });
+
+      const mapResult = await getMapIncidents({ minLat: 36.7, maxLat: 36.8, minLng: -4.5, maxLng: -4.4 });
+      expect(mapResult).toEqual([{ id: 'm1' }, { id: 'm2' }]);
+
+      api.get
+        .mockResolvedValueOnce({
+          data: { content: [{ id: 'c1' }], totalPages: 2, size: 20 },
+        })
+        .mockResolvedValueOnce({
+          data: { content: [{ id: 'c2' }], totalPages: 2, size: 20 },
+        });
+
+      const commentsResult = await getIncidentPublicComments(42);
+      expect(commentsResult).toEqual([{ id: 'c1' }, { id: 'c2' }]);
+    });
+
     it('está accesible mediante la exportación default incidentService.getIncidentPublicComments', async () => {
       api.get.mockResolvedValueOnce({ data: [] });
 

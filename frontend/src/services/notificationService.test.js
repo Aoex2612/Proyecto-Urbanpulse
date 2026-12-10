@@ -57,4 +57,17 @@ describe('notificationService', () => {
       })
     );
   });
+
+  it('getNotifications: acumula todas las páginas cuando totalPages > 1', async () => {
+    axios.get
+      .mockResolvedValueOnce({
+        data: { content: [{ id: 1 }], totalPages: 2, size: 20 },
+      })
+      .mockResolvedValueOnce({
+        data: { content: [{ id: 2 }], totalPages: 2, size: 20 },
+      });
+
+    const result = await notificationService.getNotifications();
+    expect(result).toEqual([{ id: 1 }, { id: 2 }]);
+  });
 });

@@ -86,6 +86,7 @@ export default function MapPage() {
   const [error, setError] = useState(null);
   const [mapBounds, setMapBounds] = useState(DEFAULT_MAP_BOUNDS);
   const boundsDebounceRef = useRef(null);
+  const loadRequestSeqRef = useRef(0);
 
   const handleBoundsChange = useCallback((nextBounds) => {
     if (boundsDebounceRef.current) {
@@ -158,6 +159,7 @@ export default function MapPage() {
    * @returns {Promise<void>}
    */
   const loadIncidents = useCallback(async (isManualRefresh = false) => {
+    const requestId = ++loadRequestSeqRef.current;
     if (isManualRefresh) {
       setRefreshing(true);
     }
@@ -165,15 +167,23 @@ export default function MapPage() {
 
     try {
       const data = await incidentService.getMapIncidents(mapBounds);
+      if (requestId !== loadRequestSeqRef.current) {
+        return;
+      }
       setIncidents(Array.isArray(data) ? data.map(adaptMapIncident) : []);
     } catch (err) {
+      if (requestId !== loadRequestSeqRef.current) {
+        return;
+      }
       const errorMsg =
         err?.response?.data?.message ||
         'No se pudieron cargar las incidencias en el mapa. Por favor, intentalo de nuevo.';
       setError(errorMsg);
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (requestId === loadRequestSeqRef.current) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, [mapBounds]);
 
@@ -261,7 +271,7 @@ export default function MapPage() {
     return () => {
       clearTimeout(timer);
     };
-  }, [hasServerCriteria, multiFilterCriteria]);
+  }, [hasServerCriteria, multiFilterCriteria, mapBounds]);
 
   /**
    * Conmuta el modo de seleccion geografica en el mapa (RF-6 y RF-7).
