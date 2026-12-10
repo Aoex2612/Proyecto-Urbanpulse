@@ -21,7 +21,24 @@ async function getNotifications() {
     headers: { Authorization: `Bearer ${token}` },
   });
   const data = response.data;
-  return Array.isArray(data) ? data : (Array.isArray(data?.content) ? data.content : []);
+  if (Array.isArray(data)) {
+    return data;
+  }
+  const firstPage = Array.isArray(data?.content) ? data.content : [];
+  const totalPages = Number(data?.totalPages ?? 1);
+  if (totalPages <= 1) {
+    return firstPage;
+  }
+  const allNotifications = [...firstPage];
+  for (let nextPage = 1; nextPage < totalPages; nextPage += 1) {
+    const nextRes = await axios.get(`${API_BASE}/api/v2/notifications`, {
+      headers: { Authorization: `Bearer ${token}` },
+      params: { page: nextPage, size: data?.size ?? 20 },
+    });
+    const nextContent = Array.isArray(nextRes?.data?.content) ? nextRes.data.content : [];
+    allNotifications.push(...nextContent);
+  }
+  return allNotifications;
 }
 
 /**
