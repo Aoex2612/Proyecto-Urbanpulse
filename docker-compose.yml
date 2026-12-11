@@ -20,6 +20,17 @@ services:
     networks:
       - urbanpulse_network
 
+  external-mongo:
+    image: mongo:7
+    container_name: external_mongo
+    restart: unless-stopped
+    ports:
+      - "${EXTERNAL_MONGO_PORT:-27017}:27017"
+    volumes:
+      - external_mongo_data:/data/db
+    networks:
+      - urbanpulse_network
+
   node-exporter:
     image: prom/node-exporter:v1.7.0
     container_name: urbanpulse_node_exporter
@@ -73,6 +84,7 @@ services:
 
 volumes:
   postgres_data:
+  external_mongo_data:
   prometheus_data:
   grafana_data:
 

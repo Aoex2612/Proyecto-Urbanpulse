@@ -1,0 +1,21 @@
+{
+  "llegadas": [
+    {
+      "linea": "1",
+      "destino": "Alameda Principal",
+      "minutos": 3
+    },
+    {
+      "codLinea": "37",
+      "destino": "Puerto",
+      "tiempo": "7 min"
+    },
+    {
+      "linea": "C2",
+      "espera": 12
+    },
+    {
+      "destino": "Sin linea ni minutos"
+    }
+  ]
+}

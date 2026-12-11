@@ -2,6 +2,7 @@ package org.bulbaseros.service;
 
 import lombok.extern.slf4j.Slf4j;
 import org.bulbaseros.dto.NotificationResponse;
+import org.bulbaseros.dto.PageResponse;
 import org.bulbaseros.dto.v2.NotificationResponseV2;
 import org.bulbaseros.entity.Incidencia;
 import org.bulbaseros.entity.Notification;
@@ -11,6 +12,10 @@ import org.bulbaseros.mappers.NotificationMapperV2;
 import org.bulbaseros.repository.NotificationRepository;
 import org.bulbaseros.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -134,6 +139,37 @@ public class NotificationService {
         Usuario user = findUserByEmailOrThrow(userEmail);
         List<Notification> notifications = notificationRepository.findByUserIdOrderByCreatedAtDesc(user.getId());
         return notificationMapperV2.toDtoList(notifications);
+    }
+
+    /**
+     * Recupera de forma paginada las notificaciones del usuario en formato v2.
+     *
+     * @param userEmail Correo del usuario autenticado.
+     * @param page      Número de página basado en 0 (por defecto 0).
+     * @param size      Tamaño de página entre 1 y 100 (por defecto 20).
+     * @return Respuesta paginada con las notificaciones del usuario.
+     */
+    @Transactional(readOnly = true)
+    public PageResponse<NotificationResponseV2> getUserNotificationsV2(String userEmail, Integer page, Integer size) {
+        int effectivePage = page != null ? page : 0;
+        int effectiveSize = size != null ? size : 20;
+        if (effectivePage < 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El parametro page debe ser mayor o igual que 0");
+        }
+        if (effectiveSize < 1 || effectiveSize > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El parametro size debe estar entre 1 y 100");
+        }
+        Usuario user = findUserByEmailOrThrow(userEmail);
+        Pageable pageable = PageRequest.of(effectivePage, effectiveSize, Sort.by(Sort.Direction.DESC, "createdAt", "id"));
+        Page<Notification> notificationPage = notificationRepository.findByUserId(user.getId(), pageable);
+        List<NotificationResponseV2> content = notificationMapperV2.toDtoList(notificationPage.getContent());
+        return new PageResponse<>(
+                content,
+                notificationPage.getTotalElements(),
+                notificationPage.getTotalPages(),
+                notificationPage.getNumber(),
+                notificationPage.getSize()
+        );
     }
 
     @Transactional

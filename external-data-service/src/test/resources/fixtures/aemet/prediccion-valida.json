@@ -1,0 +1,41 @@
+[
+  {
+    "origen": {
+      "productor": "AEMET",
+      "web": "https://www.aemet.es"
+    },
+    "elaborado": "2026-12-05T08:00:00",
+    "nombre": "Malaga",
+    "provincia": "Malaga",
+    "prediccion": {
+      "dia": [
+        {
+          "fecha": "2026-12-05",
+          "hora": [
+            {
+              "periodo": "11",
+              "temperatura": { "value": 10.0 },
+              "precipitacion": { "value": 0.0 },
+              "viento": { "velocidad": 5.0 },
+              "estadoCielo": { "descripcion": "Despejado" }
+            },
+            {
+              "periodo": "12",
+              "temperatura": { "value": 21.5 },
+              "precipitacion": { "value": 0.5 },
+              "viento": { "velocidad": 12.0 },
+              "estadoCielo": { "descripcion": "Nuboso" }
+            },
+            {
+              "periodo": "13",
+              "temperatura": { "value": 22.0 },
+              "precipitacion": { "value": 0.0 },
+              "viento": { "velocidad": 15.0 },
+              "estadoCielo": { "descripcion": "Poco nuboso" }
+            }
+          ]
+        }
+      ]
+    }
+  }
+]

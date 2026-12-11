@@ -1,0 +1,24 @@
+[
+  {
+    "prediccion": {
+      "dia": [
+        {
+          "fecha": "2026-12-05",
+          "hora": [
+            {
+              "periodo": "12",
+              "temperatura": { "value": 21.5 },
+              "estadoCielo": { "descripcion": "Nuboso" }
+            },
+            {
+              "periodo": "13",
+              "temperatura": { "value": 22.0 },
+              "precipitacion": { "value": 0.0 },
+              "viento": { "velocidad": 15.0 }
+            }
+          ]
+        }
+      ]
+    }
+  }
+]

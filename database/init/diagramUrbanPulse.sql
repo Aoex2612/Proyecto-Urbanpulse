@@ -242,6 +242,7 @@ CREATE INDEX idx_incidents_status      ON "incidents" ("status");
 CREATE INDEX idx_incidents_category    ON "incidents" ("category");
 CREATE INDEX idx_incidents_district    ON "incidents" ("district");
 CREATE INDEX idx_incidents_citizen_id  ON "incidents" ("citizen_id");
+CREATE INDEX idx_incidents_lat_lng     ON "incidents" ("latitude", "longitude");
 CREATE INDEX idx_assignments_active    ON "assignments" ("is_active");
 CREATE INDEX idx_observations_observed ON "external_observations" ("observed_at");
 CREATE INDEX idx_notifications_user_id ON "notifications" ("user_id");

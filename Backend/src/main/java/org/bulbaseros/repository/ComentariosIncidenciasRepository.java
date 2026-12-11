@@ -1,6 +1,8 @@
 package org.bulbaseros.repository;
 
 import org.bulbaseros.entity.ComentariosIncidencias;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
@@ -31,6 +33,10 @@ public interface ComentariosIncidenciasRepository extends JpaRepository<Comentar
      * @return Lista cronológica ascendente de comentarios asociados a la incidencia.
      */
     List<ComentariosIncidencias> findByIncidentIdOrderByCreatedAtAsc(Long incidentId);
+
+    Page<ComentariosIncidencias> findByIncidentPublicId(UUID incidentPublicId, Pageable pageable);
+
+    Page<ComentariosIncidencias> findByIncidentPublicIdAndIsInternalFalse(UUID incidentPublicId, Pageable pageable);
 
     /**
      * Recupera exclusivamente los comentarios públicos (con {@code is_internal = false}) de una incidencia, ordenados cronológicamente por fecha de publicación.

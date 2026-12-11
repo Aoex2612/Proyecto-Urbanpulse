@@ -26,13 +26,35 @@ import './Map.css';
  * @param {Function} [props.onLocationSelected] - Funcion callback invocada con las coordenadas seleccionadas `{ latitude, longitude }`.
  * @returns {null} No renderiza contenido en el DOM.
  */
-function MapEventsHandler({ isSelectingLocation, onLocationSelected }) {
-  useMapEvents({
+function MapEventsHandler({ isSelectingLocation, onLocationSelected, onBoundsChange }) {
+  const map = useMapEvents({
     click(e) {
       if (isSelectingLocation && onLocationSelected) {
         onLocationSelected({
           latitude: e.latlng.lat,
           longitude: e.latlng.lng,
+        });
+      }
+    },
+    moveend() {
+      if (onBoundsChange && typeof map.getBounds === 'function') {
+        const bounds = map.getBounds();
+        onBoundsChange({
+          minLat: bounds.getSouth(),
+          maxLat: bounds.getNorth(),
+          minLng: bounds.getWest(),
+          maxLng: bounds.getEast(),
+        });
+      }
+    },
+    zoomend() {
+      if (onBoundsChange && typeof map.getBounds === 'function') {
+        const bounds = map.getBounds();
+        onBoundsChange({
+          minLat: bounds.getSouth(),
+          maxLat: bounds.getNorth(),
+          minLng: bounds.getWest(),
+          maxLng: bounds.getEast(),
         });
       }
     },
@@ -113,6 +135,7 @@ export default function IncidentsMap({
   onSelectIncident,
   isSelectingLocation = false,
   onLocationSelected,
+  onBoundsChange,
   selectedLocation = null,
   center = DEFAULT_MAP_CENTER,
   zoom = DEFAULT_MAP_ZOOM,
@@ -170,6 +193,7 @@ export default function IncidentsMap({
         <MapEventsHandler
           isSelectingLocation={isSelectingLocation}
           onLocationSelected={onLocationSelected}
+          onBoundsChange={onBoundsChange}
         />
 
         {/* Controlador para invalidar tamano y forzar repintado de teselas en Firefox/Flexbox */}

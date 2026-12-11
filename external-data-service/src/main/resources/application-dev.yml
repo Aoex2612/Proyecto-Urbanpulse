@@ -1,0 +1,9 @@
+# Perfil de desarrollo local: MongoDB en el contenedor external-mongo.
+spring:
+  data:
+    mongodb:
+      uri: ${EXTERNAL_DATA_MONGO_URI:mongodb://localhost:27017/urbanpulse_external}
+
+logging:
+  level:
+    org.bulbaseros.externaldata: DEBUG

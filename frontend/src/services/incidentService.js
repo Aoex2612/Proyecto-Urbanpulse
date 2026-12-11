@@ -81,7 +81,24 @@ export const getMapIncidents = async (filters = {}) => {
   const response = hasFilters
     ? await api.get('/api/v2/incidents/map', { params })
     : await api.get('/api/v2/incidents/map');
-  return response.data;
+  const data = response.data;
+  if (Array.isArray(data)) {
+    return data;
+  }
+  const firstPage = Array.isArray(data?.content) ? data.content : [];
+  const totalPages = Number(data?.totalPages ?? 1);
+  if (filters.page !== undefined || totalPages <= 1) {
+    return firstPage;
+  }
+  const allMarkers = [...firstPage];
+  for (let nextPage = 1; nextPage < totalPages; nextPage += 1) {
+    const nextRes = await api.get('/api/v2/incidents/map', {
+      params: { ...params, page: nextPage, size: data?.size ?? 100 },
+    });
+    const nextContent = Array.isArray(nextRes?.data?.content) ? nextRes.data.content : [];
+    allMarkers.push(...nextContent);
+  }
+  return allMarkers;
 };
 
 /**
@@ -213,6 +230,20 @@ export const reverseGeocode = async (latitude, longitude) => {
 };
 
 /**
+ * Obtiene el contexto externo enriquecido de una incidencia: meteorología de AEMET,
+ * paradas de EMT cercanas con sus próximos tiempos de llegada y la resolución
+ * territorial (distrito y barrio) calculada bajo demanda.
+ *
+ * @param {number|string} incidentId - Identificador numérico o UUID público de la incidencia.
+ * @returns {Promise<{weather: Object|null, emt: {stops: Array<Object>}, district: string|null, neighborhood: string|null}>} Contexto externo de la incidencia.
+ * @throws {import('axios').AxiosError} Si la incidencia no existe (HTTP 404) o falla la petición.
+ */
+export const getIncidentExternalContext = async (incidentId) => {
+  const response = await api.get(`/api/v2/incidents/${incidentId}/external-context`);
+  return response.data;
+};
+
+/**
  * Registra una nueva incidencia urbana en la plataforma asociada al ciudadano autenticado.
  *
  * @param {{title: string, description: string, category: string, latitude: number, longitude: number}} incidentData - Datos del formulario de creación de incidencia.
@@ -301,7 +332,24 @@ export const getIncidentAttachments = async (incidentId) => {
  */
 export const getIncidentPublicComments = async (incidentId) => {
   const response = await api.get(`/api/v2/incidents/${incidentId}/comments`);
-  return response.data;
+  const data = response.data;
+  if (Array.isArray(data)) {
+    return data;
+  }
+  const firstPage = Array.isArray(data?.content) ? data.content : [];
+  const totalPages = Number(data?.totalPages ?? 1);
+  if (totalPages <= 1) {
+    return firstPage;
+  }
+  const allComments = [...firstPage];
+  for (let nextPage = 1; nextPage < totalPages; nextPage += 1) {
+    const nextRes = await api.get(`/api/v2/incidents/${incidentId}/comments`, {
+      params: { page: nextPage, size: data?.size ?? 20 },
+    });
+    const nextContent = Array.isArray(nextRes?.data?.content) ? nextRes.data.content : [];
+    allComments.push(...nextContent);
+  }
+  return allComments;
 };
 
 /**
@@ -341,6 +389,7 @@ const incidentService = {
   normalizeIncidentPage,
   getMyIncidents,
   reverseGeocode,
+  getIncidentExternalContext,
   createIncident,
   updateIncidentStatus,
   updateStatus,

@@ -169,14 +169,16 @@ public class IncidentTriageControllerV2 {
     }
 
     @GetMapping("/{id}/comments")
-    public ResponseEntity<List<CommentResponseV2>> getComments(
+    public ResponseEntity<PageResponse<CommentResponseV2>> getComments(
             @PathVariable("id") UUID id,
+            @RequestParam(name = "page", required = false) Integer page,
+            @RequestParam(name = "size", required = false) Integer size,
             Authentication authentication
     ) {
         if (commentService == null) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Servicio de comentarios no disponible");
         }
-        return ResponseEntity.ok(commentService.getCommentsByIncidentPublicId(id, authentication));
+        return ResponseEntity.ok(commentService.getCommentsByIncidentPublicId(id, authentication, page, size));
     }
 
     @PostMapping("/{id}/comments")

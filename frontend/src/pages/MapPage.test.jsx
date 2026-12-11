@@ -171,15 +171,12 @@ describe('MapPage — filtros avanzados y RBAC', () => {
 
     await waitFor(
       () => {
-        expect(incidentService.getMapIncidents).toHaveBeenCalledWith({
-          text: undefined,
-          category: undefined,
-          status: undefined,
-          district: 'Centro',
-          priority: undefined,
-          departmentId: undefined,
-          unassignedDepartment: true,
-        });
+        expect(incidentService.getMapIncidents).toHaveBeenCalledWith(
+          expect.objectContaining({
+            district: 'Centro',
+            unassignedDepartment: true,
+          })
+        );
       },
       { timeout: 3000 }
     );

@@ -3,6 +3,7 @@ package org.bulbaseros.service;
 import lombok.extern.slf4j.Slf4j;
 import org.bulbaseros.dto.CommentResponse;
 import org.bulbaseros.dto.CreateCommentRequest;
+import org.bulbaseros.dto.PageResponse;
 import org.bulbaseros.dto.UpdateCommentRequest;
 import org.bulbaseros.dto.v2.CommentResponseV2;
 import org.bulbaseros.entity.ComentariosIncidencias;
@@ -17,6 +18,10 @@ import org.bulbaseros.repository.ComentariosIncidenciasRepository;
 import org.bulbaseros.repository.IncidenciaRepository;
 import org.bulbaseros.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
@@ -257,6 +262,64 @@ public class CommentService {
         }
 
         throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Rol no autorizado para visualizar comentarios");
+    }
+
+    /**
+     * Recupera de forma paginada los comentarios de una incidencia en formato v2.
+     *
+     * @param incidentPublicId Identificador público UUID de la incidencia.
+     * @param auth             Contexto de autenticación del usuario.
+     * @param page             Número de página basado en 0 (por defecto 0).
+     * @param size             Tamaño de página entre 1 y 100 (por defecto 20).
+     * @return Respuesta paginada con los comentarios visibles para el usuario.
+     */
+    @Transactional(readOnly = true)
+    public PageResponse<CommentResponseV2> getCommentsByIncidentPublicId(
+            UUID incidentPublicId, Authentication auth, Integer page, Integer size) {
+        int effectivePage = page != null ? page : 0;
+        int effectiveSize = size != null ? size : 20;
+        if (effectivePage < 0) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El parametro page debe ser mayor o igual que 0");
+        }
+        if (effectiveSize < 1 || effectiveSize > 100) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El parametro size debe estar entre 1 y 100");
+        }
+
+        Incidencia incident = incidenciaRepository.findByPublicId(incidentPublicId)
+                .orElseThrow(() -> new IncidentNotFoundException("Incidencia no encontrada con publicId: " + incidentPublicId));
+
+        if (auth == null || !auth.isAuthenticated()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Se requiere autenticación previa");
+        }
+
+        String email = auth.getName();
+        Usuario user = userRepository.findByEmail(email)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuario autenticado no encontrado"));
+
+        Pageable pageable = PageRequest.of(effectivePage, effectiveSize, Sort.by(Sort.Direction.ASC, "createdAt", "id"));
+        Page<ComentariosIncidencias> commentsPage;
+
+        if (user.getRole() == RolUsuario.CITIZEN) {
+            if (incident.getCitizen() == null || !incident.getCitizen().getId().equals(user.getId())) {
+                throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Un ciudadano solo puede visualizar comentarios de sus propias incidencias");
+            }
+            commentsPage = comentariosRepository.findByIncidentPublicIdAndIsInternalFalse(incidentPublicId, pageable);
+        } else if (user.getRole() == RolUsuario.OPERATOR
+                || user.getRole() == RolUsuario.TECHNICIAN
+                || user.getRole() == RolUsuario.ADMIN) {
+            commentsPage = comentariosRepository.findByIncidentPublicId(incidentPublicId, pageable);
+        } else {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN, "Rol no autorizado para visualizar comentarios");
+        }
+
+        List<CommentResponseV2> content = commentMapperV2.toDtoList(commentsPage.getContent());
+        return new PageResponse<>(
+                content,
+                commentsPage.getTotalElements(),
+                commentsPage.getTotalPages(),
+                commentsPage.getNumber(),
+                commentsPage.getSize()
+        );
     }
 
     @Transactional

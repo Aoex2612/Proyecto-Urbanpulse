@@ -29,6 +29,7 @@ Proyecto desarrollado para la asignatura Desarrollo Software en Plataformas en l
 5. [Instalación y ejecución](#instalación-y-ejecución)
    - [Paso 1: Base de datos (Docker)](#paso-1-base-de-datos-docker)
    - [Paso 2: Backend (Spring Boot)](#paso-2-backend-spring-boot)
+   - [Paso 2.1: Microservicio de Datos Externos (AEMET y EMT)](#paso-21-microservicio-de-datos-externos-aemet-y-emt)
    - [Paso 3: Frontend (React + Vite)](#paso-3-frontend-react--vite)
 6. [Cuentas de prueba preconfiguradas](#cuentas-de-prueba-preconfiguradas)
 7. [Estándares y documentación técnica](#estándares-y-documentación-técnica)
@@ -153,6 +154,23 @@ docker exec -it db_postgres psql -U admin -d urban_pulse_db -c "SELECT email, ro
    mvn spring-boot:run
    ```
    El backend arrancará escuchando en `http://localhost:8080`.
+
+### Paso 2.1: Microservicio de Datos Externos (AEMET y EMT)
+
+1. Asegurar que el contenedor de MongoDB del microservicio está levantado:
+   ```bash
+   docker compose up -d external-mongo
+   ```
+
+2. Configurar las variables de entorno necesarias (o dejar los valores por defecto de `application.yml`): `AEMET_API_KEY`, `EXTERNAL_INTERNAL_API_KEY`, `EMT_CATALOG_URL`, `EMT_ARRIVALS_URL`.
+
+3. Ejecutar los tests y arrancar el microservicio:
+   ```bash
+   cd external-data-service
+   mvn clean test
+   mvn spring-boot:run
+   ```
+   El microservicio escuchará en `http://localhost:8081`. El Backend lo consume mediante `EXTERNAL_DATA_SERVICE_URL` (por defecto `http://localhost:8081`).
 
 ### Paso 3: Frontend (React + Vite)
 

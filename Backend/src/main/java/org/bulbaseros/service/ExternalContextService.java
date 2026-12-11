@@ -1,13 +1,13 @@
 package org.bulbaseros.service;
 
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
+import org.bulbaseros.client.ExternalDataClient;
 import org.bulbaseros.dto.ExternalObservationResponse;
 import org.bulbaseros.entity.ContextoIncidencia;
 import org.bulbaseros.entity.ContextoIncidenciaId;
 import org.bulbaseros.entity.Incidencia;
 import org.bulbaseros.entity.ObservacionesExternas;
+import org.bulbaseros.mappers.ExternalContextMapper;
 import org.bulbaseros.mappers.UrbanContextMapper;
 import org.bulbaseros.repository.ContextoIncidenciaRepository;
 import org.bulbaseros.repository.ObservacionesExternasRepository;
@@ -19,9 +19,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.client.RestClientException;
 import org.springframework.web.client.RestTemplate;
-import org.springframework.web.util.UriComponentsBuilder;
 
 import java.time.Duration;
 import java.time.OffsetDateTime;
@@ -35,7 +33,7 @@ import java.util.List;
  * Implementa el principio de <b>Degradación Controlada</b> (ADR-06, ADR-09) y los requisitos funcionales
  * RF-8, RF-9, RF-11, RF-12, RF-13, RF-14 y RF-15:
  * <ul>
- *   <li>Consulta condiciones meteorológicas en tiempo real desde la API pública de Open-Meteo (temperatura, precipitación y velocidad del viento).</li>
+ *   <li>Obtiene la meteorología de AEMET a través del microservicio de datos externos ({@link ExternalDataClient}) y las paradas de EMT cercanas.</li>
  *   <li>Consulta observaciones de tráfico urbano en el término municipal / tramo vial.</li>
  *   <li>Aplica timeouts estrictos de 3.000 ms tanto para conexión como para lectura HTTP (RF-12).</li>
  *   <li>Incorpora el patrón {@link CircuitBreaker} para aislar caídas de APIs de terceros (RF-14).</li>
@@ -58,11 +56,6 @@ public class ExternalContextService {
     public static final int TIMEOUT_MILLIS = 3000;
 
     /**
-     * URL base predeterminada de Open-Meteo Forecast API.
-     */
-    public static final String DEFAULT_OPEN_METEO_URL = "https://api.open-meteo.com/v1/forecast";
-
-    /**
      * URL base predeterminada del servicio de tráfico municipal o territorial.
      */
     public static final String DEFAULT_TRAFFIC_URL = "https://datosabiertos.malaga.eu/recursos/transporte/trafico/tramos/lineasTrafico.geojson";
@@ -72,10 +65,8 @@ public class ExternalContextService {
     private final ObservacionesExternasRepository observacionesRepository;
     private final ContextoIncidenciaRepository contextoIncidenciaRepository;
     private final UrbanContextMapper urbanContextMapper;
-    private final ObjectMapper objectMapper;
-
-    @Value("${urbanpulse.external-context.weather-url:" + DEFAULT_OPEN_METEO_URL + "}")
-    private String weatherApiUrl = DEFAULT_OPEN_METEO_URL;
+    private final ExternalDataClient externalDataClient;
+    private final ExternalContextMapper externalContextMapper;
 
     @Value("${urbanpulse.external-context.traffic-url:" + DEFAULT_TRAFFIC_URL + "}")
     private String trafficApiUrl = DEFAULT_TRAFFIC_URL;
@@ -88,7 +79,8 @@ public class ExternalContextService {
      * @param observacionesRepository Repositorio JPA para observaciones externas.
      * @param contextoIncidenciaRepository Repositorio JPA para vínculos de contexto de incidencias.
      * @param urbanContextMapper Mapeador DTO de contexto exterior.
-     * @param objectMapper Parseador JSON Jackson.
+     * @param externalDataClient Cliente del microservicio de datos externos (AEMET y EMT).
+     * @param externalContextMapper Mapeador de la respuesta externa y de las observaciones de AEMET.
      */
     @Autowired
     public ExternalContextService(
@@ -97,14 +89,16 @@ public class ExternalContextService {
             ObservacionesExternasRepository observacionesRepository,
             ContextoIncidenciaRepository contextoIncidenciaRepository,
             UrbanContextMapper urbanContextMapper,
-            ObjectMapper objectMapper) {
+            ExternalDataClient externalDataClient,
+            ExternalContextMapper externalContextMapper) {
 
         this.restTemplate = configureRestTemplate(restTemplateBuilder);
         this.circuitBreaker = circuitBreaker;
         this.observacionesRepository = observacionesRepository;
         this.contextoIncidenciaRepository = contextoIncidenciaRepository;
         this.urbanContextMapper = urbanContextMapper;
-        this.objectMapper = objectMapper;
+        this.externalDataClient = externalDataClient;
+        this.externalContextMapper = externalContextMapper;
     }
 
     /**
@@ -115,7 +109,8 @@ public class ExternalContextService {
      * @param observacionesRepository Repositorio de observaciones.
      * @param contextoIncidenciaRepository Repositorio de contexto de incidencias.
      * @param urbanContextMapper Mapeador DTO.
-     * @param objectMapper Mapeador Jackson.
+     * @param externalDataClient Cliente del microservicio de datos externos.
+     * @param externalContextMapper Mapeador de contexto externo.
      */
     public ExternalContextService(
             RestTemplate restTemplate,
@@ -123,14 +118,16 @@ public class ExternalContextService {
             ObservacionesExternasRepository observacionesRepository,
             ContextoIncidenciaRepository contextoIncidenciaRepository,
             UrbanContextMapper urbanContextMapper,
-            ObjectMapper objectMapper) {
+            ExternalDataClient externalDataClient,
+            ExternalContextMapper externalContextMapper) {
 
         this.restTemplate = restTemplate;
         this.circuitBreaker = circuitBreaker;
         this.observacionesRepository = observacionesRepository;
         this.contextoIncidenciaRepository = contextoIncidenciaRepository;
         this.urbanContextMapper = urbanContextMapper;
-        this.objectMapper = objectMapper;
+        this.externalDataClient = externalDataClient;
+        this.externalContextMapper = externalContextMapper;
     }
 
     /**
@@ -164,14 +161,12 @@ public class ExternalContextService {
 
         List<ObservacionesExternas> capturedObservations = new ArrayList<>();
 
-        // Ingesta de Clima (Open-Meteo) (RF-8, RF-12, RF-13)
+        // Ingesta meteorológica delegada en el microservicio de datos externos (AEMET) (RF-8, RF-10)
         try {
             List<ObservacionesExternas> weatherObservations = fetchWeatherObservations(incident.getLatitude(), incident.getLongitude());
             capturedObservations.addAll(weatherObservations);
-            circuitBreaker.recordSuccess();
         } catch (Exception ex) {
-            circuitBreaker.recordFailure();
-            log.warn("ExternalContextService: Fallo en llamada a servicio de clima para incidencia {}: {}. Activando fallback silencioso.",
+            log.warn("ExternalContextService: Fallo al obtener meteorología externa para incidencia {}: {}. Activando fallback silencioso.",
                     incident.getId(), ex.getMessage());
         }
 
@@ -265,72 +260,17 @@ public class ExternalContextService {
     }
 
     /**
-     * Consulta la API meteorológica externa (Open-Meteo) y extrae temperatura, precipitación y velocidad del viento.
+     * Consulta la meteorología del microservicio de datos externos (fuente AEMET) y la convierte
+     * en observaciones externas persistibles.
      *
      * @param latitude Coordenada de latitud.
      * @param longitude Coordenada de longitud.
-     * @return Lista de entidades {@link ObservacionesExternas} construidas.
-     * @throws RestClientException si ocurre timeout o error de red.
+     * @return Lista de entidades {@link ObservacionesExternas} construidas; vacía si el servicio no responde.
      */
     protected List<ObservacionesExternas> fetchWeatherObservations(Double latitude, Double longitude) {
-        String url = UriComponentsBuilder.fromHttpUrl(weatherApiUrl)
-                .queryParam("latitude", latitude)
-                .queryParam("longitude", longitude)
-                .queryParam("current", "temperature_2m,precipitation,wind_speed_10m")
-                .toUriString();
-
-        ResponseEntity<String> response = restTemplate.getForEntity(url, String.class);
-        if (!response.getStatusCode().is2xxSuccessful() || response.getBody() == null) {
-            log.warn("ExternalContextService: Respuesta no exitosa de Open-Meteo (HTTP {})", response.getStatusCode());
-            return Collections.emptyList();
-        }
-
-        List<ObservacionesExternas> observations = new ArrayList<>();
-        OffsetDateTime now = OffsetDateTime.now();
-
-        try {
-            JsonNode root = objectMapper.readTree(response.getBody());
-            JsonNode current = root.path("current");
-
-            if (!current.isMissingNode() && !current.isNull()) {
-                // 1. Temperatura
-                if (current.hasNonNull("temperature_2m")) {
-                    ObservacionesExternas temp = new ObservacionesExternas();
-                    temp.setSource("Open-Meteo");
-                    temp.setMetricType("TEMPERATURE");
-                    temp.setValueNum(current.path("temperature_2m").asDouble());
-                    temp.setValueText(temp.getValueNum() + " °C");
-                    temp.setObservedAt(now);
-                    observations.add(temp);
-                }
-
-                // 2. Precipitación
-                if (current.hasNonNull("precipitation")) {
-                    ObservacionesExternas precip = new ObservacionesExternas();
-                    precip.setSource("Open-Meteo");
-                    precip.setMetricType("PRECIPITATION");
-                    precip.setValueNum(current.path("precipitation").asDouble());
-                    precip.setValueText(precip.getValueNum() + " mm");
-                    precip.setObservedAt(now);
-                    observations.add(precip);
-                }
-
-                // 3. Velocidad del viento
-                if (current.hasNonNull("wind_speed_10m")) {
-                    ObservacionesExternas wind = new ObservacionesExternas();
-                    wind.setSource("Open-Meteo");
-                    wind.setMetricType("WIND_SPEED");
-                    wind.setValueNum(current.path("wind_speed_10m").asDouble());
-                    wind.setValueText(wind.getValueNum() + " km/h");
-                    wind.setObservedAt(now);
-                    observations.add(wind);
-                }
-            }
-        } catch (Exception e) {
-            log.warn("ExternalContextService: Error al deserializar respuesta de clima: {}", e.getMessage());
-        }
-
-        return observations;
+        return externalDataClient.fetchContext(latitude, longitude, 1000)
+                .map(context -> externalContextMapper.toObservations(context.getWeather()))
+                .orElseGet(Collections::emptyList);
     }
 
     /**
@@ -371,13 +311,9 @@ public class ExternalContextService {
 
         return builder
                 .requestFactory(() -> factory)
-                .setConnectTimeout(Duration.ofMillis(TIMEOUT_MILLIS))
-                .setReadTimeout(Duration.ofMillis(TIMEOUT_MILLIS))
+                .connectTimeout(Duration.ofMillis(TIMEOUT_MILLIS))
+                .readTimeout(Duration.ofMillis(TIMEOUT_MILLIS))
                 .build();
-    }
-
-    public void setWeatherApiUrl(String weatherApiUrl) {
-        this.weatherApiUrl = weatherApiUrl;
     }
 
     public void setTrafficApiUrl(String trafficApiUrl) {

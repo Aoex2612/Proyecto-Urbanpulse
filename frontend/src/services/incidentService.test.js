@@ -8,6 +8,7 @@ import incidentService, {
   getAllIncidents,
   reverseGeocode,
   getIncidentPublicComments,
+  getIncidentExternalContext,
 } from './incidentService';
 import api from './api';
 import logger from '../utils/logger';
@@ -63,6 +64,23 @@ describe('incidentService', () => {
 
       expect(api.get).toHaveBeenCalledWith('/api/v2/incidents/search', { params: {} });
       expect(result).toEqual([]);
+    });
+  });
+
+  describe('getIncidentExternalContext', () => {
+    it('consulta el contexto externo de la incidencia y devuelve la respuesta', async () => {
+      const context = {
+        weather: { temperature: 21.4 },
+        emt: { stops: [] },
+        district: 'Centro',
+        neighborhood: 'La Alameda',
+      };
+      api.get.mockResolvedValueOnce({ data: context });
+
+      const result = await getIncidentExternalContext(42);
+
+      expect(api.get).toHaveBeenCalledWith('/api/v2/incidents/42/external-context');
+      expect(result).toEqual(context);
     });
   });
 
@@ -399,6 +417,30 @@ describe('incidentService', () => {
       expect(api.get).toHaveBeenCalledTimes(1);
       expect(api.get).toHaveBeenCalledWith('/api/v2/incidents/42/comments');
       expect(result).toEqual(mockComments);
+    });
+
+    it('recorre paginas adicionales cuando totalPages > 1 en getMapIncidents y getIncidentPublicComments', async () => {
+      api.get
+        .mockResolvedValueOnce({
+          data: { content: [{ id: 'm1' }], totalPages: 2, size: 100 },
+        })
+        .mockResolvedValueOnce({
+          data: { content: [{ id: 'm2' }], totalPages: 2, size: 100 },
+        });
+
+      const mapResult = await getMapIncidents({ minLat: 36.7, maxLat: 36.8, minLng: -4.5, maxLng: -4.4 });
+      expect(mapResult).toEqual([{ id: 'm1' }, { id: 'm2' }]);
+
+      api.get
+        .mockResolvedValueOnce({
+          data: { content: [{ id: 'c1' }], totalPages: 2, size: 20 },
+        })
+        .mockResolvedValueOnce({
+          data: { content: [{ id: 'c2' }], totalPages: 2, size: 20 },
+        });
+
+      const commentsResult = await getIncidentPublicComments(42);
+      expect(commentsResult).toEqual([{ id: 'c1' }, { id: 'c2' }]);
     });
 
     it('está accesible mediante la exportación default incidentService.getIncidentPublicComments', async () => {

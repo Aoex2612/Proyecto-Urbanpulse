@@ -5,6 +5,7 @@ import org.bulbaseros.dto.CreateIncidentRequest;
 import org.bulbaseros.dto.PageResponse;
 import org.bulbaseros.dto.ReverseGeocodeResponse;
 import org.bulbaseros.dto.UpdateIncidentStatusRequest;
+import org.bulbaseros.dto.external.IncidentExternalContextResponse;
 import org.bulbaseros.dto.v2.AttachmentResponseV2;
 import org.bulbaseros.dto.v2.IncidentAssetResponseV2;
 import org.bulbaseros.dto.v2.IncidentMapResponseV2;
@@ -15,6 +16,7 @@ import org.bulbaseros.entity.EstadoIncidencia;
 import org.bulbaseros.entity.PrioridadIncidencia;
 import org.bulbaseros.repository.UserRepository;
 import org.bulbaseros.service.AttachmentService;
+import org.bulbaseros.service.ExternalContextQueryService;
 import org.bulbaseros.service.IncidentService;
 import org.bulbaseros.service.MalagaOpenDataService;
 import org.bulbaseros.service.UrbanAssetService;
@@ -49,6 +51,7 @@ public class IncidentControllerV2 {
     private final AttachmentService attachmentService;
     private final UrbanAssetService urbanAssetService;
     private final MalagaOpenDataService malagaOpenDataService;
+    private final ExternalContextQueryService externalContextQueryService;
     private final UserRepository userRepository;
 
     @Autowired
@@ -56,11 +59,13 @@ public class IncidentControllerV2 {
                                 @Autowired(required = false) AttachmentService attachmentService,
                                 @Autowired(required = false) UrbanAssetService urbanAssetService,
                                 @Autowired(required = false) MalagaOpenDataService malagaOpenDataService,
+                                ExternalContextQueryService externalContextQueryService,
                                 @Autowired(required = false) UserRepository userRepository) {
         this.incidentService = incidentService;
         this.attachmentService = attachmentService;
         this.urbanAssetService = urbanAssetService;
         this.malagaOpenDataService = malagaOpenDataService;
+        this.externalContextQueryService = externalContextQueryService;
         this.userRepository = userRepository;
     }
 
@@ -78,12 +83,9 @@ public class IncidentControllerV2 {
      * @return Lista completa o respuesta paginada segun corresponda.
      */
     @GetMapping
-    public ResponseEntity<?> getActiveIncidents(
+    public ResponseEntity<PageResponse<IncidentResponseV2>> getActiveIncidents(
             @RequestParam(name = "page", required = false) Integer page,
             @RequestParam(name = "size", required = false) Integer size) {
-        if (page == null && size == null) {
-            return ResponseEntity.ok(incidentService.getActiveIncidentsV2());
-        }
         return ResponseEntity.ok(incidentService.getActiveIncidentsV2(page, size));
     }
 
@@ -144,7 +146,13 @@ public class IncidentControllerV2 {
      * @throws ResponseStatusException con HTTP 400 si el estado indicado no es un valor valido.
      */
     @GetMapping("/map")
-    public ResponseEntity<List<IncidentMapResponseV2>> getActiveIncidentsMap(
+    public ResponseEntity<PageResponse<IncidentMapResponseV2>> getActiveIncidentsMap(
+            @RequestParam(value = "minLat", required = false) Double minLat,
+            @RequestParam(value = "maxLat", required = false) Double maxLat,
+            @RequestParam(value = "minLng", required = false) Double minLng,
+            @RequestParam(value = "maxLng", required = false) Double maxLng,
+            @RequestParam(value = "page", required = false) Integer page,
+            @RequestParam(value = "size", required = false) Integer size,
             @RequestParam(value = "text", required = false) String text,
             @RequestParam(value = "category", required = false) String category,
             @RequestParam(value = "start", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime start,
@@ -165,12 +173,9 @@ public class IncidentControllerV2 {
         }
 
         String userEmail = authentication != null ? authentication.getName() : null;
-        if (!hasMapFilters(text, category, start, end, status, district, priority, departmentId,
-                unassignedDepartment)) {
-            return ResponseEntity.ok(incidentService.getActiveIncidentsMapV2());
-        }
-        return ResponseEntity.ok(incidentService.getActiveIncidentsMapV2(text, category, start, end, status,
-                district, priority, departmentId, unassignedDepartment, userEmail));
+        return ResponseEntity.ok(incidentService.getActiveIncidentsMapV2(
+                minLat, maxLat, minLng, maxLng, page, size,
+                text, category, start, end, status, district, priority, departmentId, unassignedDepartment, userEmail));
     }
 
     /**
@@ -204,6 +209,23 @@ public class IncidentControllerV2 {
     @GetMapping("/{id}")
     public ResponseEntity<IncidentResponseV2> getIncidentById(@PathVariable("id") UUID id) {
         return ResponseEntity.ok(incidentService.getIncidentByPublicId(id));
+    }
+
+    /**
+     * Devuelve el contexto externo enriquecido de una incidencia: meteorologia de AEMET,
+     * paradas de EMT cercanas y barrio/distrito resueltos bajo demanda.
+     * <p>
+     * Reutiliza las mismas comprobaciones de acceso y existencia que el detalle de la
+     * incidencia; ante fallos de las fuentes externas la respuesta degrada a bloques
+     * vacios o nulos sin impedir la consulta (RF-4 a RF-6, RF-9, RF-10).
+     * </p>
+     *
+     * @param id Identificador publico (UUID) de la incidencia.
+     * @return Contexto externo compuesto de la incidencia.
+     */
+    @GetMapping("/{id}/external-context")
+    public ResponseEntity<IncidentExternalContextResponse> getIncidentExternalContext(@PathVariable("id") UUID id) {
+        return ResponseEntity.ok(externalContextQueryService.getExternalContext(id));
     }
 
     @PostMapping
@@ -330,10 +352,6 @@ public class IncidentControllerV2 {
         }
 
         String userEmail = authentication != null ? authentication.getName() : null;
-        if (page == null && size == null) {
-            return ResponseEntity.ok(incidentService.searchIncidentsV2(text, category, start, end, status, district,
-                    priority, departmentId, unassignedDepartment, userEmail));
-        }
         return ResponseEntity.ok(incidentService.searchIncidentsV2(text, category, start, end, status, district,
                 priority, departmentId, unassignedDepartment, userEmail, page, size));
     }

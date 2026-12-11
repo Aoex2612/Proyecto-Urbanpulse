@@ -1,0 +1,35 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "codParada": "401",
+        "nombreParada": "Madrid",
+        "lat": 40.4168,
+        "lon": -3.7038,
+        "lineas": ["1"]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "codParada": "402",
+        "nombreParada": "Fuera de rango por longitud",
+        "lat": 36.7000,
+        "lon": -5.0000,
+        "lineas": ["2"]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "codParada": "403",
+        "nombreParada": "Centro de Malaga",
+        "lat": 36.7213,
+        "lon": -4.4212,
+        "lineas": ["3"]
+      }
+    }
+  ]
+}
