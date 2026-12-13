@@ -2,6 +2,7 @@ package org.bulbaseros.controller.v2;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.bulbaseros.dto.CreateIncidentRequest;
+import org.bulbaseros.dto.MyIncidentDTO;
 import org.bulbaseros.dto.PageResponse;
 import org.bulbaseros.dto.external.EmtBlock;
 import org.bulbaseros.dto.external.IncidentExternalContextResponse;
@@ -421,10 +422,9 @@ class IncidentControllerV2Test {
     @DisplayName("GET /api/v2/incidents/my-incidents debe responder 200 con paginacion")
     void getMyIncidents_shouldReturnPageOfIncidents() throws Exception {
         UUID publicId = UUID.randomUUID();
-        IncidentResponseV2 incident = IncidentResponseV2.builder()
+        MyIncidentDTO incident = MyIncidentDTO.builder()
                 .id(publicId.toString())
                 .title("Contenedor desbordado")
-                .description("Basura acumulada en la acera")
                 .category("LIMPIEZA")
                 .latitude(36.7100)
                 .longitude(-4.4300)
@@ -435,7 +435,7 @@ class IncidentControllerV2Test {
                 .updatedAt(OffsetDateTime.now())
                 .build();
 
-        PageResponse<IncidentResponseV2> pageResponse = new PageResponse<>(
+        PageResponse<MyIncidentDTO> pageResponse = new PageResponse<>(
                 List.of(incident), 1L, 1, 0, 10
         );
 

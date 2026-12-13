@@ -2,6 +2,7 @@ package org.bulbaseros.service;
 
 import lombok.AllArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.bulbaseros.entity.EstadoIncidencia;
 import org.bulbaseros.entity.Incidencia;
 import org.bulbaseros.entity.RolUsuario;
 import org.bulbaseros.entity.Usuario;
@@ -87,6 +88,60 @@ public class DuplicateDetectionService {
                 .filter(i -> category != null && category.equalsIgnoreCase(i.getCategory()))
                 .filter(i -> haversineDistance(lat, lng, i.getLatitude(), i.getLongitude()) <= MAX_DISTANCE_METERS)
                 .filter(i -> jaccardSimilarity(title, description, i.getTitle(), i.getDescription()) >= SIMILARITY_THRESHOLD)
+                .collect(Collectors.toList());
+    }
+
+    /**
+     * Busca incidencias normalizadas activas candidatas a unificar un nuevo reporte ciudadano.
+     * <p>
+     * Aplica exclusivamente los criterios de la especificacion: ventana temporal de 48 h,
+     * coincidencia estricta de categoria, distancia Haversine &le; 60 m y estado distinto de
+     * {@link EstadoIncidencia#RESOLVED}, {@link EstadoIncidencia#CLOSED} y {@link EstadoIncidencia#REJECTED}.
+     * El resultado se ordena por menor distancia y, en caso de empate, por la mas reciente.
+     * </p>
+     *
+     * @param lat      Latitud del nuevo reporte.
+     * @param lng      Longitud del nuevo reporte.
+     * @param category Categoria del nuevo reporte.
+     * @return Lista ordenada de candidatas activas.
+     */
+    @Transactional(readOnly = true)
+    public List<Incidencia> findActiveUnificationCandidates(Double lat, Double lng, String category) {
+        if (lat == null || lng == null || category == null) {
+            return List.of();
+        }
+
+        OffsetDateTime since = OffsetDateTime.now().minusHours(MAX_HOURS_DIFF);
+        OffsetDateTime now = OffsetDateTime.now();
+
+        return incidenciaRepository.findByCreatedAtBetweenOrderByCreatedAtDesc(since, now).stream()
+                .filter(i -> i.getStatus() != EstadoIncidencia.RESOLVED
+                        && i.getStatus() != EstadoIncidencia.CLOSED
+                        && i.getStatus() != EstadoIncidencia.REJECTED)
+                .filter(i -> i.getLatitude() != null && i.getLongitude() != null)
+                .filter(i -> category.equalsIgnoreCase(i.getCategory()))
+                .filter(i -> haversineDistance(lat, lng, i.getLatitude(), i.getLongitude()) <= MAX_DISTANCE_METERS)
+                .sorted((a, b) -> {
+                    double distanceA = haversineDistance(lat, lng, a.getLatitude(), a.getLongitude());
+                    double distanceB = haversineDistance(lat, lng, b.getLatitude(), b.getLongitude());
+                    int byDistance = Double.compare(distanceA, distanceB);
+                    if (byDistance != 0) {
+                        return byDistance;
+                    }
+                    // Desempate determinista: la incidencia mas reciente.
+                    OffsetDateTime createdA = a.getCreatedAt();
+                    OffsetDateTime createdB = b.getCreatedAt();
+                    if (createdA == null && createdB == null) {
+                        return 0;
+                    }
+                    if (createdA == null) {
+                        return 1;
+                    }
+                    if (createdB == null) {
+                        return -1;
+                    }
+                    return createdB.compareTo(createdA);
+                })
                 .collect(Collectors.toList());
     }
 

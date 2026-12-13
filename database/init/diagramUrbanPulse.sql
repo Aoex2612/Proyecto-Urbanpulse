@@ -50,19 +50,38 @@ CREATE TABLE "incidents" (
                       CHECK ("priority" IN ('LOW','MEDIUM','HIGH','CRITICAL')),
     "priority_reason" text,
     "citizen_id"      bigint NOT NULL,
+    "report_count"    integer NOT NULL DEFAULT 0,
     "created_at"      timestamptz DEFAULT CURRENT_TIMESTAMP,
     "updated_at"      timestamptz DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE TABLE "attachments" (
+CREATE TABLE "citizen_reports" (
     "id"              BIGSERIAL PRIMARY KEY,
     "public_id"       UUID UNIQUE NOT NULL DEFAULT gen_random_uuid(),
     "incident_id"     bigint NOT NULL,
-    "file_name"       varchar(255) NOT NULL,
-    "file_url"        varchar(500) NOT NULL,
-    "mime_type"       varchar(100) NOT NULL,
-    "file_size_bytes" bigint NOT NULL,
-    "uploaded_at"     timestamptz DEFAULT CURRENT_TIMESTAMP
+    "reporter_id"     bigint NOT NULL,
+    "description"     text,
+    "latitude"        double precision NOT NULL,
+    "longitude"       double precision NOT NULL,
+    "accuracy_meters" double precision,
+    "address"         varchar(255),
+    "district"        varchar(100),
+    "neighborhood"    varchar(100),
+    "review_status"   varchar(20) NOT NULL DEFAULT 'PENDING'
+                      CHECK ("review_status" IN ('PENDING','CONFIRMED')),
+    "created_at"      timestamptz DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE "attachments" (
+    "id"                BIGSERIAL PRIMARY KEY,
+    "public_id"         UUID UNIQUE NOT NULL DEFAULT gen_random_uuid(),
+    "incident_id"       bigint NOT NULL,
+    "citizen_report_id" bigint,
+    "file_name"         varchar(255) NOT NULL,
+    "file_url"          varchar(500) NOT NULL,
+    "mime_type"         varchar(100) NOT NULL,
+    "file_size_bytes"   bigint NOT NULL,
+    "uploaded_at"       timestamptz DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE "status_changes" (
@@ -164,6 +183,21 @@ ALTER TABLE "attachments"
     REFERENCES "incidents" ("id") ON DELETE CASCADE
     DEFERRABLE INITIALLY IMMEDIATE;
 
+ALTER TABLE "citizen_reports"
+    ADD FOREIGN KEY ("incident_id")
+    REFERENCES "incidents" ("id") ON DELETE CASCADE
+    DEFERRABLE INITIALLY IMMEDIATE;
+
+ALTER TABLE "citizen_reports"
+    ADD FOREIGN KEY ("reporter_id")
+    REFERENCES "users" ("id") ON DELETE RESTRICT
+    DEFERRABLE INITIALLY IMMEDIATE;
+
+ALTER TABLE "attachments"
+    ADD FOREIGN KEY ("citizen_report_id")
+    REFERENCES "citizen_reports" ("id") ON DELETE SET NULL
+    DEFERRABLE INITIALLY IMMEDIATE;
+
 ALTER TABLE "status_changes"
     ADD FOREIGN KEY ("incident_id")
     REFERENCES "incidents" ("id") ON DELETE CASCADE
@@ -243,6 +277,9 @@ CREATE INDEX idx_incidents_category    ON "incidents" ("category");
 CREATE INDEX idx_incidents_district    ON "incidents" ("district");
 CREATE INDEX idx_incidents_citizen_id  ON "incidents" ("citizen_id");
 CREATE INDEX idx_incidents_lat_lng     ON "incidents" ("latitude", "longitude");
+CREATE INDEX idx_citizen_reports_incident  ON "citizen_reports" ("incident_id");
+CREATE INDEX idx_citizen_reports_reporter  ON "citizen_reports" ("reporter_id");
+CREATE INDEX idx_attachments_report        ON "attachments" ("citizen_report_id");
 CREATE INDEX idx_assignments_active    ON "assignments" ("is_active");
 CREATE INDEX idx_observations_observed ON "external_observations" ("observed_at");
 CREATE INDEX idx_notifications_user_id ON "notifications" ("user_id");
@@ -667,6 +704,19 @@ SELECT
 FROM incidents i
 WHERE (i.id % 4 = 0) AND i.id > 1;
 
+-- 6.10. Migracion: reporte ciudadano inicial y contador para incidencias existentes
+INSERT INTO "citizen_reports"
+    ("incident_id", "reporter_id", "description", "latitude", "longitude",
+     "accuracy_meters", "address", "district", "neighborhood", "review_status", "created_at")
+SELECT
+    i.id, i.citizen_id, i.description, i.latitude, i.longitude,
+    i.accuracy_meters, i.address, i.district, i.neighborhood, 'CONFIRMED', i.created_at
+FROM incidents i
+WHERE NOT EXISTS (SELECT 1 FROM citizen_reports r WHERE r.incident_id = i.id);
+
+UPDATE "incidents" i
+SET "report_count" = (SELECT COUNT(*) FROM "citizen_reports" r WHERE r.incident_id = i.id);
+
 -- ---------------------------------------------------------------------------
 -- 7. SINCRONIZACION DE SECUENCIAS
 -- ---------------------------------------------------------------------------
@@ -679,3 +729,4 @@ SELECT setval('assignments_id_seq', (SELECT COALESCE(MAX(id), 1) FROM "assignmen
 SELECT setval('incident_comments_id_seq', (SELECT COALESCE(MAX(id), 1) FROM "incident_comments"));
 SELECT setval('urban_assets_id_seq', (SELECT COALESCE(MAX(id), 1) FROM "urban_assets"));
 SELECT setval('notifications_id_seq', (SELECT COALESCE(MAX(id), 1) FROM "notifications"));
+SELECT setval('citizen_reports_id_seq', (SELECT COALESCE(MAX(id), 1) FROM "citizen_reports"));

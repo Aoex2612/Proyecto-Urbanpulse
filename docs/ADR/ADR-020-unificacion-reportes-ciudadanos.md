@@ -2,7 +2,7 @@
 
 **Estado:** Propuesto  
 **Fecha:** 2026-12-13  
-**Contexto:** Feature `020-unificacion-reportes-ciudadanos` (Issue #102)
+**Contexto:** Feature `017-unificacion-reportes-ciudadanos` (Issue #102)
 
 ## Contexto
 El modelo actual asocia cada aviso ciudadano directamente como una fila de incidencia, marcando los duplicados como `REJECTED`. Esto impide conservar evidencias adicionales (fotografías, descripciones) y bloquea el seguimiento y las notificaciones para los ciudadanos cuyos reportes fueron marcados como duplicados.

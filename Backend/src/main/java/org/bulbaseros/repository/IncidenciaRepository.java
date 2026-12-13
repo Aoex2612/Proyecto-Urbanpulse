@@ -6,6 +6,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
@@ -135,4 +136,28 @@ public interface IncidenciaRepository extends JpaRepository<Incidencia, Long>, J
      * @return {@code true} si existe una incidencia con dicho UUID publico, {@code false} en caso contrario.
      */
     boolean existsByPublicId(UUID publicId);
+
+    /**
+     * Incrementa de forma atomica el contador de reportes de una incidencia.
+     * <p>
+     * La actualizacion se ejecuta en base de datos, evitando perder incrementos cuando
+     * dos reportes concurrentes se unifican en la misma incidencia.
+     * </p>
+     *
+     * @param id Identificador interno de la incidencia.
+     * @return Numero de filas actualizadas.
+     */
+    @Modifying
+    @Query("UPDATE Incidencia i SET i.reportCount = i.reportCount + 1 WHERE i.id = :id")
+    int incrementReportCount(@Param("id") Long id);
+
+    /**
+     * Decrementa de forma atomica el contador de reportes de una incidencia sin bajar de cero.
+     *
+     * @param id Identificador interno de la incidencia.
+     * @return Numero de filas actualizadas.
+     */
+    @Modifying
+    @Query("UPDATE Incidencia i SET i.reportCount = i.reportCount - 1 WHERE i.id = :id AND i.reportCount > 0")
+    int decrementReportCount(@Param("id") Long id);
 }

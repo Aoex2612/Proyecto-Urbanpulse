@@ -55,6 +55,13 @@ public class ArchivoAdjunto {
     private Incidencia incident;
 
     /**
+     * Reporte ciudadano al que pertenece la evidencia, cuando la subida se asocia a un reporte concreto.
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "citizen_report_id")
+    private CitizenReport citizenReport;
+
+    /**
      * Nombre original del archivo proporcionado durante la subida.
      */
     @Column(name = "file_name", nullable = false, length = 255)

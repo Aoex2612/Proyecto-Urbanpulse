@@ -10,14 +10,19 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
 import jakarta.persistence.PrePersist;
 import jakarta.persistence.PreUpdate;
 import jakarta.persistence.Table;
 import lombok.Data;
+import lombok.EqualsAndHashCode;
+import lombok.ToString;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.UpdateTimestamp;
 
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -143,6 +148,20 @@ public class Incidencia {
     @UpdateTimestamp
     @Column(name = "updated_at")
     private OffsetDateTime updatedAt;
+
+    /**
+     * Numero total de reportes ciudadanos consolidados en esta incidencia normalizada.
+     */
+    @Column(name = "report_count", nullable = false)
+    private Integer reportCount = 0;
+
+    /**
+     * Reportes ciudadanos vinculados a esta incidencia normalizada.
+     */
+    @OneToMany(mappedBy = "incident")
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
+    private List<CitizenReport> citizenReports = new ArrayList<>();
 
     /**
      * Constructor por defecto requerido por la especificacion JPA.

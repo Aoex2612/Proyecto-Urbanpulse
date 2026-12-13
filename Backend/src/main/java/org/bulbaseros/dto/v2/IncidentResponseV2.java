@@ -38,6 +38,8 @@ public class IncidentResponseV2 {
     private EstadoIncidencia status;
     private PrioridadIncidencia priority;
     private String priorityReason;
+    private Integer reportCount;
+    private String citizenReportId;
     private String citizenId;
     private String citizenName;
     private String citizenEmail;

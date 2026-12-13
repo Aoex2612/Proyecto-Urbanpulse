@@ -160,7 +160,7 @@ describe('CreateIncidentModal', () => {
     await waitFor(() => {
       expect(incidentService.createIncident).toHaveBeenCalledTimes(1)
       expect(incidentService.uploadIncidentAttachment).toHaveBeenCalledTimes(1)
-      expect(incidentService.uploadIncidentAttachment).toHaveBeenCalledWith(101, validFile)
+      expect(incidentService.uploadIncidentAttachment).toHaveBeenCalledWith(101, validFile, null)
       expect(handleCreated).toHaveBeenCalledTimes(1)
     })
   })

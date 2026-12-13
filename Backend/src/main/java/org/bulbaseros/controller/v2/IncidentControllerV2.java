@@ -2,8 +2,11 @@ package org.bulbaseros.controller.v2;
 
 import jakarta.validation.Valid;
 import org.bulbaseros.dto.CreateIncidentRequest;
+import org.bulbaseros.dto.MyIncidentDTO;
 import org.bulbaseros.dto.PageResponse;
 import org.bulbaseros.dto.ReverseGeocodeResponse;
+import org.bulbaseros.dto.UnlinkReportRequest;
+import org.bulbaseros.dto.CitizenReportDTO;
 import org.bulbaseros.dto.UpdateIncidentStatusRequest;
 import org.bulbaseros.dto.external.IncidentExternalContextResponse;
 import org.bulbaseros.dto.v2.AttachmentResponseV2;
@@ -16,6 +19,7 @@ import org.bulbaseros.entity.EstadoIncidencia;
 import org.bulbaseros.entity.PrioridadIncidencia;
 import org.bulbaseros.repository.UserRepository;
 import org.bulbaseros.service.AttachmentService;
+import org.bulbaseros.service.CitizenReportService;
 import org.bulbaseros.service.ExternalContextQueryService;
 import org.bulbaseros.service.IncidentService;
 import org.bulbaseros.service.MalagaOpenDataService;
@@ -53,6 +57,7 @@ public class IncidentControllerV2 {
     private final MalagaOpenDataService malagaOpenDataService;
     private final ExternalContextQueryService externalContextQueryService;
     private final UserRepository userRepository;
+    private final CitizenReportService citizenReportService;
 
     @Autowired
     public IncidentControllerV2(IncidentService incidentService,
@@ -60,13 +65,15 @@ public class IncidentControllerV2 {
                                 @Autowired(required = false) UrbanAssetService urbanAssetService,
                                 @Autowired(required = false) MalagaOpenDataService malagaOpenDataService,
                                 ExternalContextQueryService externalContextQueryService,
-                                @Autowired(required = false) UserRepository userRepository) {
+                                @Autowired(required = false) UserRepository userRepository,
+                                @Autowired(required = false) CitizenReportService citizenReportService) {
         this.incidentService = incidentService;
         this.attachmentService = attachmentService;
         this.urbanAssetService = urbanAssetService;
         this.malagaOpenDataService = malagaOpenDataService;
         this.externalContextQueryService = externalContextQueryService;
         this.userRepository = userRepository;
+        this.citizenReportService = citizenReportService;
     }
 
     /**
@@ -90,7 +97,7 @@ public class IncidentControllerV2 {
     }
 
     @GetMapping("/my-incidents")
-    public ResponseEntity<PageResponse<IncidentResponseV2>> getMyIncidents(
+    public ResponseEntity<PageResponse<MyIncidentDTO>> getMyIncidents(
             @RequestParam(name = "page", defaultValue = "0") int page,
             @RequestParam(name = "size", defaultValue = "10") int size,
             @RequestParam(name = "status", required = false) String status,
@@ -100,6 +107,69 @@ public class IncidentControllerV2 {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Usuario no autenticado");
         }
         return ResponseEntity.ok(incidentService.getMyIncidentsV2(page, size, status, authentication.getName()));
+    }
+
+    /**
+     * Recupera el listado paginado de reportes ciudadanos vinculados a una incidencia normalizada.
+     *
+     * @param id       Identificador publico (UUID) de la incidencia.
+     * @param page     Numero de pagina base 0.
+     * @param size     Tamano de pagina (1-100).
+     * @return Pagina de reportes con autor, descripcion, coordenadas y evidencias.
+     */
+    @GetMapping("/{id}/reports")
+    @PreAuthorize("hasAnyRole('OPERATOR', 'ADMIN')")
+    public ResponseEntity<PageResponse<CitizenReportDTO>> getIncidentReports(
+            @PathVariable("id") UUID id,
+            @RequestParam(name = "page", defaultValue = "0") int page,
+            @RequestParam(name = "size", defaultValue = "10") int size) {
+        if (citizenReportService == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Servicio de reportes no disponible");
+        }
+        return ResponseEntity.ok(citizenReportService.getReportsByIncident(id, page, size));
+    }
+
+    /**
+     * Confirma la unificacion de un reporte ciudadano con su incidencia normalizada.
+     *
+     * @param id             Identificador publico (UUID) de la incidencia.
+     * @param reportId       Identificador publico (UUID) del reporte.
+     * @param authentication Contexto del operador autenticado.
+     * @return Reporte actualizado.
+     */
+    @PostMapping("/{id}/reports/{reportId}/confirm")
+    @PreAuthorize("hasAnyRole('OPERATOR', 'ADMIN')")
+    public ResponseEntity<CitizenReportDTO> confirmReport(
+            @PathVariable("id") UUID id,
+            @PathVariable("reportId") UUID reportId,
+            Authentication authentication) {
+        if (citizenReportService == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Servicio de reportes no disponible");
+        }
+        return ResponseEntity.ok(citizenReportService.confirmReport(id, reportId, authentication.getName()));
+    }
+
+    /**
+     * Desvincula un reporte de su incidencia, creando una nueva o moviendolo a otra activa.
+     *
+     * @param id             Identificador publico (UUID) de la incidencia actual.
+     * @param reportId       Identificador publico (UUID) del reporte.
+     * @param request        Incidencia destino opcional.
+     * @param authentication Contexto del operador autenticado.
+     * @return Reporte desvinculado.
+     */
+    @PostMapping("/{id}/reports/{reportId}/unlink")
+    @PreAuthorize("hasAnyRole('OPERATOR', 'ADMIN')")
+    public ResponseEntity<CitizenReportDTO> unlinkReport(
+            @PathVariable("id") UUID id,
+            @PathVariable("reportId") UUID reportId,
+            @RequestBody(required = false) UnlinkReportRequest request,
+            Authentication authentication) {
+        if (citizenReportService == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Servicio de reportes no disponible");
+        }
+        UUID target = request != null ? request.getTargetIncidentId() : null;
+        return ResponseEntity.ok(citizenReportService.unlinkReport(id, reportId, target, authentication.getName()));
     }
 
     @GetMapping("/geocode/reverse")
@@ -262,12 +332,13 @@ public class IncidentControllerV2 {
     @PostMapping(value = "/{id}/attachments", consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
     public ResponseEntity<AttachmentResponseV2> uploadAttachment(
             @PathVariable("id") UUID id,
-            @RequestParam("file") MultipartFile file
+            @RequestParam("file") MultipartFile file,
+            @RequestParam(value = "reportId", required = false) UUID reportId
     ) {
         if (attachmentService == null) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Servicio de archivos no disponible");
         }
-        return ResponseEntity.status(HttpStatus.CREATED).body(attachmentService.saveAttachmentV2(id, file));
+        return ResponseEntity.status(HttpStatus.CREATED).body(attachmentService.saveAttachmentV2(id, reportId, file));
     }
 
     @GetMapping("/{id}/attachments")
