@@ -214,4 +214,128 @@ class DuplicateDetectionServiceTest {
         duplicateDetectionService.notifyPotentialDuplicates(baseIncident, List.of());
         verifyNoInteractions(notificationService);
     }
+
+    /**
+     * Construye una incidencia candidata activa para la unificación automática.
+     *
+     * @param id      Identificador interno.
+     * @param lat     Latitud.
+     * @param lng     Longitud.
+     * @param created Fecha de creación.
+     * @return Incidencia lista para evaluar.
+     */
+    private Incidencia buildUnificationCandidate(Long id, double lat, double lng, OffsetDateTime created) {
+        Incidencia candidate = new Incidencia();
+        candidate.setId(id);
+        candidate.setTitle("Farola rota");
+        candidate.setDescription("Farola apagada en calle Larios");
+        candidate.setCategory("Alumbrado");
+        candidate.setLatitude(lat);
+        candidate.setLongitude(lng);
+        candidate.setStatus(EstadoIncidencia.REPORTED);
+        candidate.setCreatedAt(created);
+        return candidate;
+    }
+
+    @Test
+    @DisplayName("findActiveUnificationCandidates: excluye RESOLVED, CLOSED y REJECTED")
+    void shouldExcludeFinalStatesFromUnificationCandidates() {
+        OffsetDateTime recent = OffsetDateTime.now().minusHours(1);
+        Incidencia active = buildUnificationCandidate(30L, 36.72132, -4.42141, recent);
+        Incidencia resolved = buildUnificationCandidate(31L, 36.72132, -4.42141, recent);
+        resolved.setStatus(EstadoIncidencia.RESOLVED);
+        Incidencia closed = buildUnificationCandidate(32L, 36.72132, -4.42141, recent);
+        closed.setStatus(EstadoIncidencia.CLOSED);
+        Incidencia rejected = buildUnificationCandidate(33L, 36.72132, -4.42141, recent);
+        rejected.setStatus(EstadoIncidencia.REJECTED);
+
+        when(incidenciaRepository.findByCreatedAtBetweenOrderByCreatedAtDesc(any(), any()))
+                .thenReturn(List.of(resolved, closed, rejected, active));
+
+        List<Incidencia> candidates = duplicateDetectionService.findActiveUnificationCandidates(
+                36.72130, -4.42140, "Alumbrado");
+
+        assertEquals(List.of(active), candidates);
+    }
+
+    @Test
+    @DisplayName("findActiveUnificationCandidates: limita la ventana temporal a las últimas 48 horas")
+    void shouldLimitUnificationCandidatesTo48HourWindow() {
+        OffsetDateTime now = OffsetDateTime.now();
+        Incidencia recent = buildUnificationCandidate(40L, 36.72132, -4.42141, now.minusHours(1));
+        Incidencia old = buildUnificationCandidate(41L, 36.72132, -4.42141, now.minusHours(72));
+
+        // El repositorio simula el filtrado real por rango de fechas de la consulta JPQL.
+        when(incidenciaRepository.findByCreatedAtBetweenOrderByCreatedAtDesc(any(), any()))
+                .thenAnswer(invocation -> {
+                    OffsetDateTime from = invocation.getArgument(0);
+                    OffsetDateTime to = invocation.getArgument(1);
+                    return List.of(recent, old).stream()
+                            .filter(i -> !i.getCreatedAt().isBefore(from) && !i.getCreatedAt().isAfter(to))
+                            .toList();
+                });
+
+        List<Incidencia> candidates = duplicateDetectionService.findActiveUnificationCandidates(
+                36.72130, -4.42140, "Alumbrado");
+
+        assertEquals(List.of(recent), candidates);
+    }
+
+    @Test
+    @DisplayName("findActiveUnificationCandidates: descarta candidatas de otra categoría")
+    void shouldDiscardUnificationCandidateWithDifferentCategory() {
+        Incidencia otherCategory = buildUnificationCandidate(50L, 36.72132, -4.42141, OffsetDateTime.now().minusHours(1));
+        otherCategory.setCategory("Limpieza");
+
+        when(incidenciaRepository.findByCreatedAtBetweenOrderByCreatedAtDesc(any(), any()))
+                .thenReturn(List.of(otherCategory));
+
+        List<Incidencia> candidates = duplicateDetectionService.findActiveUnificationCandidates(
+                36.72130, -4.42140, "Alumbrado");
+
+        assertTrue(candidates.isEmpty());
+    }
+
+    @Test
+    @DisplayName("findActiveUnificationCandidates: descarta candidatas a más de 60 metros")
+    void shouldDiscardUnificationCandidateBeyond60Meters() {
+        Incidencia far = buildUnificationCandidate(60L, 36.73000, -4.42140, OffsetDateTime.now().minusHours(1));
+
+        when(incidenciaRepository.findByCreatedAtBetweenOrderByCreatedAtDesc(any(), any()))
+                .thenReturn(List.of(far));
+
+        List<Incidencia> candidates = duplicateDetectionService.findActiveUnificationCandidates(
+                36.72130, -4.42140, "Alumbrado");
+
+        assertTrue(candidates.isEmpty());
+    }
+
+    @Test
+    @DisplayName("findActiveUnificationCandidates: ordena por distancia y desempata por la más reciente")
+    void shouldOrderUnificationCandidatesByDistanceThenRecency() {
+        OffsetDateTime now = OffsetDateTime.now();
+        Incidencia farOld = buildUnificationCandidate(70L, 36.72157, -4.42140, now.minusHours(5)); // ~30 m
+        Incidencia nearOld = buildUnificationCandidate(71L, 36.721345, -4.42140, now.minusHours(5)); // ~5 m
+        Incidencia nearRecent = buildUnificationCandidate(72L, 36.721345, -4.42140, now.minusHours(1)); // ~5 m
+
+        when(incidenciaRepository.findByCreatedAtBetweenOrderByCreatedAtDesc(any(), any()))
+                .thenReturn(List.of(farOld, nearOld, nearRecent));
+
+        List<Incidencia> candidates = duplicateDetectionService.findActiveUnificationCandidates(
+                36.72130, -4.42140, "Alumbrado");
+
+        assertEquals(3, candidates.size());
+        assertEquals(72L, candidates.get(0).getId());
+        assertEquals(71L, candidates.get(1).getId());
+        assertEquals(70L, candidates.get(2).getId());
+    }
+
+    @Test
+    @DisplayName("findActiveUnificationCandidates: sin coordenadas o categoría devuelve lista vacía")
+    void shouldReturnEmptyWhenUnificationInputIsIncomplete() {
+        assertTrue(duplicateDetectionService.findActiveUnificationCandidates(null, -4.42140, "Alumbrado").isEmpty());
+        assertTrue(duplicateDetectionService.findActiveUnificationCandidates(36.72130, null, "Alumbrado").isEmpty());
+        assertTrue(duplicateDetectionService.findActiveUnificationCandidates(36.72130, -4.42140, null).isEmpty());
+        verifyNoInteractions(incidenciaRepository);
+    }
 }

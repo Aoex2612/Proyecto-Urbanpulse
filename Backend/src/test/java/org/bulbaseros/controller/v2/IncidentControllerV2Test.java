@@ -86,6 +86,9 @@ class IncidentControllerV2Test {
     @MockitoBean
     private JwtService jwtService;
 
+    @MockitoBean
+    private org.bulbaseros.service.CitizenReportService citizenReportService;
+
     @Test
     @WithMockUser(username = "ciudadano@malaga.es", roles = "CITIZEN")
     @DisplayName("GET /api/v2/incidents debe retornar lista de incidentes con id UUID")
@@ -589,5 +592,101 @@ class IncidentControllerV2Test {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400))
                 .andExpect(jsonPath("$.message").value("El parametro size debe estar entre 1 y 100"));
+    }
+
+    private org.bulbaseros.dto.CitizenReportDTO sampleReport(UUID incidentId, String reportId) {
+        return org.bulbaseros.dto.CitizenReportDTO.builder()
+                .id(reportId)
+                .incidentId(incidentId.toString())
+                .reporterName("Juan Perez")
+                .description("Farola apagada")
+                .latitude(36.7213)
+                .longitude(-4.4214)
+                .reviewStatus(org.bulbaseros.entity.CitizenReportReviewStatus.PENDING)
+                .build();
+    }
+
+    @Test
+    @WithMockUser(username = "ciudadano@malaga.es", roles = "CITIZEN")
+    @DisplayName("GET /api/v2/incidents/{id}/reports con CITIZEN debe responder 403")
+    void getIncidentReports_withCitizen_shouldReturn403() throws Exception {
+        mockMvc.perform(get("/api/v2/incidents/" + UUID.randomUUID() + "/reports"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(username = "ciudadano@malaga.es", roles = "CITIZEN")
+    @DisplayName("POST /api/v2/incidents/{id}/reports/{reportId}/confirm con CITIZEN debe responder 403")
+    void confirmReport_withCitizen_shouldReturn403() throws Exception {
+        mockMvc.perform(post("/api/v2/incidents/" + UUID.randomUUID() + "/reports/" + UUID.randomUUID() + "/confirm"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(username = "ciudadano@malaga.es", roles = "CITIZEN")
+    @DisplayName("POST /api/v2/incidents/{id}/reports/{reportId}/unlink con CITIZEN debe responder 403")
+    void unlinkReport_withCitizen_shouldReturn403() throws Exception {
+        mockMvc.perform(post("/api/v2/incidents/" + UUID.randomUUID() + "/reports/" + UUID.randomUUID() + "/unlink"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(username = "operador@urbanpulse.es", roles = "OPERATOR")
+    @DisplayName("GET /api/v2/incidents/{id}/reports con OPERATOR debe devolver la pagina de reportes")
+    void getIncidentReports_withOperator_shouldReturnPage() throws Exception {
+        UUID incidentId = UUID.randomUUID();
+        String reportId = UUID.randomUUID().toString();
+        when(citizenReportService.getReportsByIncident(incidentId, 0, 10))
+                .thenReturn(new PageResponse<>(List.of(sampleReport(incidentId, reportId)), 1L, 1, 0, 10));
+
+        mockMvc.perform(get("/api/v2/incidents/" + incidentId + "/reports"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id").value(reportId))
+                .andExpect(jsonPath("$.content[0].reporterName").value("Juan Perez"))
+                .andExpect(jsonPath("$.totalElements").value(1));
+    }
+
+    @Test
+    @WithMockUser(username = "operador@urbanpulse.es", roles = "OPERATOR")
+    @DisplayName("GET /api/v2/incidents/{id}/reports con incidencia inexistente debe responder 404")
+    void getIncidentReports_whenNotFound_shouldReturn404() throws Exception {
+        UUID incidentId = UUID.randomUUID();
+        when(citizenReportService.getReportsByIncident(incidentId, 0, 10))
+                .thenThrow(new IncidentNotFoundException("Incidencia no encontrada con publicId: " + incidentId));
+
+        mockMvc.perform(get("/api/v2/incidents/" + incidentId + "/reports"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @WithMockUser(username = "operador@urbanpulse.es", roles = "OPERATOR")
+    @DisplayName("POST /api/v2/incidents/{id}/reports/{reportId}/confirm con OPERATOR debe confirmar")
+    void confirmReport_withOperator_shouldReturnConfirmedReport() throws Exception {
+        UUID incidentId = UUID.randomUUID();
+        UUID reportId = UUID.randomUUID();
+        when(citizenReportService.confirmReport(incidentId, reportId, "operador@urbanpulse.es"))
+                .thenReturn(sampleReport(incidentId, reportId.toString()));
+
+        mockMvc.perform(post("/api/v2/incidents/" + incidentId + "/reports/" + reportId + "/confirm"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(reportId.toString()));
+    }
+
+    @Test
+    @WithMockUser(username = "operador@urbanpulse.es", roles = "OPERATOR")
+    @DisplayName("POST /api/v2/incidents/{id}/reports/{reportId}/unlink con OPERATOR debe desvincular")
+    void unlinkReport_withOperator_shouldReturnUnlinkedReport() throws Exception {
+        UUID incidentId = UUID.randomUUID();
+        UUID reportId = UUID.randomUUID();
+        UUID targetId = UUID.randomUUID();
+        when(citizenReportService.unlinkReport(incidentId, reportId, targetId, "operador@urbanpulse.es"))
+                .thenReturn(sampleReport(targetId, reportId.toString()));
+
+        mockMvc.perform(post("/api/v2/incidents/" + incidentId + "/reports/" + reportId + "/unlink")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                java.util.Map.of("targetIncidentId", targetId.toString()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.incidentId").value(targetId.toString()));
     }
 }

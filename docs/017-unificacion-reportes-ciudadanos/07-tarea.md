@@ -1,0 +1,58 @@
+# Tarea 07 — Tests de backend (unitarios, integración y concurrencia)
+
+**Feature:** 017 — Unificación de reportes ciudadanos en incidencias normalizadas
+**Fecha:** 2026-12-13
+**Rama:** `feature/017-unificacion-reportes-ciudadanos`
+**Requisitos cubiertos:** RF-1 a RF-10
+
+## Objetivo
+
+Cubrir con pruebas automatizadas la unificación automática de reportes, la revisión por operador,
+el seguimiento ciudadano con privacidad, las notificaciones sin duplicados, la consistencia de
+`reportCount` bajo concurrencia y la protección RBAC de los endpoints de operador.
+
+## Archivos creados
+
+| Archivo | Contenido |
+| :--- | :--- |
+| `Backend/src/test/java/org/bulbaseros/service/CitizenReportServiceTest.java` | 9 tests: `findActiveMatch` (sin/con candidatos), `confirmReport` (estado `CONFIRMED` + auditoría), `unlinkReport` (409 sin reportes, movimiento a incidencia activa con contadores y auditoría, 400 destino inactivo), `getMyIncidents` (solo reporte propio, `reportCount`, sin terceros, 400 estado inválido) y concurrencia de `attachReport` (20 reportes simultáneos). |
+| `Backend/src/test/java/org/bulbaseros/service/IncidentServiceNotificationTest.java` | 1 test: un ciudadano con dos reportes en la misma incidencia recibe una sola notificación `STATUS_CHANGE` y otro reportante distinto también es avisado. |
+
+## Archivos modificados
+
+| Archivo | Cambio |
+| :--- | :--- |
+| `Backend/src/test/java/org/bulbaseros/service/DuplicateDetectionServiceTest.java` | 6 tests nuevos (9 → 15) para `findActiveUnificationCandidates`: exclusión de `RESOLVED`/`CLOSED`/`REJECTED`, ventana temporal de 48 h, categoría distinta, distancia > 60 m, desempate por distancia y recencia, y entradas incompletas. No se alteraron los tests existentes. |
+| `Backend/src/test/java/org/bulbaseros/controller/v2/IncidentControllerV2Test.java` | 7 tests nuevos (21 → 28): `403` para `CITIZEN` en `GET /{id}/reports`, `POST .../confirm` y `POST .../unlink`; `200` para `OPERATOR` en listado, confirmación y desvinculación; `404` para incidencia inexistente. Se añade `@MockitoBean CitizenReportService`. |
+
+## Enfoque de concurrencia
+
+El test de concurrencia no necesita PostgreSQL: simula el repositorio con un `AtomicInteger` que
+representa el incremento atómico en base de datos (`IncidenciaRepository.incrementReportCount`).
+Lanza 20 reportes simultáneos en 8 hilos con `CountDownLatch` y comprueba que:
+
+- el contador persistido recibe los 20 incrementos (no se pierde ninguno),
+- cada reporte guardado tiene un `publicId` único,
+- todos los reportes quedan vinculados a la misma y única incidencia destino.
+
+## Comandos ejecutados
+
+```bash
+cd Backend
+/home/joalts8/.m2/wrapper/dists/apache-maven-3.8.4-bin/52ccbt68d252mdldqsfsn03jlf/apache-maven-3.8.4/bin/mvn clean test
+```
+
+## Resultado
+
+```
+Tests run: 817, Failures: 0, Errors: 0, Skipped: 1
+BUILD SUCCESS
+```
+
+El test omitido es `IncidentPostgresIntegrationTest` (`@EnabledIfPostgresAvailable`), que se salta
+limpiamente porque la base de datos PostgreSQL no está levantada. Cobertura JaCoCo regenerada en
+`Backend/target/site/jacoco/index.html`.
+
+## Problemas encontrados
+
+- Ninguno en el código implementado. Los tests no revelaron defectos que requiriesen correcciones.
