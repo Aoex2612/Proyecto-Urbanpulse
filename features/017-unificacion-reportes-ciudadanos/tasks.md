@@ -34,14 +34,14 @@ _Checklist accionable derivada del `plan.md`. Tareas principales y subtareas peq
 - [x] Exponer endpoints `POST` de confirmación y desvinculación de reportes para operador.
 - [x] Verificar protección RBAC para que solo operadores accedan al listado completo de reportes.
 
-## [ ] Tarea 07: Tests de backend (unitarios, integración y concurrencia) — Depende de Tarea 03, Tarea 04, Tarea 05, Tarea 06 — RF: RF-1 a RF-10
+## [x] Tarea 07: Tests de backend (unitarios, integración y concurrencia) — Depende de Tarea 03, Tarea 04, Tarea 05, Tarea 06 — RF: RF-1 a RF-10
 - [x] Tests unitarios de unificación automática, exclusión de cerradas/resueltas/rechazadas, desempate, confirmación, desvinculación y auditoría.
 - [x] Tests unitarios de notificaciones sin duplicados y privacidad en *"Mis incidencias"*.
 - [x] Test de concurrencia simulada con reportes simultáneos verificando unicidad y consistencia de `reportCount`.
 - [x] Tests de controlador/seguridad verificando `403 Forbidden` para ciudadanos en endpoints de operador.
 - [x] Ejecutar `cd Backend && mvn clean test` y verificar todo en verde.
 
-## [ ] Tarea 08: Interfaz de usuario (Frontend) y verificación — Depende de Tarea 06 — RF: RF-5, RF-6, RF-7, RF-8, RF-9 | RNF: Privacidad
+## [x] Tarea 08: Interfaz de usuario (Frontend) y verificación — Depende de Tarea 06 — RF: RF-5, RF-6, RF-7, RF-8, RF-9 | RNF: Privacidad
 - [x] En el detalle de incidencia de operador: mostrar contador `reportCount`, listado paginado de reportes vinculados (autor, fecha, descripción, fotos) y botones de *Confirmar* / *Desvincular*. (Implementado; cubierto con tests)
 - [x] En *"Mis incidencias"* del ciudadano: mostrar las incidencias normalizadas consolidadas con su estado actual y únicamente el reporte propio. (Implementado; cubierto con tests)
 - [x] Añadir tests de componentes para la vista de operador (listado y acciones) y *"Mis incidencias"* de ciudadano.
