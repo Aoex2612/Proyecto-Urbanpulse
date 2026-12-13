@@ -10,29 +10,31 @@
     "prediccion": {
       "dia": [
         {
-          "fecha": "2026-12-05",
-          "hora": [
+          "fecha": "2026-12-05T00:00:00",
+          "temperatura": [
+            { "value": "10", "periodo": "11" },
+            { "value": "21.5", "periodo": "12" },
+            { "value": "22", "periodo": "13" }
+          ],
+          "precipitacion": [
+            { "value": "0", "periodo": "11" },
+            { "value": "0.5", "periodo": "12" },
+            { "value": "0", "periodo": "13" }
+          ],
+          "estadoCielo": [
+            { "value": "11", "periodo": "11", "descripcion": "Despejado" },
+            { "value": "14", "periodo": "12", "descripcion": "Nuboso" },
+            { "value": "13", "periodo": "13", "descripcion": "Poco nuboso" }
+          ],
+          "vientoAndRachaMax": [
             {
-              "periodo": "11",
-              "temperatura": { "value": 10.0 },
-              "precipitacion": { "value": 0.0 },
-              "viento": { "velocidad": 5.0 },
-              "estadoCielo": { "descripcion": "Despejado" }
+              "direccion": ["O", "O", "E"],
+              "velocidad": ["5", "12", "15"],
+              "periodo": ["11", "12", "13"]
             },
-            {
-              "periodo": "12",
-              "temperatura": { "value": 21.5 },
-              "precipitacion": { "value": 0.5 },
-              "viento": { "velocidad": 12.0 },
-              "estadoCielo": { "descripcion": "Nuboso" }
-            },
-            {
-              "periodo": "13",
-              "temperatura": { "value": 22.0 },
-              "precipitacion": { "value": 0.0 },
-              "viento": { "velocidad": 15.0 },
-              "estadoCielo": { "descripcion": "Poco nuboso" }
-            }
+            { "value": "20", "periodo": ["11"] },
+            { "value": "25", "periodo": ["12"] },
+            { "value": "28", "periodo": ["13"] }
           ]
         }
       ]

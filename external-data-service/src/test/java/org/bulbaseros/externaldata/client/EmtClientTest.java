@@ -98,6 +98,24 @@ class EmtClientTest {
     }
 
     @Test
+    void catalogoRealEnArrayDeLineasAgrupaParadasPorCodigo() {
+        String json = "[{\"codLineaStr\":\"1\",\"paradas\":["
+                + "{\"parada\":{\"codParada\":152,\"nombreParada\":\"Postas\",\"latitud\":36.73,\"longitud\":-4.42}},"
+                + "{\"parada\":{\"codParada\":153,\"nombreParada\":\"Emilio Diaz\",\"latitud\":36.73,\"longitud\":-4.42}}]},"
+                + "{\"codLineaStr\":\"37\",\"paradas\":["
+                + "{\"parada\":{\"codParada\":152,\"nombreParada\":\"Postas\",\"latitud\":36.73,\"longitud\":-4.42}}]}]";
+        server.expect(requestTo(CATALOG_URL))
+                .andRespond(withSuccess(json, MediaType.APPLICATION_JSON));
+
+        List<EmtStop> stops = client.fetchStops();
+
+        assertThat(stops).extracting(EmtStop::getStopCode).containsExactly("152", "153");
+        assertThat(stops.get(0).getLines()).containsExactly("1", "37");
+        assertThat(stops.get(1).getLines()).containsExactly("1");
+        server.verify();
+    }
+
+    @Test
     void catalogoConFormatoInesperadoDevuelveListaVacia() {
         server.expect(requestTo(CATALOG_URL))
                 .andRespond(withSuccess("{\"estado\":\"ok\"}", MediaType.APPLICATION_JSON));
