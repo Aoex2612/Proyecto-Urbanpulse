@@ -80,6 +80,42 @@ describe('IncidentReportsSection', () => {
     expect(incidentService.getIncidentReports).toHaveBeenCalledTimes(2);
   });
 
+  it('pagina el listado de reportes vinculados', async () => {
+    incidentService.getIncidentReports
+      .mockResolvedValueOnce({
+        content: [pendingReport],
+        totalElements: 6,
+        totalPages: 2,
+        page: 0,
+        size: 5,
+      })
+      .mockResolvedValueOnce({
+        content: [{ ...pendingReport, id: 'report-6', reporterName: 'Ciudadano Seis' }],
+        totalElements: 6,
+        totalPages: 2,
+        page: 1,
+        size: 5,
+      });
+
+    render(<IncidentReportsSection incidentId="incident-1" />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Ciudadano Uno')).toBeInTheDocument();
+    });
+    expect(screen.getByText('Pagina 1 de 2')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Siguiente/i }));
+
+    await waitFor(() => {
+      expect(incidentService.getIncidentReports).toHaveBeenLastCalledWith('incident-1', {
+        page: 1,
+        size: 5,
+      });
+    });
+    expect(await screen.findByText('Ciudadano Seis')).toBeInTheDocument();
+    expect(screen.getByText('Pagina 2 de 2')).toBeInTheDocument();
+  });
+
   it('muestra un error accesible si falla la carga de reportes', async () => {
     incidentService.getIncidentReports.mockRejectedValueOnce(new Error('403'));
 

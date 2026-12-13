@@ -42,7 +42,7 @@ _Checklist accionable derivada del `plan.md`. Tareas principales y subtareas peq
 - [x] Ejecutar `cd Backend && mvn clean test` y verificar todo en verde.
 
 ## [ ] Tarea 08: Interfaz de usuario (Frontend) y verificación — Depende de Tarea 06 — RF: RF-5, RF-6, RF-7, RF-8, RF-9 | RNF: Privacidad
-- [ ] En el detalle de incidencia de operador: mostrar contador `reportCount`, listado paginado de reportes vinculados (autor, fecha, descripción, fotos) y botones de *Confirmar* / *Desvincular*. (Implementado; pendiente de tests)
-- [ ] En *"Mis incidencias"* del ciudadano: mostrar las incidencias normalizadas consolidadas con su estado actual y únicamente el reporte propio. (Implementado; pendiente de tests)
-- [ ] Añadir tests de componentes para la vista de operador (listado y acciones) y *"Mis incidencias"* de ciudadano.
-- [ ] Ejecutar `cd frontend && npm test` y `cd frontend && npm run lint`, y validar contra todos los criterios de aceptación de `spec.md` (la validación de criterios se reserva a `sdd-validate`).
+- [x] En el detalle de incidencia de operador: mostrar contador `reportCount`, listado paginado de reportes vinculados (autor, fecha, descripción, fotos) y botones de *Confirmar* / *Desvincular*. (Implementado; cubierto con tests)
+- [x] En *"Mis incidencias"* del ciudadano: mostrar las incidencias normalizadas consolidadas con su estado actual y únicamente el reporte propio. (Implementado; cubierto con tests)
+- [x] Añadir tests de componentes para la vista de operador (listado y acciones) y *"Mis incidencias"* de ciudadano.
+- [x] Ejecutar `cd frontend && npm test` y `cd frontend && npm run lint`, y validar contra todos los criterios de aceptación de `spec.md` (la validación de criterios se reserva a `sdd-validate`).
