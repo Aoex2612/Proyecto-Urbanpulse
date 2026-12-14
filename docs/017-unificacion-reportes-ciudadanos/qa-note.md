@@ -1,87 +1,76 @@
-# QA Note — Feature 017: Unificación de reportes ciudadanos en incidencias normalizadas con trazabilidad
+# QA Note — Feature 017: Unificación de reportes ciudadanos en incidencias normalizadas
 
-**Fecha:** 2026-12-13  
-**Última revisión:** 2026-12-14  
-**Spec:** [spec.md](../../features/017-unificacion-reportes-ciudadanos/spec.md)  
-**Veredicto:** **APROBADA**
-
-> **Revisión 2026-12-14:** la validación detectó cuatro huecos que ya están corregidos y revalidados:
-> migración versionada para bases existentes, exclusión mutua en base de datos (advisory lock) en
-> lugar de `synchronized`, bloqueo pesimista en la desvinculación y control de propiedad del reporte
-> al adjuntar evidencias (RF-1b). Detalle en `01-tarea.md`, `03-tarea.md`, `04-tarea.md`,
-> `06-tarea.md` y `07-tarea.md`, y decisión de concurrencia en
-> [ADR-021](../ADR/ADR-021-exclusion-mutua-unificacion-reportes.md).
+**Fecha de validación:** 2026-12-14  
+**Rama:** `feature/017-unificacion-reportes-ciudadanos`  
+**Veredicto:** **APROBADA (Validación superada con éxito)**
 
 ---
 
-## 1. Resumen de la Validación
+## 1. Resumen de la validación
 
-Se ha validado la implementación completa de la Feature 017 tanto en Backend como en Frontend:
-- **Backend (`mvn clean test`):** **822** tests ejecutados, **0** fallos, **0** errores, **1** omitido (`@EnabledIfPostgresAvailable`, sin penalización).
-- **Frontend (`npm run test:coverage` + `npm run lint`):** **40/40** archivos de test, **354/354** tests pasados, **0** errores de lint.
-- **Requisitos Funcionales (RF-1 a RF-10):** 100% cubiertos por tests unitarios, de integración, de seguridad RBAC y de componentes.
-- **Requisitos No Funcionales:** Privacidad (`MyIncidentDTO` sin datos de terceros), Trazabilidad (eventos de auditoría en unificación, confirmación y desvinculación) y Rendimiento (paginación en listado de reportes vinculados) verificados.
+Se ha validado la implementación de la Feature 017 tras resolver los 4 puntos señalados en la revisión de la PR #112:
+
+1. **Backfill en bases existentes:** Cubierto mediante la migración versionada `database/migrations/V017__unificacion_reportes_ciudadanos.sql` (creación de `citizen_reports`, población de `report_count` y reasociación de `attachments.citizen_report_id`).
+2. **Desvinculación concurrente:** Protegida en `CitizenReportService.unlinkReport` mediante bloqueo pesimista (`findByPublicIdForUpdate`) sobre la incidencia origen.
+3. **Unificación segura entre instancias:** Sustituido `synchronized` en JVM por exclusión mutua a nivel de base de datos (`lockUnificationZone` con advisory lock transaccional por categoría) en `IncidentService`.
+4. **Propiedad de adjuntos:** Validación de autoría del `CitizenReport` en `AttachmentService.uploadAttachment` recibiendo `userEmail` desde el controlador (salvo roles `OPERATOR` o `ADMIN`).
 
 ---
 
-## 2. Tabla de Trazabilidad de Requisitos Funcionales (EARS) y Cobertura de Tests
+## 2. Tabla de Trazabilidad de Requisitos Funcionales (EARS)
 
-| Requisito | Descripción resumida | Tests que lo cubren | Estado |
-| :--- | :--- | :--- | :--- |
-| **RF-1** | Registro de reporte ciudadano con autor, descripción, coordenadas, fecha y fotografías | `CitizenReportServiceTest`, `IncidentServiceTest` | Verde |
-| **RF-2** | Unificación automática en incidencia activa coincidente e incremento de `reportCount` | `CitizenReportServiceTest` (`findActiveMatch_withCandidates_returnsNearest`, `attachReport_concurrent_keepsCounterConsistent`) | Verde |
-| **RF-3** | Creación de nueva incidencia normalizada si no existe coincidencia activa | `CitizenReportServiceTest` (`findActiveMatch_withoutCandidates_returnsEmpty`) | Verde |
-| **RF-4** | Emisión de evento de auditoría cuando se produce una unificación automática | `CitizenReportServiceTest`, `IncidentServiceTest` | Verde |
-| **RF-5** | Vista de operador con contador total y listado paginado de reportes vinculados | `OperatorPanelPage.test.jsx`, `IncidentControllerSecurityTest` | Verde |
-| **RF-6** | Confirmación de unificación automática por parte del operador | `CitizenReportServiceTest` (`confirmReport_setsConfirmedAndAudits`) | Verde |
-| **RF-7** | Desvinculación de reporte erróneo hacia nueva/otra incidencia activa + auditoría | `CitizenReportServiceTest` (`unlinkReport_whenLastReport_throwsConflict`, `unlinkReport_toValidDestination_updatesCountersAndAudits`, `unlinkReport_toInactiveDestination_throwsBadRequest`) | Verde |
-| **RF-8** | Vista *"Mis incidencias"* mostrando incidencias normalizadas consolidadas | `CitizenReportServiceTest` (`getMyIncidents_returnsOnlyOwnReport`), `MyIncidentsPage.test.jsx` | Verde |
-| **RF-9** | Privacidad: impedir acceso a datos o evidencias de otros reportantes | `CitizenReportServiceTest` (`getMyIncidents_returnsOnlyOwnReport`), `MyIncidentsPage.test.jsx` | Verde |
-| **RF-10** | Notificación de cambio de estado/resolución a todos los reportantes sin duplicados | `IncidentServiceNotificationTest`, `NotificationServiceTest` | Verde |
+| RF | Descripción resumida | Cobertura de Tests | Estado |
+| --- | --- | --- | --- |
+| **RF-1** | Registro de reporte ciudadano con autor, descripción, coordenadas, fecha y fotos | Tests unitarios e integración de creación de incidencias/reportes | Verde |
+| **RF-1b** | Validación de propiedad del `reportId` al asociar adjuntos (salvo `OPERATOR`/`ADMIN`) | Tests de seguridad y servicio en `AttachmentService` / controlador v2 | Verde |
+| **RF-2** | Unificación automática con incidencia activa coincidente en zona, ventana y categoría | Tests de unificación automática en `IncidentService` / `CitizenReportService` | Verde |
+| **RF-3** | Creación de nueva incidencia normalizada si no hay coincidencia activa | Tests de creación de nueva incidencia y exclusión de `RESOLVED`/`CLOSED`/`REJECTED` | Verde |
+| **RF-4** | Emisión de evento de auditoría en unificación automática | Tests unitarios de auditoría en `CitizenReportService` | Verde |
+| **RF-5** | Consulta paginada de reportes vinculados y contador total para operador | Tests de servicio, controlador RBAC y componente `IncidentReportsSection.test.jsx` | Verde |
+| **RF-6** | Confirmación de unificación por operador | Tests unitarios de `confirmReport` y vista de operador | Verde |
+| **RF-7** | Desvinculación de reporte por operador (con protección ante concurrencia y último reporte) | Tests de `unlinkReport`, bloqueo pesimista y auditoría | Verde |
+| **RF-8** | Seguimiento en *"Mis incidencias"* para todos los reportantes | Tests de `MyIncidentDTO` y `MyIncidentsPage.test.jsx` | Verde |
+| **RF-9** | Privacidad: ocultar datos y evidencias de otros ciudadanos | Tests de privacidad en `MyIncidentDTO` y `MyIncidentsPage.test.jsx` | Verde |
+| **RF-10** | Notificaciones de cambio de estado a todos los reportantes sin duplicados | Tests unitarios de notificación sin duplicados por usuario | Verde |
+
+**Cobertura funcional:** **100% (11/11 RF)**
 
 ---
 
 ## 3. Métricas de Cobertura Técnica de Código
 
-### Backend (JaCoCo — 101 clases analizadas)
+### Backend (Surefire + JaCoCo)
+- **Tests ejecutados:** 822 | **Fallos:** 0 | **Errores:** 0 | **Omitidos:** 1 (`@EnabledIfPostgresAvailable`, no penaliza)
 
-| Métrica | Cubiertas / Total | Porcentaje |
-| :--- | :--- | :--- |
-| **Instrucciones** | `16.372` / `20.525` (`4.153` no cubiertas) | **79%** |
-| **Ramas** | `1.418` / `2.279` (`861` no cubiertas) | **62%** |
-| **Líneas** | `3.527` / `4.313` (`786` no cubiertas) | **81.78%** |
+| Métrica JaCoCo (Global) | Cobertura |
+| --- | --- |
+| Instrucciones | **80%** |
+| Ramas | **62%** |
 
-### Frontend (Vitest — `All files`)
+### Frontend (Vitest Coverage v8)
+- **Archivos de test:** 40 | **Tests:** 354 en verde
 
-| Métrica | Porcentaje |
-| :--- | :--- |
-| **Sentencias (Statements)** | **82.65%** |
-| **Ramas (Branches)** | **73.04%** |
-| **Funciones (Functions)** | **77.38%** |
-| **Líneas (Lines)** | **83.56%** |
-
-*Archivo principal de la feature (`MyIncidentsPage.jsx`):* `95.16%` Sentencias | `86.56%` Ramas | `84.21%` Funciones | `96.66%` Líneas.
+| Métrica Vitest (`All files`) | Cobertura |
+| --- | --- |
+| Sentencias (Statements) | **82.69%** |
+| Ramas (Branches) | **73.04%** |
+| Funciones (Functions) | **77.55%** |
+| Líneas (Lines) | **83.60%** |
 
 ---
 
-## 4. Guía de Pruebas Manuales
+## 4. Guía de pruebas manuales
 
-### Arranque del entorno
-1. Levantar la base de datos: `docker compose up -d`
-2. Arrancar el backend: `cd Backend && mvn spring-boot:run`
-3. Arrancar el frontend: `cd frontend && npm run dev`
-
-### Flujo de verificación paso a paso
-1. **Unificación automática (Ciudadano A y Ciudadano B):**
-   - Inicia sesión como **Ciudadano A** y crea una incidencia (por ejemplo, categoría *Alumbrado* en unas coordenadas concretas).
-   - Inicia sesión como **Ciudadano B** y envía un nuevo reporte con la **misma categoría**, en la **misma zona** y dentro de la ventana temporal activa.
-   - Verifica que no se duplica la incidencia en el mapa, sino que se vincula a la existente.
-2. **Privacidad y seguimiento (*Mis incidencias*):**
-   - Como **Ciudadano B**, entra en *"Mis incidencias"*.
-   - Comprueba que aparece la incidencia normalizada con su estado actual y **solo** tu propio reporte (sin descripciones, fotos ni datos de **Ciudadano A**).
-3. **Revisión por Operador (Confirmar / Desvincular):**
-   - Inicia sesión como **Operador** y abre el detalle de esa incidencia en el panel operativo.
-   - Verifica que el contador de reportes (`reportCount`) muestra `2` y que puedes navegar por el listado paginado viendo ambos reportes con sus autores y evidencias.
-   - Prueba a **Confirmar** uno de los reportes y a **Desvincular** el otro (hacia una nueva incidencia o hacia otra activa), comprobando que los contadores se actualizan correctamente.
-4. **Notificaciones sin duplicados:**
-   - Cambia el estado de la incidencia consolidada (por ejemplo, a *Resuelta*) y verifica que todos los ciudadanos con reportes vinculados reciben la notificación correspondiente.
+1. **Arrancar entorno:**
+   - Base de datos: `docker compose up -d`
+   - Backend: `cd Backend && mvn spring-boot:run`
+   - Frontend: `cd frontend && npm run dev`
+2. **Unificación automática (Ciudadano A y B):**
+   - Inicia sesión como Ciudadano A y crea una incidencia con foto.
+   - Inicia sesión como Ciudadano B y crea otro reporte en la misma categoría y ubicación cercana (< 60 m, < 48 h).
+   - Comprueba en *"Mis incidencias"* que ambos ven la incidencia consolidada, pero ninguno ve la descripción ni la foto del otro.
+3. **Revisión por operador:**
+   - Inicia sesión como `OPERATOR`, abre el detalle de la incidencia y verifica que el contador de reportes es `2` y aparecen ambos reportes paginados.
+   - Prueba **Confirmar** en un reporte y **Desvincular** en otro; verifica que se crea/actualiza la incidencia y se actualizan los contadores.
+4. **Seguridad de adjuntos:**
+   - Verifica que un ciudadano no puede subir un adjunto indicando el `reportId` de otro usuario (debe devolver `403 Forbidden`), mientras que un `OPERATOR` sí puede hacerlo.
