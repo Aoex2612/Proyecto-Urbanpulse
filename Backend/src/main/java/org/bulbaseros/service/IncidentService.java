@@ -139,12 +139,6 @@ public class IncidentService {
     private final CitizenReportService citizenReportService;
 
     /**
-     * Cerrojo de unificacion en proceso para evitar carreras al crear reportes concurrentes
-     * en una misma instancia de aplicacion.
-     */
-    private final Object unificationLock = new Object();
-
-    /**
      * Repositorio opcional de departamentos municipales para la resolucion de identificadores publicos (UUID) en API v2.
      */
     private final DepartamentoRepository departamentoRepository;
@@ -418,22 +412,21 @@ public class IncidentService {
         incidencia.setUpdatedAt(OffsetDateTime.now());
 
         // Unificacion automatica con una incidencia normalizada activa (RF-2, RF-3, RF-4).
-        // shortcut: el cerrojo protege la carrera dentro de una sola instancia; en despliegue
-        // multi-instancia haria falta un bloqueo pesimista o indice unico por zona/categoria.
+        // La exclusion mutua se toma en base de datos (advisory lock transaccional por categoria),
+        // por lo que dos replicas del backend no pueden crear dos incidencias normalizadas del mismo suceso.
         if (citizenReportService != null) {
-            synchronized (unificationLock) {
-                Optional<Incidencia> match = citizenReportService.findActiveMatch(
-                        incidencia.getLatitude(), incidencia.getLongitude(), incidencia.getCategory());
-                if (match.isPresent()) {
-                    Incidencia target = match.get();
-                    CitizenReport report = citizenReportService.attachReport(
-                            target, citizen, incidencia, CitizenReportReviewStatus.PENDING, citizen);
-                    IncidentResponse unified = incidentMapper.toDto(target);
-                    unified.setCitizenReportId(report.getPublicId() != null ? report.getPublicId().toString() : null);
-                    unified.setReportCount(target.getReportCount());
-                    log.info("IncidentService: Reporte unificado automaticamente a la incidencia {}", target.getId());
-                    return unified;
-                }
+            citizenReportService.lockUnificationZone(incidencia.getCategory());
+            Optional<Incidencia> match = citizenReportService.findActiveMatch(
+                    incidencia.getLatitude(), incidencia.getLongitude(), incidencia.getCategory());
+            if (match.isPresent()) {
+                Incidencia target = match.get();
+                CitizenReport report = citizenReportService.attachReport(
+                        target, citizen, incidencia, CitizenReportReviewStatus.PENDING, citizen);
+                IncidentResponse unified = incidentMapper.toDto(target);
+                unified.setCitizenReportId(report.getPublicId() != null ? report.getPublicId().toString() : null);
+                unified.setReportCount(target.getReportCount());
+                log.info("IncidentService: Reporte unificado automaticamente a la incidencia {}", target.getId());
+                return unified;
             }
         }
 

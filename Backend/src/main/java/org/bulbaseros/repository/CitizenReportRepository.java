@@ -120,4 +120,17 @@ public interface CitizenReportRepository extends JpaRepository<CitizenReport, Lo
     Page<Incidencia> findDistinctIncidentsByReporterIdAndStatus(@Param("reporterId") Long reporterId,
                                                                @Param("status") EstadoIncidencia status,
                                                                Pageable pageable);
+
+    /**
+     * Adquiere un advisory lock transaccional de PostgreSQL sobre una clave de normalizacion.
+     * <p>
+     * El bloqueo se libera automaticamente al confirmar o revertir la transaccion en curso y
+     * afecta a todas las replicas del backend conectadas a la misma base de datos, evitando
+     * que dos reportes concurrentes creen dos incidencias normalizadas del mismo suceso.
+     * </p>
+     *
+     * @param key Clave logica de exclusion mutua (por categoria).
+     */
+    @Query(value = "SELECT pg_advisory_xact_lock(hashtext(:key))", nativeQuery = true)
+    void acquireUnificationLock(@Param("key") String key);
 }

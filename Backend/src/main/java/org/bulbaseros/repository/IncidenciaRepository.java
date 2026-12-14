@@ -6,11 +6,13 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
+import jakarta.persistence.LockModeType;
 import java.time.OffsetDateTime;
 import java.util.Collection;
 import java.util.List;
@@ -128,6 +130,20 @@ public interface IncidenciaRepository extends JpaRepository<Incidencia, Long>, J
      * @return Contenedor {@link Optional} con la incidencia hallada o vacio si no existe.
      */
     Optional<Incidencia> findByPublicId(UUID publicId);
+
+    /**
+     * Recupera una incidencia por su identificador publico aplicando un bloqueo pesimista de escritura.
+     * <p>
+     * Se usa en las operaciones de desvinculacion de reportes para serializar a nivel de base de
+     * datos las solicitudes concurrentes sobre la misma incidencia de origen.
+     * </p>
+     *
+     * @param publicId Identificador publico de la incidencia.
+     * @return Contenedor {@link Optional} con la incidencia bloqueada hasta el fin de la transaccion.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT i FROM Incidencia i WHERE i.publicId = :publicId")
+    Optional<Incidencia> findByPublicIdForUpdate(@Param("publicId") UUID publicId);
 
     /**
      * Comprueba la existencia de una incidencia urbana a partir de su identificador publico universal (UUID v4).

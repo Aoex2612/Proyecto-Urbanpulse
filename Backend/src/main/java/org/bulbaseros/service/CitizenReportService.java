@@ -18,6 +18,7 @@ import org.bulbaseros.repository.CitizenReportRepository;
 import org.bulbaseros.repository.IncidenciaRepository;
 import org.bulbaseros.repository.UserRepository;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
@@ -54,6 +55,12 @@ public class CitizenReportService {
     private final DuplicateDetectionService duplicateDetectionService;
 
     /**
+     * URL JDBC activa, usada para saber si el motor soporta advisory locks (PostgreSQL).
+     */
+    @Value("${spring.datasource.url:}")
+    private String datasourceUrl;
+
+    /**
      * Constructor con inyeccion de dependencias.
      *
      * @param citizenReportRepository  Repositorio de reportes ciudadanos.
@@ -76,6 +83,27 @@ public class CitizenReportService {
         this.userRepository = userRepository;
         this.citizenReportMapper = citizenReportMapper != null ? citizenReportMapper : new CitizenReportMapper();
         this.duplicateDetectionService = duplicateDetectionService;
+    }
+
+    /**
+     * Adquiere la exclusion mutua en base de datos para unificar reportes de una categoria.
+     * <p>
+     * El lock es transaccional (se libera al confirmar o revertir) y compartido por todas las
+     * replicas del backend, sustituyendo a cualquier cerrojo en memoria de la JVM.
+     * </p>
+     *
+     * @param category Categoria tematica que delimita la zona de exclusion mutua.
+     */
+    @Transactional
+    public void lockUnificationZone(String category) {
+        if (category == null || category.isBlank()) {
+            return;
+        }
+        // Los advisory locks son especificos de PostgreSQL: en H2 (perfil dev y tests) no existen.
+        if (datasourceUrl == null || !datasourceUrl.startsWith("jdbc:postgresql")) {
+            return;
+        }
+        citizenReportRepository.acquireUnificationLock("unification:" + category.trim().toUpperCase());
     }
 
     /**
@@ -181,6 +209,10 @@ public class CitizenReportService {
 
     /**
      * Desvincula un reporte de su incidencia, creando una incidencia nueva o moviendolo a otra activa.
+     * <p>
+     * La incidencia de origen se recupera con bloqueo pesimista para que dos desvinculaciones
+     * concurrentes no puedan dejar la incidencia sin reportes ni desajustar su contador.
+     * </p>
      *
      * @param incidentPublicId      Identificador publico de la incidencia actual.
      * @param reportPublicId        Identificador publico del reporte a desvincular.
@@ -191,8 +223,11 @@ public class CitizenReportService {
     @Transactional
     public CitizenReportDTO unlinkReport(UUID incidentPublicId, UUID reportPublicId,
                                          UUID targetIncidentPublicId, String actorEmail) {
-        CitizenReport report = findReportInIncident(incidentPublicId, reportPublicId);
-        Incidencia current = report.getIncident();
+        Incidencia current = incidenciaRepository.findByPublicIdForUpdate(incidentPublicId)
+                .orElseThrow(() -> new IncidentNotFoundException("Incidencia no encontrada con publicId: " + incidentPublicId));
+        CitizenReport report = citizenReportRepository.findByPublicId(reportPublicId)
+                .orElseThrow(() -> new IncidentNotFoundException("Reporte no encontrado con publicId: " + reportPublicId));
+        validateReportBelongsToIncident(report, current);
         Usuario actor = findUserOrThrow(actorEmail);
 
         long currentCount = citizenReportRepository.countByIncidentId(current.getId());
@@ -342,11 +377,21 @@ public class CitizenReportService {
                 .orElseThrow(() -> new IncidentNotFoundException("Incidencia no encontrada con publicId: " + incidentPublicId));
         CitizenReport report = citizenReportRepository.findByPublicId(reportPublicId)
                 .orElseThrow(() -> new IncidentNotFoundException("Reporte no encontrado con publicId: " + reportPublicId));
+        validateReportBelongsToIncident(report, incident);
+        return report;
+    }
+
+    /**
+     * Verifica que un reporte este efectivamente vinculado a la incidencia indicada.
+     *
+     * @param report   Reporte ciudadano.
+     * @param incident Incidencia que deberia contenerlo.
+     */
+    private void validateReportBelongsToIncident(CitizenReport report, Incidencia incident) {
         if (report.getIncident() == null || !incident.getId().equals(report.getIncident().getId())) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
                     "El reporte indicado no pertenece a la incidencia");
         }
-        return report;
     }
 
     /**
