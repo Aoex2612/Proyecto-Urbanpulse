@@ -49,3 +49,16 @@ Compilación correcta. Los tests específicos de esta tarea se abordan en la Tar
 ## Problemas encontrados
 
 - `mvn` no está en el `PATH` del entorno; se usó el binario del wrapper de Maven.
+
+## Revisión posterior (2026-12-14)
+
+Se detectó en revisión que faltaba la migración para bases de datos ya existentes.
+
+| Archivo | Cambio |
+| :--- | :--- |
+| `database/migrations/V017__unificacion_reportes_ciudadanos.sql` | **Nuevo.** Migración versionada e idempotente: alta de `citizen_reports`/`incidents.report_count` con `IF NOT EXISTS`, FKs e índices condicionales, backfill de un reporte `CONFIRMED` por incidencia histórica, recálculo de `report_count`, reasociación de `attachments.citizen_report_id` al primer reporte de su incidencia y sincronización de la secuencia. |
+| `database/README.md` | Estructura del directorio, sección "Migraciones sobre una base de datos existente" y comando `psql` de aplicación. |
+
+- **Decisión:** la migración se aplica manualmente (`docker exec -i db_postgres psql ...`); el proyecto no usa Flyway ni Liquibase, por lo que se mantiene el mismo mecanismo que `init/` sin añadir dependencias.
+- **Resultado:** `mvn clean test` → 822 tests, 0 fallos (la migración no se ejecuta en tests; el esquema de test lo genera Hibernate).
+

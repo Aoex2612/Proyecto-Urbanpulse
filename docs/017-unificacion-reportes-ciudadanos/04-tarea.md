@@ -41,3 +41,16 @@ Compilación correcta. Los tests de confirmación, desvinculación y conflicto s
 ## Problemas encontrados
 
 - Ninguno.
+
+## Revisión posterior (2026-12-14)
+
+La revisión exigió proteger la desvinculación frente a solicitudes concurrentes que podían dejar la incidencia origen sin reportes.
+
+| Archivo | Cambio |
+| :--- | :--- |
+| `Backend/src/main/java/org/bulbaseros/repository/IncidenciaRepository.java` | `findByPublicIdForUpdate` con `@Lock(LockModeType.PESSIMISTIC_WRITE)` (`SELECT ... FOR UPDATE`). |
+| `Backend/src/main/java/org/bulbaseros/service/CitizenReportService.java` | `unlinkReport` bloquea la incidencia origen antes de contar reportes; la validación de pertenencia del reporte se extrae a `validateReportBelongsToIncident`, reutilizada también por `confirmReport`. |
+
+- **Decisiones:** bloqueo pesimista sobre la fila de la incidencia origen (opción explícita del plan) en lugar de una operación condicional, para que el recuento que decide el `409 Conflict` sea estable durante toda la transacción.
+- **Resultado:** test unitario que verifica que la desvinculación usa la lectura bloqueada y no la lectura simple; los tests previos de desvinculación se actualizaron al nuevo método del repositorio.
+

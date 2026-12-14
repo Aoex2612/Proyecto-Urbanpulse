@@ -37,3 +37,16 @@ Compilación correcta. La verificación de `403 Forbidden` para ciudadanos se a�
 ## Problemas encontrados
 
 - Ninguno.
+
+## Revisión posterior (2026-12-14)
+
+Se añadió el requisito RF-1b: cualquier usuario podía asociar adjuntos a un reporte ajeno informando su `reportId`.
+
+| Archivo | Cambio |
+| :--- | :--- |
+| `Backend/src/main/java/org/bulbaseros/service/AttachmentService.java` | Nuevas sobrecargas `uploadAttachment(..., userEmail)` y `saveAttachmentV2(..., userEmail)`; `validateReportOwnership` exige ser autor del reporte o tener rol `OPERATOR`/`ADMIN` (`403` en caso contrario, `401` si el usuario no existe). Se inyecta `UserRepository` opcional. |
+| `Backend/src/main/java/org/bulbaseros/controller/v2/IncidentControllerV2.java` | `POST /{id}/attachments` recibe `Authentication` y propaga el correo del usuario al servicio. |
+
+- **Decisiones:** las sobrecargas antiguas (sin correo) se conservan delegando con `null` para no romper el flujo v1 ni los tests existentes; la comprobación se aplica solo cuando hay identidad autenticada.
+- **Resultado:** dos tests unitarios nuevos en `AttachmentServiceTest` (403 con reporte ajeno y ciudadano no autor, permiso correcto para `OPERATOR`).
+

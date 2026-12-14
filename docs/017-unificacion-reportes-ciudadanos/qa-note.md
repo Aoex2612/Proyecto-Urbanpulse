@@ -1,15 +1,23 @@
 # QA Note — Feature 017: Unificación de reportes ciudadanos en incidencias normalizadas con trazabilidad
 
 **Fecha:** 2026-12-13  
+**Última revisión:** 2026-12-14  
 **Spec:** [spec.md](../../features/017-unificacion-reportes-ciudadanos/spec.md)  
 **Veredicto:** **APROBADA**
+
+> **Revisión 2026-12-14:** la validación detectó cuatro huecos que ya están corregidos y revalidados:
+> migración versionada para bases existentes, exclusión mutua en base de datos (advisory lock) en
+> lugar de `synchronized`, bloqueo pesimista en la desvinculación y control de propiedad del reporte
+> al adjuntar evidencias (RF-1b). Detalle en `01-tarea.md`, `03-tarea.md`, `04-tarea.md`,
+> `06-tarea.md` y `07-tarea.md`, y decisión de concurrencia en
+> [ADR-021](../ADR/ADR-021-exclusion-mutua-unificacion-reportes.md).
 
 ---
 
 ## 1. Resumen de la Validación
 
 Se ha validado la implementación completa de la Feature 017 tanto en Backend como en Frontend:
-- **Backend (`mvn clean test`):** **817** tests ejecutados, **0** fallos, **0** errores, **1** omitido (`@EnabledIfPostgresAvailable`, sin penalización).
+- **Backend (`mvn clean test`):** **822** tests ejecutados, **0** fallos, **0** errores, **1** omitido (`@EnabledIfPostgresAvailable`, sin penalización).
 - **Frontend (`npm run test:coverage` + `npm run lint`):** **40/40** archivos de test, **354/354** tests pasados, **0** errores de lint.
 - **Requisitos Funcionales (RF-1 a RF-10):** 100% cubiertos por tests unitarios, de integración, de seguridad RBAC y de componentes.
 - **Requisitos No Funcionales:** Privacidad (`MyIncidentDTO` sin datos de terceros), Trazabilidad (eventos de auditoría en unificación, confirmación y desvinculación) y Rendimiento (paginación en listado de reportes vinculados) verificados.

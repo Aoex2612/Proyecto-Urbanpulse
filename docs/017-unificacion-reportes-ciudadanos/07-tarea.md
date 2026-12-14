@@ -56,3 +56,29 @@ limpiamente porque la base de datos PostgreSQL no está levantada. Cobertura JaC
 ## Problemas encontrados
 
 - Ninguno en el código implementado. Los tests no revelaron defectos que requiriesen correcciones.
+
+## Revisión posterior (2026-12-14)
+
+Se añadieron los tests exigidos por la revisión y se actualizaron los existentes afectados por los nuevos puntos de extensión.
+
+| Archivo | Cambio |
+| :--- | :--- |
+| `Backend/src/test/java/org/bulbaseros/service/CitizenReportServiceTest.java` | 10 → 13 tests: advisory lock adquirido en PostgreSQL, no invocado en H2, y desvinculación usando el lock pesimista sobre la incidencia origen. Los tres tests de `unlinkReport` se actualizaron a `findByPublicIdForUpdate`. |
+| `Backend/src/test/java/org/bulbaseros/service/AttachmentServiceTest.java` | 9 → 11 tests: `403` al adjuntar a un reporte de otro ciudadano y permiso correcto cuando el usuario es `OPERATOR`. Se añaden `@Mock CitizenReportRepository` y `@Mock UserRepository`. |
+
+## Resultado de la revisión
+
+```bash
+cd Backend
+mvn clean test
+```
+
+```
+Tests run: 822, Failures: 0, Errors: 0, Skipped: 1
+BUILD SUCCESS
+```
+
+En esta ejecución el contenedor PostgreSQL estaba levantado, por lo que
+`IncidentPostgresIntegrationTest` se ejecutó y validó de extremo a extremo el advisory lock
+(`pg_advisory_xact_lock`) durante la creación real de una incidencia.
+

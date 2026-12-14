@@ -44,3 +44,19 @@ Compilación correcta. Los tests de unificación, exclusión y desempate se aña
 ## Problemas encontrados
 
 - Ninguno.
+
+## Revisión posterior (2026-12-14)
+
+La revisión rechazó el cerrojo `synchronized` en JVM por no soportar varias réplicas del backend.
+
+| Archivo | Cambio |
+| :--- | :--- |
+| `Backend/src/main/java/org/bulbaseros/repository/CitizenReportRepository.java` | `acquireUnificationLock(String key)` con `@Query` nativa `SELECT pg_advisory_xact_lock(hashtext(:key))`. |
+| `Backend/src/main/java/org/bulbaseros/service/CitizenReportService.java` | `lockUnificationZone(category)` adquiere el advisory lock transaccional por categoría; se omite si el datasource no es PostgreSQL (H2 en perfil dev y tests). |
+| `Backend/src/main/java/org/bulbaseros/service/IncidentService.java` | Eliminado el campo `unificationLock` y el bloque `synchronized`; la sección crítica se abre con `lockUnificationZone` antes de `findActiveMatch`. |
+| `docs/ADR/ADR-021-exclusion-mutua-unificacion-reportes.md` | **Nuevo.** Documenta la decisión y las alternativas descartadas (cerrojo JVM, índice único por celda, bloqueo optimista). |
+
+- **Decisiones:** granularidad por categoría (no por celda geográfica, porque el criterio es un radio Haversine de 60 m con ventana de 48 h que no se puede imponer con una clave exacta); lock transaccional liberado al confirmar o revertir, compartido por todas las réplicas.
+- **Limitación conocida:** los advisory locks son específicos de PostgreSQL; en H2 (perfil `dev` y tests unitarios/`@DataJpaTest`) no se aplican.
+- **Resultado:** `lockUnificationZone` cubierto con dos tests unitarios (PostgreSQL sí / H2 no) y validado de extremo a extremo por `IncidentPostgresIntegrationTest`, que crea una incidencia contra PostgreSQL real.
+
