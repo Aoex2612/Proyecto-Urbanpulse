@@ -136,6 +136,54 @@ class CitizenReportServiceTest {
     }
 
     @Test
+    @DisplayName("lockUnificationZone: adquiere el advisory lock transaccional en PostgreSQL")
+    void lockUnificationZone_onPostgres_acquiresDatabaseLock() {
+        org.springframework.test.util.ReflectionTestUtils.setField(citizenReportService,
+                "datasourceUrl", "jdbc:postgresql://localhost:5432/urban_pulse_db");
+
+        citizenReportService.lockUnificationZone("Alumbrado");
+
+        verify(citizenReportRepository).acquireUnificationLock("unification:ALUMBRADO");
+    }
+
+    @Test
+    @DisplayName("lockUnificationZone: no invoca el lock nativo cuando el motor no es PostgreSQL")
+    void lockUnificationZone_onH2_doesNotUseNativeLock() {
+        org.springframework.test.util.ReflectionTestUtils.setField(citizenReportService,
+                "datasourceUrl", "jdbc:h2:mem:urban_pulse_test");
+
+        citizenReportService.lockUnificationZone("Alumbrado");
+
+        verify(citizenReportRepository, never()).acquireUnificationLock(any());
+    }
+
+    @Test
+    @DisplayName("unlinkReport: bloquea la incidencia origen con lock pesimista antes de contar reportes")
+    void unlinkReport_locksSourceIncidentPessimistically() {
+        UUID incidentPublicId = incident.getPublicId();
+        UUID reportPublicId = UUID.randomUUID();
+        CitizenReport report = buildReport(reportPublicId, incident, citizen);
+
+        when(incidenciaRepository.findByPublicIdForUpdate(incidentPublicId)).thenReturn(Optional.of(incident));
+        when(citizenReportRepository.findByPublicId(reportPublicId)).thenReturn(Optional.of(report));
+        when(userRepository.findByEmail("operador@urbanpulse.es")).thenReturn(Optional.of(operator));
+        when(citizenReportRepository.countByIncidentId(incident.getId())).thenReturn(2L);
+        when(citizenReportRepository.save(report)).thenReturn(report);
+        when(incidenciaRepository.save(any(Incidencia.class))).thenAnswer(invocation -> {
+            Incidencia created = invocation.getArgument(0);
+            created.setId(50L);
+            created.setPublicId(UUID.randomUUID());
+            return created;
+        });
+
+        citizenReportService.unlinkReport(incidentPublicId, reportPublicId, null, "operador@urbanpulse.es");
+
+        verify(incidenciaRepository).findByPublicIdForUpdate(incidentPublicId);
+        // La lectura sin lock de la incidencia origen ya no se usa en la desvinculacion.
+        verify(incidenciaRepository, never()).findByPublicId(incidentPublicId);
+    }
+
+    @Test
     @DisplayName("findActiveMatch: sin candidatos devuelve Optional vacio")
     void findActiveMatch_withoutCandidates_returnsEmpty() {
         when(duplicateDetectionService.findActiveUnificationCandidates(36.7213, -4.4214, "Alumbrado"))
@@ -193,7 +241,7 @@ class CitizenReportServiceTest {
         UUID reportPublicId = UUID.randomUUID();
         CitizenReport report = buildReport(reportPublicId, incident, citizen);
 
-        when(incidenciaRepository.findByPublicId(incidentPublicId)).thenReturn(Optional.of(incident));
+        when(incidenciaRepository.findByPublicIdForUpdate(incidentPublicId)).thenReturn(Optional.of(incident));
         when(citizenReportRepository.findByPublicId(reportPublicId)).thenReturn(Optional.of(report));
         when(userRepository.findByEmail("operador@urbanpulse.es")).thenReturn(Optional.of(operator));
         when(citizenReportRepository.countByIncidentId(incident.getId())).thenReturn(1L);
@@ -216,7 +264,7 @@ class CitizenReportServiceTest {
         Incidencia destination = buildIncident(4L, "Alumbrado");
         destination.setReportCount(3);
 
-        when(incidenciaRepository.findByPublicId(incidentPublicId)).thenReturn(Optional.of(incident));
+        when(incidenciaRepository.findByPublicIdForUpdate(incidentPublicId)).thenReturn(Optional.of(incident));
         when(citizenReportRepository.findByPublicId(reportPublicId)).thenReturn(Optional.of(report));
         when(userRepository.findByEmail("operador@urbanpulse.es")).thenReturn(Optional.of(operator));
         when(citizenReportRepository.countByIncidentId(incident.getId())).thenReturn(2L);
@@ -250,7 +298,7 @@ class CitizenReportServiceTest {
         Incidencia destination = buildIncident(5L, "Alumbrado");
         destination.setStatus(EstadoIncidencia.CLOSED);
 
-        when(incidenciaRepository.findByPublicId(incidentPublicId)).thenReturn(Optional.of(incident));
+        when(incidenciaRepository.findByPublicIdForUpdate(incidentPublicId)).thenReturn(Optional.of(incident));
         when(citizenReportRepository.findByPublicId(reportPublicId)).thenReturn(Optional.of(report));
         when(userRepository.findByEmail("operador@urbanpulse.es")).thenReturn(Optional.of(operator));
         when(citizenReportRepository.countByIncidentId(incident.getId())).thenReturn(3L);
