@@ -260,10 +260,6 @@ public class CitizenReportService {
 
         incidenciaRepository.decrementReportCount(current.getId());
         incidenciaRepository.incrementReportCount(destination.getId());
-        int currentValue = current.getReportCount() != null ? current.getReportCount() : 0;
-        current.setReportCount(Math.max(0, currentValue - 1));
-        int destinationValue = destination.getReportCount() != null ? destination.getReportCount() : 0;
-        destination.setReportCount(destinationValue + 1);
 
         recordAudit(current, actor, String.format(
                 "Reporte ciudadano %s desvinculado por operador", reportPublicId));

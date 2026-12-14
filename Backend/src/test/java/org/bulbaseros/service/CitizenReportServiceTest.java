@@ -399,4 +399,88 @@ class CitizenReportServiceTest {
         // Cada reporte queda vinculado a una unica incidencia (la misma y unica destino).
         assertTrue(savedReports.stream().allMatch(report -> report.getIncident() == incident));
     }
+
+    @Test
+    @DisplayName("Desvincular reportes en paralelo desde varios origenes hacia el mismo destino conserva todos los incrementos")
+    void unlinkReport_concurrentFromMultipleOriginsToSameDestination_preservesAllIncrements() throws Exception {
+        int concurrentUnlinks = 4;
+        Usuario operator = buildUser(99L, "operator@urbanpulse.es", RolUsuario.OPERATOR);
+        when(usuarioRepository.findByEmail(operator.getEmail())).thenReturn(Optional.of(operator));
+
+        Incidencia destination = buildIncident(100L, "Alumbrado");
+        UUID destPublicId = UUID.randomUUID();
+        destination.setPublicId(destPublicId);
+        destination.setStatus(EstadoIncidencia.OPEN);
+        destination.setReportCount(1);
+        when(incidenciaRepository.findByPublicId(destPublicId)).thenReturn(Optional.of(destination));
+
+        AtomicInteger destinationCounter = new AtomicInteger(1);
+        when(incidenciaRepository.incrementReportCount(destination.getId()))
+                .thenAnswer(invocation -> destinationCounter.incrementAndGet());
+
+        List<UUID> originIds = new ArrayList<>();
+        List<UUID> reportIds = new ArrayList<>();
+        List<CitizenReport> reports = new ArrayList<>();
+
+        for (int i = 0; i < concurrentUnlinks; i++) {
+            Incidencia origin = buildIncident(200L + i, "Alumbrado");
+            UUID originPublicId = UUID.randomUUID();
+            origin.setPublicId(originPublicId);
+            origin.setStatus(EstadoIncidencia.OPEN);
+            origin.setReportCount(2);
+
+            CitizenReport report = CitizenReport.builder()
+                    .id(300L + i)
+                    .publicId(UUID.randomUUID())
+                    .incident(origin)
+                    .reporter(operator)
+                    .title("Reporte " + i)
+                    .description("Desc " + i)
+                    .category("Alumbrado")
+                    .latitude(36.7)
+                    .longitude(-4.4)
+                    .reviewStatus(CitizenReportReviewStatus.PENDING)
+                    .build();
+
+            originIds.add(originPublicId);
+            reportIds.add(report.getPublicId());
+            reports.add(report);
+
+            when(incidenciaRepository.findByPublicIdForUpdate(originPublicId)).thenReturn(Optional.of(origin));
+            when(citizenReportRepository.findByPublicId(report.getPublicId())).thenReturn(Optional.of(report));
+            when(citizenReportRepository.countByIncidentId(origin.getId())).thenReturn(2L);
+            when(incidenciaRepository.decrementReportCount(origin.getId())).thenReturn(1);
+        }
+
+        when(citizenReportRepository.save(any(CitizenReport.class))).thenAnswer(invocation -> invocation.getArgument(0));
+
+        ExecutorService executor = Executors.newFixedThreadPool(concurrentUnlinks);
+        CountDownLatch start = new CountDownLatch(1);
+        CountDownLatch done = new CountDownLatch(concurrentUnlinks);
+
+        for (int i = 0; i < concurrentUnlinks; i++) {
+            final int idx = i;
+            executor.submit(() -> {
+                try {
+                    start.await();
+                    citizenReportService.unlinkReport(originIds.get(idx), reportIds.get(idx),
+                            destPublicId, operator.getEmail());
+                } catch (InterruptedException ex) {
+                    Thread.currentThread().interrupt();
+                } finally {
+                    done.countDown();
+                }
+            });
+        }
+
+        start.countDown();
+        assertTrue(done.await(10, TimeUnit.SECONDS), "Las desvinculaciones concurrentes no terminaron a tiempo");
+        executor.shutdown();
+        executor.awaitTermination(5, TimeUnit.SECONDS);
+
+        assertEquals(1 + concurrentUnlinks, destinationCounter.get());
+        // La entidad destino en memoria no debe sobrescribirse con valores obsoletos tras el UPDATE JPQL.
+        assertEquals(1, destination.getReportCount());
+        assertTrue(reports.stream().allMatch(r -> r.getIncident() == destination));
+    }
 }
