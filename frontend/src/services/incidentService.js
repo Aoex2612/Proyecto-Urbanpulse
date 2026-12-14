@@ -299,14 +299,63 @@ export const getIncidentHistory = async (id) => {
  * @returns {Promise<Object>} Datos del adjunto creado.
  * @throws {import('axios').AxiosError} Si ocurre un error de validación o red.
  */
-export const uploadIncidentAttachment = async (incidentId, file) => {
+export const uploadIncidentAttachment = async (incidentId, file, reportId = null) => {
   const formData = new FormData();
   formData.append('file', file);
+  if (reportId) {
+    formData.append('reportId', reportId);
+  }
   const response = await api.post(`/api/v2/incidents/${incidentId}/attachments`, formData, {
     headers: {
       'Content-Type': 'multipart/form-data',
     },
   });
+  return response.data;
+};
+
+/**
+ * Recupera el listado paginado de reportes ciudadanos vinculados a una incidencia normalizada.
+ * Operacion restringida a usuarios con roles operativos (OPERATOR o ADMIN).
+ *
+ * @param {number|string} incidentId - Identificador publico de la incidencia.
+ * @param {Object} [params={}] - Parametros de paginacion.
+ * @param {number} [params.page=0] - Numero de pagina base 0.
+ * @param {number} [params.size=10] - Tamano de pagina.
+ * @returns {Promise<{content: Array<Object>, totalElements: number, totalPages: number, page: number, size: number}>} Pagina de reportes vinculados.
+ * @throws {import('axios').AxiosError} Si el usuario carece de permisos o la incidencia no existe.
+ */
+export const getIncidentReports = async (incidentId, params = {}) => {
+  const response = await api.get(`/api/v2/incidents/${incidentId}/reports`, { params });
+  return response.data;
+};
+
+/**
+ * Confirma la unificacion de un reporte ciudadano con su incidencia normalizada.
+ *
+ * @param {number|string} incidentId - Identificador publico de la incidencia.
+ * @param {number|string} reportId - Identificador publico del reporte.
+ * @returns {Promise<Object>} Reporte actualizado.
+ * @throws {import('axios').AxiosError} Si el usuario carece de permisos o no existe el reporte.
+ */
+export const confirmIncidentReport = async (incidentId, reportId) => {
+  const response = await api.post(`/api/v2/incidents/${incidentId}/reports/${reportId}/confirm`);
+  return response.data;
+};
+
+/**
+ * Desvincula un reporte de su incidencia, creando una nueva incidencia o moviendolo a otra activa.
+ *
+ * @param {number|string} incidentId - Identificador publico de la incidencia actual.
+ * @param {number|string} reportId - Identificador publico del reporte.
+ * @param {string} [targetIncidentId] - Identificador publico de la incidencia destino (opcional).
+ * @returns {Promise<Object>} Reporte desvinculado.
+ * @throws {import('axios').AxiosError} Si el usuario carece de permisos o la operacion no es valida.
+ */
+export const unlinkIncidentReport = async (incidentId, reportId, targetIncidentId = null) => {
+  const response = await api.post(
+    `/api/v2/incidents/${incidentId}/reports/${reportId}/unlink`,
+    targetIncidentId ? { targetIncidentId } : {}
+  );
   return response.data;
 };
 
@@ -396,6 +445,9 @@ const incidentService = {
   getIncidentHistory,
   uploadIncidentAttachment,
   getIncidentAttachments,
+  getIncidentReports,
+  confirmIncidentReport,
+  unlinkIncidentReport,
   getIncidentPublicComments,
   confirmIncidentAsset,
   removeIncidentAsset,

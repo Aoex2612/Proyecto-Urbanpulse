@@ -22,6 +22,7 @@ import { IncidentCommentsSection } from '../Comments';
 import IncidentAssetCard from './IncidentAssetCard';
 import IncidentContextCard from './IncidentContextCard';
 import ExternalContextCard from './ExternalContextCard';
+import IncidentReportsSection from './IncidentReportsSection';
 import './Map.css';
 
 /**
@@ -32,6 +33,7 @@ import './Map.css';
  * @param {boolean} [props.isOpen=true] - Bandera para controlar la apertura o cierre del modal.
  * @param {Function} [props.onClose] - Callback ejecutado al solicitar el cierre del modal.
  * @param {Object|null} [props.currentUser=null] - Usuario autenticado opcional (por defecto consulta authService).
+ * @param {Object|null} [props.citizenReport=null] - Reporte propio del ciudadano, para la vista privada de "Mis incidencias".
  * @returns {import('react').JSX.Element|null} Elemento JSX del modal de detalle o null si está cerrado.
  */
 export default function IncidentDetailModal({
@@ -39,6 +41,7 @@ export default function IncidentDetailModal({
   isOpen = true,
   onClose,
   currentUser = null,
+  citizenReport = null,
 }) {
   const [history, setHistory] = useState([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
@@ -107,6 +110,11 @@ export default function IncidentDetailModal({
       return;
     }
 
+    // En la vista ciudadana solo se muestran las evidencias del reporte propio.
+    if (citizenReport) {
+      return;
+    }
+
     let isMounted = true;
 
     incidentService
@@ -130,7 +138,7 @@ export default function IncidentDetailModal({
     return () => {
       isMounted = false;
     };
-  }, [isOpen, incident?.id]);
+  }, [isOpen, incident?.id, citizenReport]);
 
   // Consulta asíncrona del contexto externo (AEMET, EMT y territorio)
   useEffect(() => {
@@ -231,6 +239,10 @@ export default function IncidentDetailModal({
 
   const baseUrl = import.meta.env.VITE_API_URL || 'http://localhost:8080';
 
+  const displayedAttachments = citizenReport
+    ? (Array.isArray(citizenReport.attachments) ? citizenReport.attachments : [])
+    : attachments;
+
   return (
     <div
       className="modal-backdrop"
@@ -319,6 +331,11 @@ export default function IncidentDetailModal({
               <span className="detail-meta-value">{reporterName}</span>
             </div>
 
+            <div className="detail-meta-item">
+              <span className="detail-meta-label">Reportes Ciudadanos</span>
+              <span className="detail-meta-value">{incident.reportCount ?? 1}</span>
+            </div>
+
             <div className="detail-meta-item detail-meta-span-2">
               <span className="detail-meta-label">Coordenadas Geográficas</span>
               <span className="detail-meta-value coordinates-font">
@@ -335,14 +352,36 @@ export default function IncidentDetailModal({
             </p>
           </section>
 
+          {/* Reporte propio del ciudadano (vista privada de "Mis incidencias") */}
+          {citizenReport && (
+            <section className="incident-detail-section" aria-labelledby="my-report-heading">
+              <h4 id="my-report-heading" className="detail-section-heading">
+                Mi Reporte
+              </h4>
+              <p className="detail-description-text">
+                {citizenReport.description || 'Sin descripción detallada proporcionada.'}
+              </p>
+              <div className="detail-meta-grid">
+                <div className="detail-meta-item">
+                  <span className="detail-meta-label">Fecha de mi reporte</span>
+                  <span className="detail-meta-value">{formatDate(citizenReport.createdAt)}</span>
+                </div>
+                <div className="detail-meta-item">
+                  <span className="detail-meta-label">Dirección de mi reporte</span>
+                  <span className="detail-meta-value">{citizenReport.address || 'Sin asignar'}</span>
+                </div>
+              </div>
+            </section>
+          )}
+
           {/* Galería de Fotografías Multimedia Adjuntas */}
-          {attachments && attachments.length > 0 && (
+          {displayedAttachments && displayedAttachments.length > 0 && (
             <section className="incident-detail-section">
               <h4 className="detail-section-heading">
-                Fotografías Adjuntas ({attachments.length})
+                Fotografías Adjuntas ({displayedAttachments.length})
               </h4>
               <div className="detail-attachments-grid">
-                {attachments.map((att) => {
+                {displayedAttachments.map((att) => {
                   const imageUrl = att.fileUrl?.startsWith('http')
                     ? att.fileUrl
                     : `${baseUrl}${att.fileUrl}`;
@@ -384,6 +423,11 @@ export default function IncidentDetailModal({
 
           {/* Contexto Externo: AEMET, EMT y territorio (feature 019) */}
           <ExternalContextCard context={externalContext} />
+
+          {/* Reportes ciudadanos vinculados y revision de unificaciones (operadores) */}
+          {canManageAssets && !citizenReport && (
+            <IncidentReportsSection incidentId={incident.id} />
+          )}
 
           {/* Muro de Comentarios, Notas Internas y Avisos Públicos */}
           <IncidentCommentsSection

@@ -2,11 +2,16 @@ package org.bulbaseros.service;
 
 import org.bulbaseros.dto.AttachmentResponse;
 import org.bulbaseros.entity.ArchivoAdjunto;
+import org.bulbaseros.entity.CitizenReport;
 import org.bulbaseros.entity.Incidencia;
+import org.bulbaseros.entity.RolUsuario;
+import org.bulbaseros.entity.Usuario;
 import org.bulbaseros.exception.IncidentNotFoundException;
 import org.bulbaseros.mappers.AttachmentMapper;
 import org.bulbaseros.repository.ArchivoAdjuntoRepository;
+import org.bulbaseros.repository.CitizenReportRepository;
 import org.bulbaseros.repository.IncidenciaRepository;
+import org.bulbaseros.repository.UserRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -52,6 +57,12 @@ class AttachmentServiceTest {
 
     @Spy
     private AttachmentMapper attachmentMapper = new AttachmentMapper();
+
+    @Mock
+    private CitizenReportRepository citizenReportRepository;
+
+    @Mock
+    private UserRepository userRepository;
 
     @InjectMocks
     private AttachmentService attachmentService;
@@ -256,5 +267,65 @@ class AttachmentServiceTest {
         when(incidenciaRepository.existsById(888L)).thenReturn(false);
 
         assertThrows(IncidentNotFoundException.class, () -> attachmentService.getAttachmentsByIncidentId(888L));
+    }
+
+    @Test
+    @DisplayName("Debería rechazar con 403 un adjunto asociado al reporte de otro ciudadano")
+    void shouldRejectAttachmentOnForeignReport() {
+        MockMultipartFile file = new MockMultipartFile("file", "foto.jpg", "image/jpeg", "bytes".getBytes());
+        Usuario author = buildUser(5L, "autor@urbanpulse.es", RolUsuario.CITIZEN);
+        Usuario intruder = buildUser(6L, "intruso@urbanpulse.es", RolUsuario.CITIZEN);
+        CitizenReport report = buildReport(author);
+
+        when(incidenciaRepository.findById(100L)).thenReturn(Optional.of(testIncident));
+        when(citizenReportRepository.findByPublicId(report.getPublicId())).thenReturn(Optional.of(report));
+        when(userRepository.findByEmail("intruso@urbanpulse.es")).thenReturn(Optional.of(intruder));
+
+        ResponseStatusException ex = assertThrows(ResponseStatusException.class,
+                () -> attachmentService.uploadAttachment(100L, report.getPublicId(), file, "intruso@urbanpulse.es"));
+
+        assertEquals(HttpStatus.FORBIDDEN, ex.getStatusCode());
+        verify(archivoAdjuntoRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Debería permitir a un operador asociar un adjunto a un reporte ajeno")
+    void shouldAllowOperatorToAttachOnForeignReport() {
+        MockMultipartFile file = new MockMultipartFile("file", "foto.jpg", "image/jpeg", "bytes".getBytes());
+        Usuario author = buildUser(5L, "autor@urbanpulse.es", RolUsuario.CITIZEN);
+        Usuario operator = buildUser(7L, "operador@urbanpulse.es", RolUsuario.OPERATOR);
+        CitizenReport report = buildReport(author);
+
+        when(incidenciaRepository.findById(100L)).thenReturn(Optional.of(testIncident));
+        when(citizenReportRepository.findByPublicId(report.getPublicId())).thenReturn(Optional.of(report));
+        when(userRepository.findByEmail("operador@urbanpulse.es")).thenReturn(Optional.of(operator));
+        when(archivoAdjuntoRepository.save(any(ArchivoAdjunto.class))).thenAnswer(invocation -> {
+            ArchivoAdjunto a = invocation.getArgument(0);
+            a.setId(9L);
+            return a;
+        });
+
+        AttachmentResponse response = attachmentService.uploadAttachment(100L, report.getPublicId(), file,
+                "operador@urbanpulse.es");
+
+        assertEquals(9L, response.getId());
+        verify(archivoAdjuntoRepository).save(any(ArchivoAdjunto.class));
+    }
+
+    private Usuario buildUser(Long id, String email, RolUsuario role) {
+        Usuario user = new Usuario(email, "hash", "Usuario Test", role);
+        user.setId(id);
+        return user;
+    }
+
+    private CitizenReport buildReport(Usuario author) {
+        return CitizenReport.builder()
+                .id(30L)
+                .publicId(java.util.UUID.randomUUID())
+                .incident(testIncident)
+                .reporter(author)
+                .latitude(36.7213)
+                .longitude(-4.4214)
+                .build();
     }
 }

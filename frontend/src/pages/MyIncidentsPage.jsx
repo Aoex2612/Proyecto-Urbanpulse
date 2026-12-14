@@ -333,6 +333,7 @@ export default function MyIncidentsPage() {
                     <th scope="col">Estado</th>
                     <th scope="col">Dirección</th>
                     <th scope="col">Distrito</th>
+                    <th scope="col">Reportes</th>
                     <th scope="col">Fecha de Reporte</th>
                     <th scope="col">Última Actualización</th>
                     <th scope="col" className="text-center">Acciones</th>
@@ -382,6 +383,9 @@ export default function MyIncidentsPage() {
                           >
                             {districtText}
                           </span>
+                        </td>
+                        <td className="incident-report-count-cell">
+                          {incident.reportCount ?? 1}
                         </td>
                         <td className="incident-date-cell">
                           <time dateTime={incident.createdAt}>
@@ -451,6 +455,7 @@ export default function MyIncidentsPage() {
           incident={selectedIncident}
           isOpen={Boolean(selectedIncident)}
           onClose={handleCloseDetail}
+          citizenReport={selectedIncident.myReport || null}
         />
       )}
     </div>

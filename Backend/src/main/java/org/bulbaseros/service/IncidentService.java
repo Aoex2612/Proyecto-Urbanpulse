@@ -7,10 +7,13 @@ import org.bulbaseros.dto.IncidentFilterCriteria;
 import org.bulbaseros.dto.IncidentResponse;
 import org.bulbaseros.dto.IncidentStatusResponse;
 import org.bulbaseros.dto.PageResponse;
+import org.bulbaseros.dto.MyIncidentDTO;
 import org.bulbaseros.dto.ReverseGeocodeResponse;
 import org.bulbaseros.dto.StatusChangeResponse;
 import org.bulbaseros.dto.UpdateIncidentStatusRequest;
 import org.bulbaseros.entity.CambiosEstado;
+import org.bulbaseros.entity.CitizenReport;
+import org.bulbaseros.entity.CitizenReportReviewStatus;
 import org.bulbaseros.entity.Departamento;
 import org.bulbaseros.entity.EstadoIncidencia;
 import org.bulbaseros.entity.Incidencia;
@@ -29,6 +32,7 @@ import org.bulbaseros.mappers.StatusChangeMapperV2;
 
 import java.util.UUID;
 import org.bulbaseros.repository.CambiosEstadoRepository;
+import org.bulbaseros.repository.CitizenReportRepository;
 import org.bulbaseros.repository.DepartamentoRepository;
 import org.bulbaseros.repository.IncidenciaRepository;
 import org.bulbaseros.entity.RolUsuario;
@@ -125,6 +129,16 @@ public class IncidentService {
     private final IncidentMapMapperV2 incidentMapMapperV2;
 
     /**
+     * Repositorio opcional de reportes ciudadanos para resolver autores y notificaciones.
+     */
+    private final CitizenReportRepository citizenReportRepository;
+
+    /**
+     * Servicio opcional de reportes ciudadanos y unificacion automatica.
+     */
+    private final CitizenReportService citizenReportService;
+
+    /**
      * Repositorio opcional de departamentos municipales para la resolucion de identificadores publicos (UUID) en API v2.
      */
     private final DepartamentoRepository departamentoRepository;
@@ -164,6 +178,8 @@ public class IncidentService {
      * @param statusChangeMapperV2       Mapeador opcional de cambios de estado a DTOs v2.
      * @param departamentoRepository     Repositorio opcional de departamentos municipales (resolucion de UUID en API v2).
      * @param incidentMapMapperV2        Mapeador opcional de incidencias al DTO ligero del mapa v2.
+     * @param citizenReportRepository    Repositorio opcional de reportes ciudadanos.
+     * @param citizenReportService       Servicio opcional de reportes ciudadanos y unificacion.
      */
     @Autowired
     public IncidentService(IncidenciaRepository incidenciaRepository,
@@ -180,7 +196,9 @@ public class IncidentService {
                            @Autowired(required = false) IncidentMapperV2 incidentMapperV2,
                            @Autowired(required = false) StatusChangeMapperV2 statusChangeMapperV2,
                            @Autowired(required = false) DepartamentoRepository departamentoRepository,
-                           @Autowired(required = false) IncidentMapMapperV2 incidentMapMapperV2) {
+                           @Autowired(required = false) IncidentMapMapperV2 incidentMapMapperV2,
+                           @Autowired(required = false) CitizenReportRepository citizenReportRepository,
+                           @Autowired(required = false) CitizenReportService citizenReportService) {
         this.incidenciaRepository = incidenciaRepository;
         this.cambiosEstadoRepository = cambiosEstadoRepository;
         this.userRepository = userRepository;
@@ -196,6 +214,8 @@ public class IncidentService {
         this.statusChangeMapperV2 = statusChangeMapperV2 != null ? statusChangeMapperV2 : new StatusChangeMapperV2();
         this.departamentoRepository = departamentoRepository;
         this.incidentMapMapperV2 = incidentMapMapperV2 != null ? incidentMapMapperV2 : new IncidentMapMapperV2();
+        this.citizenReportRepository = citizenReportRepository;
+        this.citizenReportService = citizenReportService;
     }
 
     public IncidentService(IncidenciaRepository incidenciaRepository,
@@ -204,7 +224,7 @@ public class IncidentService {
                            IncidentMapper incidentMapper,
                            StatusChangeMapper statusChangeMapper,
                            MalagaOpenDataService malagaOpenDataService) {
-        this(incidenciaRepository, cambiosEstadoRepository, userRepository, incidentMapper, statusChangeMapper, malagaOpenDataService, null, null, null, null, null, null, null, null, null);
+        this(incidenciaRepository, cambiosEstadoRepository, userRepository, incidentMapper, statusChangeMapper, malagaOpenDataService, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     /**
@@ -391,8 +411,34 @@ public class IncidentService {
         incidencia.setCreatedAt(OffsetDateTime.now());
         incidencia.setUpdatedAt(OffsetDateTime.now());
 
+        // Unificacion automatica con una incidencia normalizada activa (RF-2, RF-3, RF-4).
+        // La exclusion mutua se toma en base de datos (advisory lock transaccional por categoria),
+        // por lo que dos replicas del backend no pueden crear dos incidencias normalizadas del mismo suceso.
+        if (citizenReportService != null) {
+            citizenReportService.lockUnificationZone(incidencia.getCategory());
+            Optional<Incidencia> match = citizenReportService.findActiveMatch(
+                    incidencia.getLatitude(), incidencia.getLongitude(), incidencia.getCategory());
+            if (match.isPresent()) {
+                Incidencia target = match.get();
+                CitizenReport report = citizenReportService.attachReport(
+                        target, citizen, incidencia, CitizenReportReviewStatus.PENDING, citizen);
+                IncidentResponse unified = incidentMapper.toDto(target);
+                unified.setCitizenReportId(report.getPublicId() != null ? report.getPublicId().toString() : null);
+                unified.setReportCount(target.getReportCount());
+                log.info("IncidentService: Reporte unificado automaticamente a la incidencia {}", target.getId());
+                return unified;
+            }
+        }
+
         Incidencia savedIncident = incidenciaRepository.save(incidencia);
         log.info("IncidentService: Incidencia creada con ID {}", savedIncident.getId());
+
+        String citizenReportId = null;
+        if (citizenReportService != null) {
+            CitizenReport initialReport = citizenReportService.attachReport(
+                    savedIncident, citizen, savedIncident, CitizenReportReviewStatus.CONFIRMED, citizen);
+            citizenReportId = initialReport.getPublicId() != null ? initialReport.getPublicId().toString() : null;
+        }
 
         if (duplicateDetectionService != null) {
             List<Incidencia> potentialDuplicates = duplicateDetectionService.findPotentialDuplicates(
@@ -434,6 +480,8 @@ public class IncidentService {
             }
         }
         response.setUrbanContext(context);
+
+        response.setCitizenReportId(citizenReportId);
 
         return response;
     }
@@ -620,8 +668,21 @@ public class IncidentService {
         String title = "Incidencia #" + incident.getId() + " actualizada a " + toStatus;
         String message = "La incidencia '" + incident.getTitle() + "' ha cambiado de estado de " + fromStatus + " a " + toStatus + ".";
 
-        if (incident.getCitizen() != null) {
-            notificationService.createNotification(incident.getCitizen(), incident, "STATUS_CHANGE", title, message);
+        // Un unico aviso por usuario, aunque tenga varios reportes vinculados (RF-10).
+        Map<Long, Usuario> recipients = new java.util.LinkedHashMap<>();
+        if (incident.getCitizen() != null && incident.getCitizen().getId() != null) {
+            recipients.put(incident.getCitizen().getId(), incident.getCitizen());
+        }
+        if (citizenReportRepository != null && incident.getId() != null) {
+            for (CitizenReport report : citizenReportRepository.findByIncidentId(incident.getId())) {
+                Usuario reporter = report.getReporter();
+                if (reporter != null && reporter.getId() != null) {
+                    recipients.putIfAbsent(reporter.getId(), reporter);
+                }
+            }
+        }
+        for (Usuario recipient : recipients.values()) {
+            notificationService.createNotification(recipient, incident, "STATUS_CHANGE", title, message);
         }
 
         if (tareasRepository != null) {
@@ -982,42 +1043,29 @@ public class IncidentService {
     @Transactional
     public IncidentResponseV2 createIncidentV2(CreateIncidentRequest request, String userEmail) {
         IncidentResponse v1Response = createIncident(request, userEmail);
-        return getIncidentByPublicId(incidenciaRepository.findById(v1Response.getId())
+        IncidentResponseV2 response = getIncidentByPublicId(incidenciaRepository.findById(v1Response.getId())
                 .orElseThrow(() -> new IllegalStateException("Incidencia recién creada no encontrada"))
                 .getPublicId());
+        response.setCitizenReportId(v1Response.getCitizenReportId());
+        return response;
     }
 
+    /**
+     * Recupera las incidencias normalizadas en las que el ciudadano tiene al menos un reporte
+     * vinculado, exponiendo unicamente su reporte propio (RF-8, RF-9).
+     *
+     * @param page         Numero de pagina base 0.
+     * @param size         Tamano de pagina.
+     * @param statusFilter Filtro opcional por estado o "TODOS".
+     * @param userEmail    Correo del ciudadano autenticado.
+     * @return Pagina de incidencias consolidadas en formato {@link MyIncidentDTO}.
+     */
     @Transactional(readOnly = true)
-    public PageResponse<IncidentResponseV2> getMyIncidentsV2(int page, int size, String statusFilter, String userEmail) {
-        if (userEmail == null || userEmail.trim().isEmpty()) {
-            throw new IllegalArgumentException("El correo electrónico del usuario no puede estar vacío");
+    public PageResponse<MyIncidentDTO> getMyIncidentsV2(int page, int size, String statusFilter, String userEmail) {
+        if (citizenReportService == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Servicio de reportes ciudadanos no disponible");
         }
-
-        Usuario citizen = userRepository.findByEmail(userEmail.trim().toLowerCase())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuario ciudadano no encontrado"));
-
-        Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
-
-        Page<Incidencia> pageResult;
-        if (statusFilter != null && !statusFilter.trim().isEmpty() && !"TODOS".equalsIgnoreCase(statusFilter.trim())) {
-            try {
-                EstadoIncidencia status = EstadoIncidencia.valueOf(statusFilter.trim().toUpperCase());
-                Specification<Incidencia> spec = (root, query, cb) -> cb.and(
-                        cb.equal(root.get("citizen").get("id"), citizen.getId()),
-                        cb.equal(root.get("status"), status)
-                );
-                pageResult = incidenciaRepository.findAll(spec, pageable);
-            } catch (IllegalArgumentException e) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Estado de incidencia no válido: " + statusFilter);
-            }
-        } else {
-            Specification<Incidencia> spec = (root, query, cb) -> cb.equal(root.get("citizen").get("id"), citizen.getId());
-            pageResult = incidenciaRepository.findAll(spec, pageable);
-        }
-
-        return incidentMapperV2.toPageResponse(pageResult,
-                loadActiveAssignmentsByIncident(pageResult.getContent()),
-                loadCitizensById(pageResult.getContent()));
+        return citizenReportService.getMyIncidents(userEmail, statusFilter, page, size);
     }
 
     @Transactional

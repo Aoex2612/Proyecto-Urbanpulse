@@ -11,6 +11,9 @@ vi.mock('../../services/incidentService', () => ({
     getIncidentAttachments: vi.fn(),
     getIncidentHistory: vi.fn(),
     getIncidentExternalContext: vi.fn(),
+    getIncidentReports: vi.fn(),
+    confirmIncidentReport: vi.fn(),
+    unlinkIncidentReport: vi.fn(),
   },
 }))
 
@@ -59,6 +62,13 @@ describe('IncidentDetailModal', () => {
     incidentService.getIncidentAttachments.mockResolvedValue([])
     incidentService.getIncidentHistory.mockResolvedValue([])
     incidentService.getIncidentExternalContext.mockResolvedValue(null)
+    incidentService.getIncidentReports.mockResolvedValue({
+      content: [],
+      totalElements: 0,
+      totalPages: 1,
+      page: 0,
+      size: 5,
+    })
     triageService.getIncidentComments.mockResolvedValue([])
     authService.getCurrentUser.mockReturnValue({ role: 'CITIZEN' })
   })
@@ -244,5 +254,83 @@ describe('IncidentDetailModal', () => {
     fireEvent.keyDown(window, { key: 'Escape' })
 
     expect(handleClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('muestra el contador de reportes ciudadanos consolidados', async () => {
+    render(
+      <IncidentDetailModal
+        isOpen={true}
+        incident={{ ...mockIncident, reportCount: 3 }}
+        currentUser={{ role: 'CITIZEN' }}
+      />
+    )
+
+    const reportCountLabel = await screen.findByText('Reportes Ciudadanos')
+    expect(reportCountLabel.parentElement.textContent).toContain('3')
+  })
+
+  it('muestra unicamente el reporte propio del ciudadano sin consultar adjuntos ajenos', async () => {
+    const citizenReport = {
+      id: 'report-propio',
+      description: 'Mi aviso personal sobre la farola.',
+      address: 'Calle Larios, 10',
+      createdAt: '2026-10-31T09:00:00Z',
+      attachments: [
+        { id: 'att-1', fileName: 'foto-propia.jpg', fileUrl: '/files/foto-propia.jpg' },
+      ],
+    }
+
+    render(
+      <IncidentDetailModal
+        isOpen={true}
+        incident={mockIncident}
+        citizenReport={citizenReport}
+        currentUser={{ role: 'CITIZEN' }}
+      />
+    )
+
+    await waitFor(() => {
+      expect(screen.getByText('Mi Reporte')).toBeInTheDocument()
+    })
+    expect(screen.getByText('Mi aviso personal sobre la farola.')).toBeInTheDocument()
+    expect(screen.getByText('Fotografías Adjuntas (1)')).toBeInTheDocument()
+    expect(screen.queryByText(/Reportes Ciudadanos Vinculados/i)).not.toBeInTheDocument()
+    expect(incidentService.getIncidentAttachments).not.toHaveBeenCalled()
+  })
+
+  it('muestra la seccion de reportes vinculados para un usuario OPERATOR', async () => {
+    incidentService.getIncidentReports.mockResolvedValueOnce({
+      content: [
+        {
+          id: 'report-1',
+          reporterName: 'Otro Ciudadano',
+          reviewStatus: 'CONFIRMED',
+          description: 'Aviso consolidado en la incidencia.',
+          latitude: 36.7213,
+          longitude: -4.4214,
+          address: 'Calle Larios, 10',
+          createdAt: '2026-10-31T09:10:00Z',
+          attachments: [],
+        },
+      ],
+      totalElements: 1,
+      totalPages: 1,
+      page: 0,
+      size: 5,
+    })
+
+    render(
+      <IncidentDetailModal
+        isOpen={true}
+        incident={mockIncident}
+        currentUser={{ role: 'OPERATOR' }}
+      />
+    )
+
+    await waitFor(() => {
+      expect(screen.getByText(/Reportes Ciudadanos Vinculados \(1\)/i)).toBeInTheDocument()
+    })
+    expect(screen.getByText('Otro Ciudadano')).toBeInTheDocument()
+    expect(incidentService.getIncidentReports).toHaveBeenCalledWith(42, { page: 0, size: 5 })
   })
 })
