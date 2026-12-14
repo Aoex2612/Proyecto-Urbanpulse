@@ -82,3 +82,19 @@ En esta ejecución el contenedor PostgreSQL estaba levantado, por lo que
 `IncidentPostgresIntegrationTest` se ejecutó y validó de extremo a extremo el advisory lock
 (`pg_advisory_xact_lock`) durante la creación real de una incidencia.
 
+### Estabilidad de la suite
+
+Se detectó que el único tramo largo de `mvn clean test` era el test de integración con PostgreSQL
+levantado (32,6 s), porque `createIncident` agota timeouts de 3 s contra Malaga Open Data, Nominatim,
+el microservicio de datos externos y el tráfico en tiempo real. Para evitar que la suite parezca
+bloqueada:
+
+| Archivo | Cambio |
+| :--- | :--- |
+| `Backend/src/test/resources/application-postgres.properties` | `connectTimeout=3&socketTimeout=15` en la URL JDBC y URLs externas apuntando a un puerto cerrado (fallo instantáneo con degradación controlada). |
+| `Backend/pom.xml` | Surefire con `forkedProcessTimeoutInSeconds=900` y `shutdown=kill`: un test colgado falla el build en lugar de bloquearlo indefinidamente. |
+
+Resultado con PostgreSQL apagado: 822 tests en **47,2 s**; el test más lento pasa a ser
+`SecurityConfigTest` (11,2 s).
+
+
