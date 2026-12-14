@@ -30,6 +30,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -277,8 +278,9 @@ class CitizenReportServiceTest {
         assertSame(destination, report.getIncident());
         assertEquals(CitizenReportReviewStatus.CONFIRMED, report.getReviewStatus());
         assertEquals(destination.getPublicId().toString(), dto.getIncidentId());
-        assertEquals(1, incident.getReportCount());
-        assertEquals(4, destination.getReportCount());
+        // Los contadores se actualizan con UPDATE atomico; no se sobrescribe la entidad en memoria.
+        assertEquals(2, incident.getReportCount().intValue());
+        assertEquals(3, destination.getReportCount().intValue());
         verify(incidenciaRepository).decrementReportCount(incident.getId());
         verify(incidenciaRepository).incrementReportCount(destination.getId());
 
@@ -404,13 +406,11 @@ class CitizenReportServiceTest {
     @DisplayName("Desvincular reportes en paralelo desde varios origenes hacia el mismo destino conserva todos los incrementos")
     void unlinkReport_concurrentFromMultipleOriginsToSameDestination_preservesAllIncrements() throws Exception {
         int concurrentUnlinks = 4;
-        Usuario operator = buildUser(99L, "operator@urbanpulse.es", RolUsuario.OPERATOR);
-        when(usuarioRepository.findByEmail(operator.getEmail())).thenReturn(Optional.of(operator));
+        when(userRepository.findByEmail(operator.getEmail())).thenReturn(Optional.of(operator));
 
         Incidencia destination = buildIncident(100L, "Alumbrado");
         UUID destPublicId = UUID.randomUUID();
         destination.setPublicId(destPublicId);
-        destination.setStatus(EstadoIncidencia.OPEN);
         destination.setReportCount(1);
         when(incidenciaRepository.findByPublicId(destPublicId)).thenReturn(Optional.of(destination));
 
@@ -426,7 +426,6 @@ class CitizenReportServiceTest {
             Incidencia origin = buildIncident(200L + i, "Alumbrado");
             UUID originPublicId = UUID.randomUUID();
             origin.setPublicId(originPublicId);
-            origin.setStatus(EstadoIncidencia.OPEN);
             origin.setReportCount(2);
 
             CitizenReport report = CitizenReport.builder()
@@ -434,9 +433,7 @@ class CitizenReportServiceTest {
                     .publicId(UUID.randomUUID())
                     .incident(origin)
                     .reporter(operator)
-                    .title("Reporte " + i)
                     .description("Desc " + i)
-                    .category("Alumbrado")
                     .latitude(36.7)
                     .longitude(-4.4)
                     .reviewStatus(CitizenReportReviewStatus.PENDING)
@@ -480,7 +477,7 @@ class CitizenReportServiceTest {
 
         assertEquals(1 + concurrentUnlinks, destinationCounter.get());
         // La entidad destino en memoria no debe sobrescribirse con valores obsoletos tras el UPDATE JPQL.
-        assertEquals(1, destination.getReportCount());
+        assertEquals(1, destination.getReportCount().intValue());
         assertTrue(reports.stream().allMatch(r -> r.getIncident() == destination));
     }
 }
