@@ -333,12 +333,15 @@ public class IncidentControllerV2 {
     public ResponseEntity<AttachmentResponseV2> uploadAttachment(
             @PathVariable("id") UUID id,
             @RequestParam("file") MultipartFile file,
-            @RequestParam(value = "reportId", required = false) UUID reportId
+            @RequestParam(value = "reportId", required = false) UUID reportId,
+            Authentication authentication
     ) {
         if (attachmentService == null) {
             throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Servicio de archivos no disponible");
         }
-        return ResponseEntity.status(HttpStatus.CREATED).body(attachmentService.saveAttachmentV2(id, reportId, file));
+        String userEmail = authentication != null ? authentication.getName() : null;
+        return ResponseEntity.status(HttpStatus.CREATED)
+                .body(attachmentService.saveAttachmentV2(id, reportId, file, userEmail));
     }
 
     @GetMapping("/{id}/attachments")
