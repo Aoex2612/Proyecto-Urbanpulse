@@ -11,7 +11,7 @@ Separar en el backend (Spring Boot + PostgreSQL) y en el frontend (React) el **R
 1. **Persistencia y modelo de datos** — `database/diagramUrbanPulse.sql` y `Backend/src/main/java/org/bulbaseros/model/`:
    - Crear la entidad `CitizenReport` (autor, descripción, coordenadas, fecha, fotografías, referencia `@ManyToOne` a `Incident`, estado de revisión de unificación).
    - Actualizar `Incident` para incluir el contador de reportes (`reportCount`) y la relación `@OneToMany` con `CitizenReport`.
-   - Incluir script/migración SQL para generar el `CitizenReport` inicial de las incidencias existentes en base de datos y mantener `reportCount` consistente.
+   - Incluir migración versionada (idempotente, apta para bases existentes además de `database/init/diagramUrbanPulse.sql`) para generar el `CitizenReport` inicial de las incidencias existentes, poblar `report_count` y reasociar los adjuntos históricos mediante `attachments.citizen_report_id`.
    - Crear `CitizenReportRepository` en `Backend/src/main/java/org/bulbaseros/repository/` con consultas paginadas por `incidentId` y consultas por `reporterId`.
 
 2. **DTOs y Mappers** — `Backend/src/main/java/org/bulbaseros/dto/` y `Backend/src/main/java/org/bulbaseros/mappers/`:
@@ -21,18 +21,19 @@ Separar en el backend (Spring Boot + PostgreSQL) y en el frontend (React) el **R
 3. **Lógica de negocio y unificación** — `Backend/src/main/java/org/bulbaseros/service/`:
    - Actualizar el servicio de creación de incidencias/reportes para:
      - Buscar incidencia normalizada **activa** (excluyendo `RESOLVED`, `CLOSED`, `REJECTED`) por zona, ventana temporal y categoría.
-     - Vincular el reporte automáticamente si hay coincidencia o crear nueva `Incident` si no la hay.
+     - Vincular el reporte automáticamente si hay coincidencia o crear nueva `Incident` si no la hay, garantizando exclusión mutua a nivel de base de datos (bloqueo en BD o clave atómica de normalización, nunca `synchronized` en JVM) para soportar múltiples réplicas.
      - Emitir evento de auditoría en cada unificación automática.
    - Añadir métodos de revisión de operador:
      - Listar reportes vinculados paginados por `incidentId`.
      - Confirmar unificación de un reporte.
-     - Desvincular reporte (creando nueva `Incident` o moviendo a otra activa, actualizando contadores, impidiendo dejar una incidencia activa sin reportes y emitiendo evento de auditoría).
+     - Desvincular reporte (creando nueva `Incident` o moviendo a otra activa, actualizando contadores, protegiendo la incidencia origen mediante bloqueo pesimista o operación condicional atómica para impedir dejarla sin reportes ante concurrencia, y emitiendo evento de auditoría).
    - Adaptar el servicio de *"Mis incidencias"* para devolver incidencias donde el usuario tenga al menos un reporte vinculado.
    - Adaptar el servicio de notificaciones para notificar sin duplicados a todos los reportantes distintos de una `Incident` cuando cambie su estado.
 
 4. **Controladores REST** — `Backend/src/main/java/org/bulbaseros/controller/`:
    - Exponer endpoint paginado de reportes vinculados para operador.
    - Exponer endpoints de confirmación y desvinculación de reportes para operador (protegidos por RBAC).
+   - En la subida de adjuntos con `reportId` (`IncidentControllerV2` / `AttachmentService`), pasar la autenticación del usuario al servicio y exigir que sea el autor del reporte, salvo para roles `OPERATOR` o `ADMIN`.
 
 5. **Interfaz de usuario** — `frontend/src/`:
    - En el detalle de incidencia para **operador**: mostrar el contador total de reportes y una sección paginada con los reportes vinculados (autor, fecha, descripción, fotos) y acciones de *Confirmar* / *Desvincular*.
@@ -41,14 +42,14 @@ Separar en el backend (Spring Boot + PostgreSQL) y en el frontend (React) el **R
 ## Decisiones
 
 - **Separación en dos entidades (`Incident` y `CitizenReport`)** — Documentado en [ADR-020](../../docs/ADR/ADR-020-unificacion-reportes-ciudadanos.md). Se descartó usar autorreferencia en una sola tabla para no mezclar ciclo de vida operativo con evidencias individuales y facilitar el aislamiento de privacidad.
-- **Unificación automática optimista con revisión posterior del operador** — Reduce la fricción en el alta ciudadana y conserva todas las evidencias desde el primer momento, permitiendo al operador confirmar o corregir falsos positivos.
+- **Unificación automática optimista con revisión posterior del operador** — Reduce la fricción en el alta ciudadana y conserva todas las evidencias desde el primer momento, permitiendo al operador confirmar o corregir falsos positivos. La exclusión mutua en base de datos está documentada en [ADR-021](../../docs/ADR/ADR-021-exclusion-mutua-unificacion-reportes.md).
 - **Exclusión de incidencias resueltas, cerradas o rechazadas en la unificación** — Garantiza que una reincidencia o un rechazo erróneo genere una nueva incidencia normalizada trazable.
 
 ## Riesgos
 
-- **Condiciones de carrera en reportes simultáneos** — Dos reportes concurrentes podrían crear dos incidencias normalizadas duplicadas o desajustar `reportCount`. *Mitigación:* gestión transaccional con bloqueo optimista/pesimista o actualización atómica del contador en base de datos.
-- **Fuga de datos personales entre ciudadanos** — Exponer accidentalmente reportes de terceros en *"Mis incidencias"*. *Mitigación:* DTO específico para ciudadano que no incluye la colección de reportes de otros usuarios y tests de autorización/privacidad.
-- **Incidencia activa huérfana tras desvinculación** — Desvincular el único reporte de una incidencia. *Mitigación:* validación en servicio que impide desvincular si es el único reporte o gestiona el cierre/reasignación atómica.
+- **Condiciones de carrera en reportes simultáneos** — Dos reportes concurrentes (incluso en distintas réplicas del backend) podrían crear dos incidencias normalizadas duplicadas o desajustar `reportCount`. *Mitigación:* exclusión mutua a nivel de base de datos (advisory lock / bloqueo pesimista o clave atómica de normalización) y actualización atómica del contador.
+- **Fuga de datos personales entre ciudadanos** — Exponer accidentalmente reportes de terceros en *"Mis incidencias"* o permitir asociar adjuntos a reportes ajenos. *Mitigación:* DTO específico para ciudadano que no incluye la colección de reportes de otros usuarios, validación de propiedad del `CitizenReport` al subir adjuntos (salvo `OPERATOR`/`ADMIN`) y tests de autorización/privacidad.
+- **Incidencia activa huérfana tras desvinculación** — Dos solicitudes concurrentes podrían desvincular los últimos reportes y dejar la incidencia origen sin reportes. *Mitigación:* bloqueo pesimista sobre la incidencia origen o operación condicional atómica en base de datos antes de mover el reporte.
 - **Múltiples incidencias activas coincidentes** — El motor de detección encuentra más de una incidencia activa en zona, ventana y categoría. *Mitigación:* aplicar un criterio determinista de desempate (por ejemplo, menor distancia geográfica y, en caso de empate, la más reciente).
 - **Re-asociación de adjuntos multimedia al desvincular** — Las fotografías del reporte deben seguir vinculadas al reporte original sin quedar huérfanas ni duplicarse innecesariamente al cambiar de incidencia. *Mitigación:* asociar los adjuntos al `CitizenReport` (o actualizar su referencia de incidencia de forma atómica al desvincular).
 

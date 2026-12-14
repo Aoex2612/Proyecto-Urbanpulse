@@ -18,6 +18,7 @@ Esta funcionalidad separa conceptualmente el **reporte ciudadano** de la **incid
 ## Requisitos funcionales (criterios de aceptación en EARS)
 ### Registro y unificación automática de reportes (H1, H2)
 - RF-1: CUANDO un ciudadano envía un nuevo reporte, EL SISTEMA registrará el reporte con su autor, texto descriptivo, coordenadas, fecha y fotografías asociadas.
+- RF-1b: CUANDO un usuario autenticado asocia un adjunto a un reporte específico (`reportId`), EL SISTEMA verificará que el usuario sea el autor de dicho reporte, salvo que posea rol `OPERATOR` o `ADMIN`; en caso contrario, EL SISTEMA rechazará la operación por falta de permisos.
 - RF-2: CUANDO se registra un nuevo reporte y existe una incidencia normalizada activa (no resuelta, cerrada ni rechazada) que coincide en zona, ventana temporal y categoría, EL SISTEMA vinculará automáticamente el reporte a dicha incidencia normalizada e incrementará su contador de reportes.
 - RF-3: SI no existe ninguna incidencia normalizada activa que coincida en zona, ventana temporal y categoría, ENTONCES EL SISTEMA creará una nueva incidencia normalizada identificada por su identificador público único y vinculará el reporte a ella.
 - RF-4: CUANDO un reporte se unifique automáticamente con una incidencia normalizada existente, EL SISTEMA emitirá un evento de auditoría registrando la unificación.
@@ -33,15 +34,15 @@ Esta funcionalidad separa conceptualmente el **reporte ciudadano** de la **incid
 - RF-10: CUANDO cambie el estado de una incidencia normalizada o se resuelva, EL SISTEMA notificará a todos los ciudadanos que tengan al menos un reporte vinculado a dicha incidencia.
 
 ## Requisitos no funcionales
-- **Privacidad:** Ningún ciudadano podrá acceder a información identificativa ni a evidencias aportadas por otros reportantes a través de las vistas de seguimiento o notificaciones.
-- **Trazabilidad:** Toda unificación automática, confirmación o desvinculación de reportes debe quedar registrada en el sistema de auditoría.
-- **Rendimiento:** La consulta de reportes vinculados a una incidencia normalizada debe estar siempre paginada.
+- **Privacidad:** Ningún ciudadano podrá acceder a información identificativa ni a evidencias aportadas por otros reportantes a través de las vistas de seguimiento o notificaciones, ni asociar adjuntos a reportes de terceros.
+- **Trazabilidad:** Toda unificación automática, confirmación o desvinculación de reportes debe quedar registrada en el sistema de auditoría. La migración de datos históricos en bases existentes debe preservar incidencias, contadores y la reasociación de adjuntos a su reporte correspondiente.
+- **Rendimiento y concurrencia:** La consulta de reportes vinculados a una incidencia normalizada debe estar siempre paginada. La exclusión mutua en la unificación y desvinculación debe garantizarse a nivel de base de datos para soportar despliegues con múltiples réplicas.
 
 ## Casos límite
 - **Incidencia previa cerrada, resuelta o rechazada:** Si llega un nuevo reporte que coincide en zona, ventana temporal y categoría con una incidencia que ya está resuelta, cerrada o rechazada, no se unificará con ella; se creará una nueva incidencia normalizada.
 - **Mismo ciudadano reportando dos veces:** Si un mismo ciudadano envía un segundo reporte sobre el mismo suceso, se registrará como un nuevo reporte vinculado a la incidencia normalizada; las notificaciones de cambio de estado deberán evitar duplicados por usuario para una misma incidencia.
-- **Último reporte desvinculado:** No se debe permitir dejar una incidencia normalizada activa sin ningún reporte vinculado (si se desvincula el único reporte, este pasa a una nueva incidencia o se gestiona el cierre de la original).
-- **Concurrencia:** Si dos ciudadanos reportan el mismo suceso simultáneamente, ambos reportes deben quedar vinculados a la misma incidencia normalizada sin perder ningún reporte ni desajustar el contador total.
+- **Último reporte desvinculado:** No se debe permitir dejar una incidencia normalizada activa sin ningún reporte vinculado (si se desvincula el único reporte, este pasa a una nueva incidencia o se gestiona el cierre de la original), protegiendo la operación frente a desvinculaciones concurrentes.
+- **Concurrencia:** Si dos ciudadanos reportan el mismo suceso simultáneamente (incluso en distintas réplicas del backend), ambos reportes deben quedar vinculados a la misma incidencia normalizada sin perder ningún reporte ni desajustar el contador total.
 
 ## Fuera de alcance
 _Lo que esta feature NO incluye, para evitar que crezca. Si algo se difiere, enlaza a dónde (roadmap/backlog)._
