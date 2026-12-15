@@ -453,6 +453,7 @@ describe('MyIncidentsPage', () => {
       expect(screen.getByText('Mi Reporte')).toBeInTheDocument();
     });
     expect(screen.getByText('Mi aviso personal del alcorque roto.')).toBeInTheDocument();
+    expect(screen.queryByText('Baldosa levantada con peligro de tropiezo.')).not.toBeInTheDocument();
     expect(screen.queryByText(/Reportes Ciudadanos Vinculados/i)).not.toBeInTheDocument();
     expect(screen.queryByText('Otro Ciudadano')).not.toBeInTheDocument();
     expect(incidentService.getIncidentAttachments).not.toHaveBeenCalled();

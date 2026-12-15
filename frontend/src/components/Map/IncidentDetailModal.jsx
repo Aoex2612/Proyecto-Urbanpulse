@@ -344,13 +344,15 @@ export default function IncidentDetailModal({
             </div>
           </section>
 
-          {/* Descripción Completa */}
-          <section className="incident-detail-section">
-            <h4 className="detail-section-heading">Descripción</h4>
-            <p className="detail-description-text">
-              {incident.description || 'Sin descripción detallada proporcionada.'}
-            </p>
-          </section>
+          {/* Descripción Completa (oculta en vista privada de "Mis incidencias") */}
+          {!citizenReport && (
+            <section className="incident-detail-section">
+              <h4 className="detail-section-heading">Descripción</h4>
+              <p className="detail-description-text">
+                {incident.description || 'Sin descripción detallada proporcionada.'}
+              </p>
+            </section>
+          )}
 
           {/* Reporte propio del ciudadano (vista privada de "Mis incidencias") */}
           {citizenReport && (
