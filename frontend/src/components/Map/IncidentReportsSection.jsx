@@ -93,7 +93,12 @@ export default function IncidentReportsSection({ incidentId }) {
     setBusyReportId(report.id);
     try {
       await incidentService.unlinkIncidentReport(incidentId, report.id);
-      await fetchReports(page);
+      const nextPage = reports.length === 1 && page > 0 ? page - 1 : page;
+      if (nextPage !== page) {
+        setPage(nextPage);
+      } else {
+        await fetchReports(page);
+      }
     } catch (err) {
       logger.error('Error al desvincular reporte', { operation: 'unlinkIncidentReport', error: err });
       setError(
