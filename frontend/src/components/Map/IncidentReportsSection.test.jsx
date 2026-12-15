@@ -127,4 +127,54 @@ describe('IncidentReportsSection', () => {
       ).toBeInTheDocument();
     });
   });
+
+  it('retrocede a la pagina anterior al desvincular el ultimo reporte de la ultima pagina', async () => {
+    incidentService.getIncidentReports
+      .mockResolvedValueOnce({
+        content: [pendingReport],
+        totalElements: 6,
+        totalPages: 2,
+        page: 0,
+        size: 5,
+      })
+      .mockResolvedValueOnce({
+        content: [{ ...pendingReport, id: 'report-6', reporterName: 'Ciudadano Seis' }],
+        totalElements: 6,
+        totalPages: 2,
+        page: 1,
+        size: 5,
+      })
+      .mockResolvedValueOnce({
+        content: [pendingReport],
+        totalElements: 5,
+        totalPages: 1,
+        page: 0,
+        size: 5,
+      });
+    incidentService.unlinkIncidentReport.mockResolvedValueOnce({ id: 'incident-2' });
+
+    render(<IncidentReportsSection incidentId="incident-1" />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Ciudadano Uno')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: /Siguiente/i }));
+
+    expect(await screen.findByText('Ciudadano Seis')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Desvincular' }));
+
+    await waitFor(() => {
+      expect(incidentService.unlinkIncidentReport).toHaveBeenCalledWith('incident-1', 'report-6');
+    });
+
+    await waitFor(() => {
+      expect(incidentService.getIncidentReports).toHaveBeenLastCalledWith('incident-1', {
+        page: 0,
+        size: 5,
+      });
+    });
+    expect(await screen.findByText('Ciudadano Uno')).toBeInTheDocument();
+  });
 });
