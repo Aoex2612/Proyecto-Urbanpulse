@@ -28,7 +28,7 @@ import java.util.UUID;
  * @version 1.0
  */
 @Repository
-public interface IncidenciaRepository extends JpaRepository<Incidencia, Long>, JpaSpecificationExecutor<Incidencia> {
+public interface IncidenciaRepository extends JpaRepository<Incidencia, Long>, JpaSpecificationExecutor<Incidencia>, IncidenciaRepositoryCustom {
 
     /**
      * Recupera todas las incidencias cuyo estado no se encuentre dentro de la coleccion de estados especificada.

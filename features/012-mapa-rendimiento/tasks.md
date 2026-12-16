@@ -10,10 +10,10 @@ _Checklist accionable derivada de `spec.md` y `plan.md` (replanificados y clarif
 - [ ] Validar contra los criterios de aceptación de `spec.md`.
 
 ## [ ] 02 · Consulta agregada por cuadrícula en `IncidenciaRepository` (Backend) — depende de 01 — RF: 1-4-6-9 RNF: 1-6-7
-- [ ] Crear `IncidenciaRepositoryCustom` e `IncidenciaRepositoryCustomImpl` usando JPA `CriteriaBuilder` con `FLOOR` estándar sobre `Double` (compatible con PostgreSQL 16 y H2), reutilizando `Specification<Incidencia>` (`bboxAndActive` + `IncidentSpecifications.build(criteria)`).
-- [ ] Proyectar en una sola `CriteriaQuery<Tuple>` por celda `(latBucket, lngBucket)`: `count`, `AVG(lat/lng)`, `MIN/MAX(lat/lng)`, `MAX(priorityRank)` (con `MEDIUM` por defecto para prioridades nulas) y `MIN(id)` para celdas aisladas (`count == 1`), normalizando tipos numéricos vía `Number`.
-- [ ] Extender `IncidenciaRepository` con `IncidenciaRepositoryCustom`.
-- [ ] Añadir prueba de integración obligatoria en H2 (`IncidenciaMapClusterRepositoryTest`, ejecutada siempre en `mvn test`) y prueba `@EnabledIfPostgresAvailable` verificando `FLOOR` en `GROUP BY`, múltiples celdas, prioridad nula, filtros por fecha/categoría y coincidencia exacta de la suma de contadores.
+- [x] Crear `IncidenciaRepositoryCustom` e `IncidenciaRepositoryCustomImpl` usando JPA `CriteriaBuilder` con `FLOOR` estándar sobre `Double` (compatible con PostgreSQL 16 y H2), reutilizando `Specification<Incidencia>` (`bboxAndActive` + `IncidentSpecifications.build(criteria)`). (`RF-1`, `RF-9`, `NFR-1`, `NFR-7`)
+- [x] Proyectar en una sola `CriteriaQuery<Tuple>` por celda `(latBucket, lngBucket)`: `count`, `AVG(lat/lng)`, `MIN/MAX(lat/lng)`, `MAX(priorityRank)` (con `MEDIUM` por defecto para prioridades nulas) y `MIN(id)` para celdas aisladas (`count == 1`), normalizando tipos numéricos vía `Number`. (`RF-1`, `RF-4`, `RF-6`, `NFR-6`, `NFR-7`)
+- [x] Extender `IncidenciaRepository` con `IncidenciaRepositoryCustom`. (`RF-1`, `NFR-7`)
+- [x] Añadir prueba de integración obligatoria en H2 (`IncidenciaMapClusterRepositoryTest`, ejecutada siempre en `mvn test`) y prueba `@EnabledIfPostgresAvailable` verificando `FLOOR` en `GROUP BY`, múltiples celdas, prioridad nula, filtros por fecha/categoría y coincidencia exacta de la suma de contadores. (`RF-1`, `RF-4`, `RF-6`, `RF-9`, `NFR-6`, `NFR-7`)
 - [ ] Validar contra los criterios de aceptación de `spec.md`.
 
 ## [ ] 03 · Servicio `getMapClustersV2` y endpoint `GET /api/v2/incidents/map/clusters` (Backend) — depende de 01, 02 — RF: 1-2-3-4-5-6-9-11-12 RNF: 1-4-6-7
