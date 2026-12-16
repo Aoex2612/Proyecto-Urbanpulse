@@ -1,50 +1,64 @@
-# ADR-11: Agrupación de marcadores del mapa con react-leaflet-cluster
+# ADR-11: Agrupación de marcadores del mapa en servidor por cuadrícula geográfica
 
-* Estado: propuesto
-* Fecha: 2026-11-26
-* Decisiones relacionadas: `docs/ADR/ADR-04-cartografia-interactiva-leaflet-openstreetmap.md` (cartografía interactiva con Leaflet y OpenStreetMap), ADR-12 (contrato de lectura de listados), Spec 012 (rendimiento del mapa de incidencias)
+* Estado: aceptado
+* Fecha: 2026-12-16 (propuesta inicial: 2026-11-26; revisado tras la entrada en vigor de la Spec 015 y la revisión `/sdd-clarify`)
+* Decisiones relacionadas: `docs/ADR/ADR-04-cartografia-interactiva-leaflet-openstreetmap.md` (cartografía interactiva con Leaflet y OpenStreetMap), `docs/ADR/ADR-12-contrato-de-lectura-de-listados-de-incidencias.md`, `docs/ADR/ADR-13-representacion-compacta-del-mapa-y-carga-por-lote-de-ciudadanos.md`, `docs/ADR/ADR-14-filtrado-del-mapa-sobre-el-contrato-ligero.md`, Spec 012 (rendimiento del mapa de incidencias), Spec 015 (paginación obligatoria y mapa por *Bounding Box*) y `docs/SWDD/DD-013-evolucion-arquitectonica-requisitos-finalizacion.md`.
 
 ## Contexto
 
-El mapa de incidencias representa un marcador y un popup del DOM por cada incidencia activa. Con el volumen objetivo de 5.000 incidencias, esto mantiene decenas de miles de nodos y provoca un deterioro severo del desplazamiento y del zoom. La auditoría `docs/issue-refactor-frontend.md` (hallazgos C1 y C2) demuestra que el coste dominante es la recreación de iconos en cada renderizado, seguido del número de marcadores y popups montados. La recreación de iconos se corrige con independencia de esta decisión (Spec 012), pero no reduce el DOM.
+La propuesta inicial de este ADR (2026-11-26) planteaba agrupar los marcadores únicamente en el cliente mediante `react-leaflet-cluster`. Sin embargo, tras completarse la **Spec 015** (`015-paginacion-obligatoria-y-mapa-bbox`) y el `DD-013`, el endpoint `GET /api/v2/incidents/map` impone paginación obligatoria por área visible (*Bounding Box*) con un tamaño máximo de **`size = 100`**.
 
-El `ADR-04-cartografia-interactiva-leaflet-openstreetmap.md` fijó Leaflet, `react-leaflet` 5 y teselas de OpenStreetMap como base cartográfica, con React 19 como framework cliente. La nueva decisión debe ser compatible con ese stack, preferiblemente declarativa, y no puede alterar el contrato de lectura del backend, que se aborda en el ADR-12 y en la Spec 013.
+Esto introduce un cuello de botella real en red y backend cuando el usuario aleja el mapa sobre toda Málaga (4.500 incidencias activas dentro del *Bounding Box*): agrupar en el navegador obligaría a descargar previamente **45 páginas HTTP secuenciales** (`page=0..44`) en cada desplazamiento o cambio de zoom, disparando la latencia a varios segundos y saturando el servidor antes siquiera de poder dibujar una agrupación.
+
+Al mismo tiempo, `constitution/tech-stack.md` exige compatibilidad entre PostgreSQL 16 (entorno real) y H2 en modo compatibilidad PostgreSQL (tests ágiles), prohibiendo introducir tipos propietarios de base de datos (como PostGIS) sin ADR dedicado, y `DD-013` exige que ningún endpoint de lectura masiva devuelva listas sin límite.
 
 ## Opciones consideradas
 
-* **Opción 1: `react-leaflet-cluster` `^4.1.3` con `leaflet.markercluster` `^1.5.3`.** Envoltorio declarativo sobre `leaflet.markercluster`. Declara compatibilidad exacta con React 19, `react-leaflet` 5, `@react-leaflet/core` 3 y Leaflet 1.9.
-* **Opción 2: `leaflet.markercluster` `^1.5.3` en modo imperativo.** API original de Leaflet gestionada manualmente mediante un componente auxiliar y `useMap`.
-* **Opción 3: `supercluster` `^9.1.0` con renderizado manual.** Cálculo de agrupaciones desacoplado del DOM de Leaflet y pintado con `CircleMarker`/`divIcon` propios.
-* **Opción 4: mantener el mapa sin agrupación.** Limitarse a cachear iconos, memoizar y reducir el popup.
+* **Opción 1 (Elegida): Agrupación en servidor por cuadrícula geográfica determinista (`GET /api/v2/incidents/map/clusters`) + marcadores individuales por *Bounding Box*.**
+  Una única consulta JPA Criteria (`GROUP BY FLOOR(latitude / cellLat), FLOOR(longitude / cellLng)`) sobre el mismo `Specification<Incidencia>` con RBAC de `IncidentSpecifications`, compatible con PostgreSQL y H2, acotada a un máximo de 144 celdas de cuadrícula. El cliente pinta directamente los clusters o marcadores recibidos sin instalar librerías de clustering.
+* **Opción 2 (Propuesta anterior, descartada): Clustering en cliente con `react-leaflet-cluster` `^4.1.3` (`leaflet.markercluster`).**
+  Resuelve el DOM pero exige descargar todas las páginas de 100 en 100 cuando el usuario aleja el mapa (45 peticiones secuenciales sobre Málaga), manteniendo una latencia inaceptable y alta carga sobre el backend.
+* **Opción 3: `supercluster` en cliente.**
+  Sufre exactamente el mismo problema de las 45 peticiones secuenciales impuestas por la paginación obligatoria de `015`.
+* **Opción 4: Clustering en servidor con PostGIS (`ST_ClusterDBSCAN` / `ST_SnapToGrid`).**
+  Introduce una extensión geográfica específica de PostgreSQL incompatible con H2 en los tests unitarios/integración rápidos y añade complejidad operativa innecesaria para el tamaño del dataset urbano de Málaga.
 
 ## Decisión tomada
 
-Optamos por la **Opción 1: `react-leaflet-cluster` `^4.1.3` con `leaflet.markercluster` `^1.5.3`**, envolviendo los marcadores en un grupo de agrupación con carga troceada, agrupación por proximidad y desagregación al nivel de detalle individual. `supercluster` `^9.1.0` queda documentado como alternativa de plan B.
+Adoptamos la **Opción 1: agrupación geográfica en servidor por cuadrícula determinista** a través del nuevo endpoint aditivo `GET /api/v2/incidents/map/clusters`, manteniendo intacto y sin cambios de contrato `GET /api/v2/incidents/map` (`015`).
 
-La configuración inicial parte de estos valores, ajustables tras la medición de la línea base:
+Reglas de diseño fijadas por esta decisión:
 
-* Activación de la agrupación cuando el número de incidencias representables supere 500.
-* `chunkedLoading` activado para no bloquear el hilo principal al procesar miles de marcadores.
-* Radio de agrupación y nivel de desagregación calibrados con la densidad urbana de Málaga, sin fijarlos en este ADR.
-* Iconos de agrupación con contador y color de severidad predominante.
-* Si el perfilado con 5.000 incidencias no alcanza los umbrales de la Spec 012, se evaluará la Opción 3 (`supercluster`) como plan B, manteniendo el mismo comportamiento de interfaz.
+1. **Contrato acotado y aditivo (`GET /api/v2/incidents/map/clusters`):**
+   - Protegido por la regla existente `/api/v2/incidents/** -> authenticated()` en `SecurityConfig` (HTTP 401 sin sesión).
+   - Exige `minLat`, `maxLat`, `minLng`, `maxLng` (mismas validaciones que `015`, HTTP 400 si faltan o son inválidos) y `zoom` (entero `[0, 22]`, por defecto `13`, HTTP 400 si fuera de rango), aceptando todos los filtros RBAC existentes (`text`, `category`, `start`, `end`, `status`, `district`, `priority`, `departmentId`, `unassignedDepartment`).
+   - Devuelve `IncidentMapClustersResponseV2` con `{ mode: "CLUSTERS" | "MARKERS", totalElements, clusters: List<MapClusterResponseV2>, incidents: List<IncidentMapResponseV2>, truncated: boolean }`, sin PII ni colecciones pesadas.
+2. **Umbral de activación y comportamiento al acercar el zoom:**
+   - Si `totalElements <= 50` (a cualquier zoom): `mode = "MARKERS"`, devuelve directamente los marcadores ligeros (`incidents[]`, ≤ 50 elementos) sin agrupar.
+   - Si `totalElements > 50` y `zoom < 19` (el mapa aún permite acercar más): `mode = "CLUSTERS"`, sigue agrupando en base de datos mediante cuadrícula determinista con casillas cada vez más finas conforme crece el zoom.
+   - Si `zoom >= 19` (zoom máximo estándar de OpenStreetMap) y `totalElements > 50`: `mode = "MARKERS"`, devuelve una ventana acotada de hasta 100 marcadores individuales más recientes (`truncated = totalElements > 100`, avisando discretamente en la UI si `truncated` es `true`), preservando el principio de `DD-013` de no devolver listas sin límite.
+3. **Cuadrícula determinista y cota máxima de celdas:**
+   - El tamaño de casilla base depende únicamente del `zoom` (`zoomStep = 180.0 / 2^(zoom + 1)`), clasificando cada incidencia mediante `FLOOR(latitude / cellLat)` y `FLOOR(longitude / cellLng)`. Al depender solo del `zoom`, arrastrar el mapa no hace «saltar» las fronteras de las casillas.
+   - Para proteger al servidor y garantizar el techo de `≤ 1.000` nodos DOM ante combinaciones extremas de `zoom` alto y *Bounding Box* gigantesco, se aplica una cota superior de rejilla (`MAX_GRID_DIVISIONS = 12`, garantizando un máximo de 144 celdas agrupadas por respuesta).
+4. **Reglas semánticas de cada celda:**
+   - Celdas con `count >= 2` → se devuelven en `clusters[]` con centroide (`AVG(lat)`, `AVG(lng)`), `count`, prioridad más alta (`CRITICAL > HIGH > MEDIUM > LOW`, con `MEDIUM` por defecto si falta) y caja geográfica real (`minLat`, `maxLat`, `minLng`, `maxLng`) para hacer `fitBounds` al pulsar el grupo (o `flyTo` si `min == max`).
+   - Celdas con `count == 1` → se resuelven en una única consulta por lote (`findAllById`) y se devuelven en `incidents[]` como marcadores individuales; nunca existe una agrupación de 1 sola incidencia.
+5. **Sin librería externa de clustering en frontend:**
+   - Se descarta añadir `react-leaflet-cluster` / `leaflet.markercluster`. Los clusters recibidos del servidor se pintan como marcadores Leaflet ligeros con `L.divIcon` personalizado en caché acotada (contador + símbolo/clase de prioridad máxima + `aria-label`).
+   - Para el caso límite de varias incidencias con coordenadas exactamente idénticas al mostrarse individuales, se aplica en el cliente un pequeño desplazamiento radial determinista en pantalla sin alterar las coordenadas reales.
+   - El cliente cancela consultas anteriores en vuelo mediante `AbortController` al mover el mapa, hacer zoom o cambiar filtros, y envía también el rango del filtro temporal rápido (`MapDateFilter`) intersecado con la barra avanzada como `start`/`end`.
 
 ## Razón / Por qué se tomó la decisión
 
-* **Compatibilidad exacta con el stack vigente:** los peers declarados por `react-leaflet-cluster` 4.1.3 coinciden con React 19, `react-leaflet` 5 y Leaflet 1.9, por lo que no obliga a degradar ni a sustituir la base fijada en el ADR-04.
-* **Integración declarativa:** permite seguir usando componentes de React dentro del árbol del mapa y reduce el código de ciclo de vida frente a la API imperativa de `leaflet.markercluster`.
-* **Menor coste de mantenimiento y de revisión:** el comportamiento de agrupación queda concentrado en un envoltorio con una API conocida, en lugar de repartirse entre hooks, eventos y limpieza manual de capas.
-* **Carga troceada:** `chunkedLoading` evita que el procesamiento inicial de miles de marcadores bloquee la interacción, que es el objetivo principal de la Spec 012.
-* **Sin impacto en backend:** la agrupación es una decisión de presentación; no requiere endpoint ni cambio de contrato.
-* **La caché de iconos no es una alternativa:** es un requisito previo e independiente. Sin ella, cada renderizado seguiría recreando los iconos de todos los marcadores, estén agrupados o no.
+* **Resuelve el cuello de botella real de red y backend:** reduce la vista alejada de Málaga de ~45 peticiones HTTP secuenciales (~933 KB, varios segundos) a **1 sola petición** (~5–15 KB, < 50 ms).
+* **Resuelve igualmente el cuello de botella de DOM en el cliente:** el navegador solo renderiza unas pocas decenas de clusters en zoom alejado en lugar de 4.500 marcadores, eliminando además la necesidad de instalar y mantener una dependencia externa de clustering sobre React 19 / `react-leaflet` 5.
+* **Compatible 100 % con `015`, `DD-013`, PostgreSQL y H2:** no rompe ningún endpoint existente, garantiza respuestas estrictamente acotadas, reutiliza `IncidentSpecifications` (mismo RBAC y filtros sin duplicación) y usa únicamente expresiones estándar de JPA Criteria + `FLOOR` sobre los campos `Double` de `Incidencia`, soportadas tanto en PostgreSQL 16 como en H2.
+* **Contadores exactos en cualquier zoom:** al evaluar todos los filtros (incluido el rango temporal de `MapDateFilter`) en el servidor antes de agrupar, el total visible y la suma de los contadores de clusters coinciden siempre con el total filtrado real.
 
 ## Consecuencias
 
-* **Positivo:** reducción drástica de los nodos del DOM en zoom bajo, mejora del desplazamiento y del zoom, y conservación de la navegación individual al acercarse.
-* **Negativo:** se añade una dependencia de terceros y peso al paquete del mapa; los iconos de agrupación requieren estilos y revisión visual propios; el DOM de las agrupaciones sigue existiendo y debe medirse.
-* **Negativo:** `react-leaflet-cluster` debe mantener la compatibilidad con React 19 y `react-leaflet` 5; una actualización incompatible obligaría a la Opción 2 o a la Opción 3.
-* **Neutral / trade-off DOM frente a payload:** la agrupación reduce drásticamente los nodos del DOM, pero **no reduce el payload ni la latencia de red**. Esa mejora depende del endpoint ligero de mapa y de la paginación del ADR-12 y de la Spec 013. Medir solo el DOM ocultaría el coste de los 4,55 MiB que siguen viajando.
-* **Neutral:** las pruebas del mapa deberán simular el entorno de Leaflet y verificar la agrupación con un conjunto pequeño de incidencias.
-* **Riesgo:** si el rendimiento no alcanza el umbral con 5.000 incidencias, se sustituirá por `supercluster` sin cambiar el comportamiento observable definido en la Spec 012.
-* **Seguridad y privacidad:** sin impacto directo; la agrupación no altera los datos recibidos.
-* **Accesibilidad:** las agrupaciones deben exponer un nombre comprensible y no depender solo del color; se validará junto con la Spec 014.
+* **Positivo:** caída drástica de latencia, tráfico de red, carga de CPU en servidor y nodos DOM en cliente; cero dependencias nuevas en `frontend/package.json`; arquitectura lista para escalar a decenas de miles de incidencias.
+* **Negativo:** introduce un nuevo endpoint read-only, dos DTOs v2 (`MapClusterResponseV2`, `IncidentMapClustersResponseV2`), un mapper dedicado (`IncidentMapClusterMapperV2`) y una consulta Criteria custom en `IncidenciaRepository`, que deben cubrirse con tests unitarios, de controlador, de integración H2 (obligatorio) y con PostgreSQL (`@EnabledIfPostgresAvailable`).
+* **Neutral:** la calibración fina de la fórmula de tamaño de celda por `zoom` (`zoomStep` y `MAX_GRID_DIVISIONS`) podrá ajustarse tras la primera medición real en Málaga manteniéndose dentro del techo de 1.000 nodos DOM y registrándolo en `docs/rendimiento/experimento-4-baseline-frontend.md`. Asimismo, `GET /api/v2/incidents/map` se conserva intacto en esta entrega por compatibilidad con la Spec 015 y queda anotado como candidato a deprecación/retirada en una versión futura una vez consolidado `/api/v2/incidents/map/clusters`.
+* **Seguridad y privacidad:** se mantiene el blindaje de `ADR-12`, `ADR-13` y `ADR-14`; la respuesta de clusters y marcadores aislados no incluye `citizenEmail`, `description` ni colecciones derivadas, exige autenticación JWT y respeta el control RBAC de filtros internos.
+* **Accesibilidad:** cada cluster incluye contador numérico, símbolo/borde diferenciador por prioridad (no dependiente solo del color) y `aria-label` descriptivo; la armonización visual global y el modo oscuro transversal se completarán en la Spec 014.
