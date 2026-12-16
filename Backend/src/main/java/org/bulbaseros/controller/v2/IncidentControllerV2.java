@@ -8,6 +8,7 @@ import org.bulbaseros.dto.UpdateIncidentStatusRequest;
 import org.bulbaseros.dto.external.IncidentExternalContextResponse;
 import org.bulbaseros.dto.v2.AttachmentResponseV2;
 import org.bulbaseros.dto.v2.IncidentAssetResponseV2;
+import org.bulbaseros.dto.v2.IncidentMapClustersResponseV2;
 import org.bulbaseros.dto.v2.IncidentMapResponseV2;
 import org.bulbaseros.dto.v2.IncidentResponseV2;
 import org.bulbaseros.dto.v2.IncidentStatusResponseV2;
@@ -163,19 +164,85 @@ public class IncidentControllerV2 {
             @RequestParam(value = "departmentId", required = false) UUID departmentId,
             @RequestParam(value = "unassignedDepartment", defaultValue = "false") boolean unassignedDepartment,
             Authentication authentication) {
-        EstadoIncidencia status = null;
-        if (statusStr != null && !statusStr.isBlank()) {
-            try {
-                status = EstadoIncidencia.valueOf(statusStr.trim().toUpperCase());
-            } catch (IllegalArgumentException e) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Estado de incidencia no valido: " + statusStr);
-            }
-        }
+        EstadoIncidencia status = parseStatusParam(statusStr);
 
         String userEmail = authentication != null ? authentication.getName() : null;
         return ResponseEntity.ok(incidentService.getActiveIncidentsMapV2(
                 minLat, maxLat, minLng, maxLng, page, size,
                 text, category, start, end, status, district, priority, departmentId, unassignedDepartment, userEmail));
+    }
+
+    /**
+     * Recupera en una unica peticion acotada las agrupaciones geograficas ({@code CLUSTERS})
+     * o los marcadores individuales ligeros ({@code MARKERS}) del mapa v2 dentro del area visible
+     * y del nivel de zoom indicados.
+     * <p>
+     * Mantiene intacto el contrato paginado de {@code GET /api/v2/incidents/map} y aplica los mismos
+     * filtros opcionales y reglas RBAC sobre el usuario autenticado. Cuando existen mas de 50 incidencias
+     * con {@code zoom < 19}, agrupa en servidor en un maximo de 144 celdas y devuelve las incidencias
+     * aisladas ({@code count == 1}) como marcadores individuales; con {@code <= 50} o {@code zoom >= 19}
+     * responde en modo {@code MARKERS} (acotado a 100 elementos en zoom maximo). Nunca incluye PII ni
+     * colecciones pesadas.
+     * </p>
+     *
+     * @param minLat               Latitud minima del area visible (obligatoria, {@code [-90, 90]}).
+     * @param maxLat               Latitud maxima del area visible (obligatoria, {@code [-90, 90]}).
+     * @param minLng               Longitud minima del area visible (obligatoria, {@code [-180, 180]}).
+     * @param maxLng               Longitud maxima del area visible (obligatoria, {@code [-180, 180]}).
+     * @param zoom                 Nivel de zoom del mapa en {@code [0, 22]} (opcional, por defecto {@code 13}).
+     * @param text                 Texto libre sobre titulo o descripcion (opcional).
+     * @param category             Categoria tematica de la incidencia (opcional).
+     * @param start                Fecha inicial del rango de creacion (opcional).
+     * @param end                  Fecha final del rango de creacion (opcional).
+     * @param statusStr            Estado de triaje como texto (opcional, ignorado sin acceso interno).
+     * @param district             Distrito municipal de la incidencia (opcional).
+     * @param priority             Prioridad tecnica de la incidencia (opcional, ignorada sin acceso interno).
+     * @param departmentId         Identificador publico UUID del departamento (opcional, ignorado sin acceso interno).
+     * @param unassignedDepartment {@code true} para incidencias sin departamento activo (opcional).
+     * @param authentication       Contexto de autenticacion del usuario.
+     * @return {@link ResponseEntity} con {@link IncidentMapClustersResponseV2} agrupado o individual.
+     * @throws ResponseStatusException con HTTP 400 si el Bounding Box, el zoom o el estado son invalidos.
+     */
+    @GetMapping("/map/clusters")
+    public ResponseEntity<IncidentMapClustersResponseV2> getMapClusters(
+            @RequestParam(value = "minLat", required = false) Double minLat,
+            @RequestParam(value = "maxLat", required = false) Double maxLat,
+            @RequestParam(value = "minLng", required = false) Double minLng,
+            @RequestParam(value = "maxLng", required = false) Double maxLng,
+            @RequestParam(value = "zoom", required = false) Integer zoom,
+            @RequestParam(value = "text", required = false) String text,
+            @RequestParam(value = "category", required = false) String category,
+            @RequestParam(value = "start", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime start,
+            @RequestParam(value = "end", required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) OffsetDateTime end,
+            @RequestParam(value = "status", required = false) String statusStr,
+            @RequestParam(value = "district", required = false) String district,
+            @RequestParam(value = "priority", required = false) PrioridadIncidencia priority,
+            @RequestParam(value = "departmentId", required = false) UUID departmentId,
+            @RequestParam(value = "unassignedDepartment", defaultValue = "false") boolean unassignedDepartment,
+            Authentication authentication) {
+        EstadoIncidencia status = parseStatusParam(statusStr);
+        String userEmail = authentication != null ? authentication.getName() : null;
+        return ResponseEntity.ok(incidentService.getMapClustersV2(
+                minLat, maxLat, minLng, maxLng, zoom,
+                text, category, start, end, status, district, priority, departmentId, unassignedDepartment, userEmail));
+    }
+
+    /**
+     * Convierte el parametro de texto {@code status} al enum {@link EstadoIncidencia}.
+     *
+     * @param statusStr Texto recibido en la peticion (puede ser nulo o en blanco).
+     * @return Estado resuelto o {@code null} si no se indico ninguno.
+     * @throws ResponseStatusException con HTTP 400 si el valor no corresponde a ningun estado valido.
+     */
+    private EstadoIncidencia parseStatusParam(String statusStr) {
+        if (statusStr == null || statusStr.isBlank()) {
+            return null;
+        }
+        try {
+            return EstadoIncidencia.valueOf(statusStr.trim().toUpperCase());
+        } catch (IllegalArgumentException e) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Estado de incidencia no valido: " + statusStr);
+        }
     }
 
     /**

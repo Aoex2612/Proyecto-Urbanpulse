@@ -6,8 +6,10 @@ import org.bulbaseros.dto.PageResponse;
 import org.bulbaseros.dto.external.EmtBlock;
 import org.bulbaseros.dto.external.IncidentExternalContextResponse;
 import org.bulbaseros.dto.external.WeatherSnapshot;
+import org.bulbaseros.dto.v2.IncidentMapClustersResponseV2;
 import org.bulbaseros.dto.v2.IncidentMapResponseV2;
 import org.bulbaseros.dto.v2.IncidentResponseV2;
+import org.bulbaseros.dto.v2.MapClusterResponseV2;
 import org.bulbaseros.entity.EstadoIncidencia;
 import org.bulbaseros.entity.PrioridadIncidencia;
 import org.bulbaseros.exception.IncidentNotFoundException;
@@ -589,5 +591,92 @@ class IncidentControllerV2Test {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400))
                 .andExpect(jsonPath("$.message").value("El parametro size debe estar entre 1 y 100"));
+    }
+
+    @Test
+    @WithMockUser(username = "ciudadano@malaga.es", roles = "CITIZEN")
+    @DisplayName("GET /api/v2/incidents/map/clusters debe retornar 200 con clusters y marcadores ligeros sin PII")
+    void getMapClusters_authenticated_shouldReturn200WithClustersAndMarkers() throws Exception {
+        MapClusterResponseV2 cluster = MapClusterResponseV2.builder()
+                .latitude(36.7213)
+                .longitude(-4.4214)
+                .count(18L)
+                .maxPriority("CRITICAL")
+                .minLat(36.715)
+                .maxLat(36.725)
+                .minLng(-4.425)
+                .maxLng(-4.415)
+                .build();
+        IncidentMapResponseV2 singleIncident = IncidentMapResponseV2.builder()
+                .id("L1sO4F7a9b2e4c3d8e5f6a7b")
+                .title("Farola aislada")
+                .category("AL")
+                .latitude(36.731)
+                .longitude(-4.431)
+                .status("R")
+                .priority("M")
+                .createdAt("2026-12-16")
+                .build();
+        IncidentMapClustersResponseV2 response = IncidentMapClustersResponseV2.builder()
+                .mode("CLUSTERS")
+                .totalElements(19L)
+                .clusters(List.of(cluster))
+                .incidents(List.of(singleIncident))
+                .truncated(false)
+                .build();
+
+        when(incidentService.getMapClustersV2(
+                eq(36.6), eq(36.8), eq(-4.5), eq(-4.3), eq(13),
+                any(), any(), any(), any(), any(), any(), any(), any(), eq(false), eq("ciudadano@malaga.es")))
+                .thenReturn(response);
+
+        mockMvc.perform(get("/api/v2/incidents/map/clusters")
+                        .param("minLat", "36.6")
+                        .param("maxLat", "36.8")
+                        .param("minLng", "-4.5")
+                        .param("maxLng", "-4.3")
+                        .param("zoom", "13"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.mode").value("CLUSTERS"))
+                .andExpect(jsonPath("$.totalElements").value(19))
+                .andExpect(jsonPath("$.truncated").value(false))
+                .andExpect(jsonPath("$.clusters[0].count").value(18))
+                .andExpect(jsonPath("$.clusters[0].maxPriority").value("CRITICAL"))
+                .andExpect(jsonPath("$.incidents[0].id").value("L1sO4F7a9b2e4c3d8e5f6a7b"))
+                .andExpect(jsonPath("$.incidents[0].citizenEmail").doesNotExist())
+                .andExpect(jsonPath("$.incidents[0].description").doesNotExist());
+    }
+
+    @Test
+    @WithMockUser(username = "ciudadano@malaga.es", roles = "CITIZEN")
+    @DisplayName("GET /api/v2/incidents/map/clusters con parametros invalidos debe retornar 400")
+    void getMapClusters_invalidParams_shouldReturn400() throws Exception {
+        when(incidentService.getMapClustersV2(
+                eq(36.6), eq(36.8), eq(-4.5), eq(-4.3), eq(25),
+                any(), any(), any(), any(), any(), any(), any(), any(), eq(false), eq("ciudadano@malaga.es")))
+                .thenThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "El parametro zoom debe estar entre 0 y 22"));
+
+        mockMvc.perform(get("/api/v2/incidents/map/clusters")
+                        .param("minLat", "36.6")
+                        .param("maxLat", "36.8")
+                        .param("minLng", "-4.5")
+                        .param("maxLng", "-4.3")
+                        .param("zoom", "25"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.message").value("El parametro zoom debe estar entre 0 y 22"));
+    }
+
+    @Test
+    @DisplayName("GET /api/v2/incidents/map/clusters sin autenticacion debe retornar 401")
+    void getMapClusters_unauthenticated_shouldReturn401() throws Exception {
+        mockMvc.perform(get("/api/v2/incidents/map/clusters")
+                        .param("minLat", "36.6")
+                        .param("maxLat", "36.8")
+                        .param("minLng", "-4.5")
+                        .param("maxLng", "-4.3")
+                        .param("zoom", "13"))
+                .andExpect(status().isUnauthorized());
     }
 }
