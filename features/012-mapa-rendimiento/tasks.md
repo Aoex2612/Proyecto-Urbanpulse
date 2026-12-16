@@ -23,10 +23,10 @@ _Checklist accionable derivada de `spec.md` y `plan.md` (replanificados y clarif
 - [ ] Validar contra los criterios de aceptación de `spec.md`.
 
 ## [ ] 04 · Caché de iconos y utilidades puras de fechas y agrupaciones (Frontend) — RF: 4-5-6-7-9-13-14
-- [ ] Implementar caché de módulo (`Map`) y `clearColoredMarkerIconCache()` en `frontend/src/utils/leafletIcons.js`, y exportar `SELECTED_LOCATION_MARKER_COLOR` y `MAP_MAX_ZOOM = 19` en `frontend/src/components/Map/mapConstants.js`.
-- [ ] Añadir `resolveDateFilterBounds(dateFilter, referenceDate)` (UTC consistente) y `combineDateRanges(quickRange, advancedRange)` (intersección y detección de `isInvalidRange`) en `frontend/src/utils/dateUtils.js` manteniendo `filterIncidentsByDate`.
-- [ ] Crear `frontend/src/components/Map/mapClusterUtils.js` con `filterValidMapIncidents`, `filterValidMapClusters` (descarta `count < 2`), `getClusterPriorityMeta`, `createClusterMarkerIcon` (caché FIFO acotada a 200 entradas, contador + símbolo/clase no dependiente solo del color + `aria-label`) y `spreadCoincidentMarkers` (despliegue radial ligero para coordenadas idénticas sin mutar datos).
-- [ ] Añadir pruebas unitarias en `leafletIcons.test.js`, `dateUtils.test.js` y `mapClusterUtils.test.js`.
+- [x] Implementar caché de módulo (`Map`) y `clearColoredMarkerIconCache()` en `frontend/src/utils/leafletIcons.js`, y exportar `SELECTED_LOCATION_MARKER_COLOR` y `MAP_MAX_ZOOM = 19` en `frontend/src/components/Map/mapConstants.js`.
+- [x] Añadir `resolveDateFilterBounds(dateFilter, referenceDate)` (UTC consistente) y `combineDateRanges(quickRange, advancedRange)` (intersección y detección de `isInvalidRange`) en `frontend/src/utils/dateUtils.js` manteniendo `filterIncidentsByDate`.
+- [x] Crear `frontend/src/components/Map/mapClusterUtils.js` con `filterValidMapIncidents`, `filterValidMapClusters` (descarta `count < 2`), `getClusterPriorityMeta`, `createClusterMarkerIcon` (caché FIFO acotada a 200 entradas, contador + símbolo/clase no dependiente solo del color + `aria-label`) y `spreadCoincidentMarkers` (despliegue radial ligero para coordenadas idénticas sin mutar datos).
+- [x] Añadir pruebas unitarias en `leafletIcons.test.js`, `dateUtils.test.js` y `mapClusterUtils.test.js`.
 - [ ] Validar contra los criterios de aceptación de `spec.md`.
 
 ## [ ] 05 · Cliente `getMapClusters` con `AbortController` y orquestación en `MapPage` (Frontend) — depende de 03, 04 — RF: 1-9-10-15-16-20-21 RNF: 6
