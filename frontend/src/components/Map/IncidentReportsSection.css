@@ -1,0 +1,139 @@
+/**
+ * @fileoverview Estilos de la seccion de reportes ciudadanos vinculados a una incidencia.
+ */
+
+.incident-reports-section {
+  margin-top: 1.25rem;
+  padding: 1rem;
+  border: 1px solid #d7dde5;
+  border-radius: 10px;
+  background-color: #f8fafc;
+}
+
+.incident-reports-status,
+.incident-reports-error {
+  margin: 0.5rem 0;
+  font-size: 0.9rem;
+}
+
+.incident-reports-error {
+  color: #b42318;
+}
+
+.incident-reports-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  margin: 0.75rem 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.incident-report-item {
+  padding: 0.75rem;
+  border: 1px solid #e2e8f0;
+  border-radius: 8px;
+  background-color: #ffffff;
+}
+
+.incident-report-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+}
+
+.incident-report-header time {
+  margin-left: auto;
+  color: #475569;
+  font-size: 0.8rem;
+}
+
+.report-review-badge {
+  padding: 0.1rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.review-pending {
+  background-color: #fef3c7;
+  color: #92400e;
+}
+
+.review-confirmed {
+  background-color: #dcfce7;
+  color: #166534;
+}
+
+.incident-report-description {
+  margin: 0.5rem 0;
+  font-size: 0.9rem;
+  color: #1e293b;
+}
+
+.incident-report-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  font-size: 0.8rem;
+  color: #475569;
+}
+
+.incident-report-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.incident-report-attachments img {
+  width: 72px;
+  height: 72px;
+  border-radius: 6px;
+  object-fit: cover;
+  border: 1px solid #cbd5e1;
+}
+
+.incident-report-actions {
+  display: flex;
+  gap: 0.5rem;
+  margin-top: 0.75rem;
+}
+
+.btn-report-confirm,
+.btn-report-unlink {
+  padding: 0.35rem 0.75rem;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  font-size: 0.8rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-report-confirm {
+  background-color: #166534;
+  color: #ffffff;
+}
+
+.btn-report-unlink {
+  background-color: #ffffff;
+  border-color: #b42318;
+  color: #b42318;
+}
+
+.btn-report-confirm:disabled,
+.btn-report-unlink:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.incident-reports-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  margin-top: 0.75rem;
+  font-size: 0.85rem;
+}

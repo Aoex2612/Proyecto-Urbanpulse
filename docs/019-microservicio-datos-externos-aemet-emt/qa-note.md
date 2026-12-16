@@ -5,7 +5,7 @@
 
 La implementación de la Feature 019 cumple con todos los requisitos funcionales (`RF-1` a `RF-10`), requisitos no funcionales, casos límite y criterios de aceptación de [spec.md](../../features/019-microservicio-datos-externos-aemet-emt/spec.md), así como con la arquitectura definida en [ADR-15](../ADR/ADR-15-microservicio-datos-externos-aemet-emt.md) y el issue #103 (microservicio independiente con MongoDB y tareas programadas).
 
-- **`external-data-service`:** 47 tests ejecutados, 0 fallos, 0 errores, 5 omitidos (integración MongoDB/Testcontainers).
+- **`external-data-service`:** 48 tests ejecutados, 0 fallos, 0 errores, 0 omitidos (con MongoDB levantado).
 - **`Backend`:** 794 tests ejecutados, 0 fallos, 0 errores, 0 omitidos (con PostgreSQL levantado).
 - **`frontend`:** `eslint .` sin errores y 343 tests en verde (39 archivos).
 
@@ -60,8 +60,11 @@ La implementación de la Feature 019 cumple con todos los requisitos funcionales
    ```bash
    docker compose up -d postgres external-mongo
    ```
-2. **Arrancar el microservicio de datos externos** (con `AEMET_API_KEY` configurada en `.env` o variable de entorno):
+2. **Arrancar el microservicio de datos externos** exportando la clave real de AEMET en la variable de entorno `AEMET_API_KEY` (nunca en el repositorio):
    ```bash
+   # PowerShell
+   $env:AEMET_API_KEY='<clave>'
+   $env:JAVA_TOOL_OPTIONS='-Djavax.net.ssl.trustStoreType=WINDOWS-ROOT'  # certificados de EMT en Windows
    cd external-data-service
    mvn spring-boot:run
    ```
@@ -73,3 +76,13 @@ La implementación de la Feature 019 cumple con todos los requisitos funcionales
 4. **Verificar en la aplicación:**
    - Abrir una incidencia en Málaga en el mapa y comprobar que en el modal de detalle aparece la tarjeta de contexto externo con meteorología de AEMET, barrio/distrito y paradas de autobús de EMT cercanas (radio de 1 km).
    - Detener `external-data-service` y recargar el detalle de una incidencia: comprobar que la incidencia sigue abriéndose con normalidad mostrando el contexto vacío (degradación controlada).
+
+---
+
+## 5. Notas de validación con servicios reales
+
+- **AEMET (`AEMET_API_KEY`):** sin clave válida la API responde `401` y el servicio conserva la última predicción disponible (queda vacía). Con clave válida se ingieren predicciones horarias reales. AEMET limita peticiones y puede devolver `429` si se consulta en bucle; el reintento programado (cada hora) lo resuelve sin intervención. La clave se inyecta por variable de entorno y **no se versiona**.
+- **Formato de AEMET:** la API real devuelve series por hora (`prediccion.dia[].temperatura[]`, `precipitacion[]`, `estadoCielo[]`, `vientoAndRachaMax[]`), no `hora[]`. El parser se adaptó a este formato (commit `1cbfbb2`).
+- **EMT – certificados:** en Windows es necesario `JAVA_TOOL_OPTIONS=-Djavax.net.ssl.trustStoreType=WINDOWS-ROOT` para evitar `PKIX path building failed` contra `datosabiertos.malaga.eu`.
+- **EMT – llegadas:** el endpoint no oficial (`GetEstimacionesByStopCode`) devuelve `404`, por lo que las paradas se muestran con la lista de llegadas vacía ("Sin llegadas próximas") en lugar de ocultarse.
+- **Geocodificación inversa:** `datosabiertos.malaga.eu` puede devolver `409/503`; el Backend cae a Nominatim, de modo que el distrito puede quedar vacío aunque el barrio se resuelva.

@@ -98,6 +98,8 @@ class IncidentMapClustersServiceTest {
                 new StatusChangeMapperV2(),
                 departamentoRepository,
                 mapMapperV2,
+                null,
+                null,
                 clusterMapperV2
         );
     }

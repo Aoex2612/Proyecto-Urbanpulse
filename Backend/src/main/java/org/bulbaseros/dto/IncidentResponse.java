@@ -100,6 +100,16 @@ public class IncidentResponse {
     private String neighborhood;
 
     /**
+     * Numero total de reportes ciudadanos consolidados en la incidencia normalizada.
+     */
+    private Integer reportCount;
+
+    /**
+     * Identificador publico del reporte ciudadano creado por el solicitante al dar de alta la incidencia.
+     */
+    private String citizenReportId;
+
+    /**
      * Lista de asignaciones activas vinculadas a la incidencia (departamentos y tecnicos).
      */
     private List<AssignmentResponse> assignments;
@@ -504,6 +514,42 @@ public class IncidentResponse {
      */
     public void setNeighborhood(String neighborhood) {
         this.neighborhood = neighborhood;
+    }
+
+    /**
+     * Obtiene el numero total de reportes ciudadanos consolidados.
+     *
+     * @return Numero de reportes, o {@code null} si no se ha resuelto.
+     */
+    public Integer getReportCount() {
+        return reportCount;
+    }
+
+    /**
+     * Establece el numero total de reportes ciudadanos consolidados.
+     *
+     * @param reportCount Numero de reportes.
+     */
+    public void setReportCount(Integer reportCount) {
+        this.reportCount = reportCount;
+    }
+
+    /**
+     * Obtiene el identificador publico del reporte propio creado en el alta.
+     *
+     * @return UUID del reporte como {@link String}, o {@code null}.
+     */
+    public String getCitizenReportId() {
+        return citizenReportId;
+    }
+
+    /**
+     * Establece el identificador publico del reporte propio creado en el alta.
+     *
+     * @param citizenReportId UUID del reporte como {@link String}.
+     */
+    public void setCitizenReportId(String citizenReportId) {
+        this.citizenReportId = citizenReportId;
     }
 
     /**

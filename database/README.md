@@ -32,11 +32,22 @@ Proyecto-Urbanpulse/
 ├── database/
 │   ├── init/
 │   │   └── diagramUrbanPulse.sql   # Tablas, restricciones CHECK, Foreign Keys, índices, triggers y seed
+│   ├── migrations/
+│   │   └── V017__unificacion_reportes_ciudadanos.sql   # Migración idempotente para bases existentes
 │   └── README.md                   # Esta documentación
 └── docker-compose.yml              # Orquestación del servicio PostgreSQL
 ```
 
 > **Nota:** Todo fichero `.sql` dentro de `database/init/` se ejecuta automáticamente la **primera vez** que se inicializa el contenedor y se crea el volumen persistente. Si la base de datos ya existe en el volumen `postgres_data`, el script no se re-ejecuta a menos que se resetee el volumen.
+
+### Migraciones sobre una base de datos existente
+
+Los scripts de `database/migrations/` son idempotentes y se aplican manualmente sobre una base ya creada (por ejemplo, tras actualizar el backend). Para aplicar la migración de la feature 017:
+
+```bash
+docker exec -i db_postgres psql -U admin -d urban_pulse_db < database/migrations/V017__unificacion_reportes_ciudadanos.sql
+```
+
 
 ---
 
