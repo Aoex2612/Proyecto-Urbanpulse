@@ -3,6 +3,7 @@ import incidentService, {
   searchIncidents,
   getMyIncidents,
   getMapIncidents,
+  getMapClusters,
   getIncidentsPage,
   normalizeIncidentPage,
   getAllIncidents,
@@ -148,6 +149,97 @@ describe('incidentService', () => {
         },
       });
       expect(JSON.stringify(lightMarkers)).not.toContain('citizenEmail');
+    });
+  });
+
+  describe('getMapClusters', () => {
+    it('consulta /api/v2/incidents/map/clusters limpiando parametros vacios/nulos y enviando zoom, fechas y signal', async () => {
+      const clusterResponse = {
+        mode: 'CLUSTERS',
+        totalElements: 120,
+        clusters: [
+          {
+            latitude: 36.721,
+            longitude: -4.421,
+            count: 85,
+            maxPriority: 'CRITICAL',
+            minLat: 36.7,
+            maxLat: 36.75,
+            minLng: -4.45,
+            maxLng: -4.4,
+          },
+        ],
+        incidents: [],
+        truncated: false,
+      };
+      api.get.mockResolvedValueOnce({ data: clusterResponse });
+
+      const controller = new AbortController();
+      const params = {
+        minLat: 36.65,
+        maxLat: 36.79,
+        minLng: -4.52,
+        maxLng: -4.32,
+        zoom: 13,
+        text: '',
+        category: null,
+        district: 'Centro',
+        priority: undefined,
+        unassignedDepartment: true,
+        start: '2026-12-09T00:00:00.000Z',
+        end: '2026-12-16T23:59:59.999Z',
+      };
+
+      const result = await getMapClusters(params, { signal: controller.signal });
+
+      expect(api.get).toHaveBeenCalledTimes(1);
+      expect(api.get).toHaveBeenCalledWith('/api/v2/incidents/map/clusters', {
+        params: {
+          minLat: 36.65,
+          maxLat: 36.79,
+          minLng: -4.52,
+          maxLng: -4.32,
+          zoom: 13,
+          district: 'Centro',
+          unassignedDepartment: true,
+          start: '2026-12-09T00:00:00.000Z',
+          end: '2026-12-16T23:59:59.999Z',
+        },
+        signal: controller.signal,
+      });
+      expect(result).toEqual(clusterResponse);
+    });
+
+    it('usa valores por defecto sin parametros y esta disponible en el default export', async () => {
+      const emptyResponse = {
+        mode: 'MARKERS',
+        totalElements: 0,
+        clusters: [],
+        incidents: [],
+        truncated: false,
+      };
+      api.get.mockResolvedValueOnce({ data: emptyResponse });
+
+      const result = await incidentService.getMapClusters();
+
+      expect(api.get).toHaveBeenCalledWith('/api/v2/incidents/map/clusters', {
+        params: {},
+        signal: undefined,
+      });
+      expect(result).toEqual(emptyResponse);
+    });
+
+    it('propaga errores de cancelacion cuando AbortController aborta la peticion', async () => {
+      const cancelError = Object.assign(new Error('canceled'), {
+        code: 'ERR_CANCELED',
+        name: 'CanceledError',
+      });
+      api.get.mockRejectedValueOnce(cancelError);
+
+      const controller = new AbortController();
+      await expect(
+        getMapClusters({ minLat: 36.65, maxLat: 36.79, minLng: -4.52, maxLng: -4.32, zoom: 12 }, { signal: controller.signal })
+      ).rejects.toMatchObject({ code: 'ERR_CANCELED' });
     });
   });
 

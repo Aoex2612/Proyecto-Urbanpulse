@@ -5,8 +5,11 @@
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen } from '@testing-library/react';
+import { render, screen, act } from '@testing-library/react';
 import App from './App';
+
+let shouldSuspendMap = false;
+let pendingMapResolve = null;
 
 // Mocks de vistas hijas para aislar la validación de enrutamiento y guardas de seguridad
 vi.mock('./pages/HomePage', () => ({
@@ -26,7 +29,14 @@ vi.mock('./pages/RegisterPage', () => ({
 }));
 
 vi.mock('./pages/MapPage', () => ({
-  default: () => <div data-testid="page-map">Vista MapPage</div>,
+  default: () => {
+    if (shouldSuspendMap) {
+      throw new Promise((resolve) => {
+        pendingMapResolve = resolve;
+      });
+    }
+    return <div data-testid="page-map">Vista MapPage</div>;
+  },
 }));
 
 vi.mock('./pages/MyIncidentsPage', () => ({
@@ -41,117 +51,141 @@ describe('App — Enrutamiento y Protección RBAC', () => {
   beforeEach(() => {
     localStorage.clear();
     window.history.pushState({}, '', '/');
+    shouldSuspendMap = false;
+    pendingMapResolve = null;
   });
 
-  it('permite acceder a /operator-panel cuando el usuario tiene rol TECHNICIAN', () => {
+  it('permite acceder a /operator-panel cuando el usuario tiene rol TECHNICIAN', async () => {
     localStorage.setItem('token', 'valid-tech-token');
     localStorage.setItem('user', JSON.stringify({ id: 10, role: 'TECHNICIAN' }));
     window.history.pushState({}, '', '/operator-panel');
 
     render(<App />);
 
-    expect(screen.getByTestId('page-operator-panel')).toBeInTheDocument();
+    expect(await screen.findByTestId('page-operator-panel')).toBeInTheDocument();
   });
 
-  it('permite acceder a /operator-panel cuando el usuario tiene rol OPERATOR', () => {
+  it('permite acceder a /operator-panel cuando el usuario tiene rol OPERATOR', async () => {
     localStorage.setItem('token', 'valid-operator-token');
     localStorage.setItem('user', JSON.stringify({ id: 20, role: 'OPERATOR' }));
     window.history.pushState({}, '', '/operator-panel');
 
     render(<App />);
 
-    expect(screen.getByTestId('page-operator-panel')).toBeInTheDocument();
+    expect(await screen.findByTestId('page-operator-panel')).toBeInTheDocument();
   });
 
-  it('permite acceder a /operator-panel cuando el usuario tiene rol ADMIN', () => {
+  it('permite acceder a /operator-panel cuando el usuario tiene rol ADMIN', async () => {
     localStorage.setItem('token', 'valid-admin-token');
     localStorage.setItem('user', JSON.stringify({ id: 30, role: 'ADMIN' }));
     window.history.pushState({}, '', '/operator-panel');
 
     render(<App />);
 
-    expect(screen.getByTestId('page-operator-panel')).toBeInTheDocument();
+    expect(await screen.findByTestId('page-operator-panel')).toBeInTheDocument();
   });
 
-  it('redirige a / cuando un usuario con rol CITIZEN intenta acceder a /operator-panel', () => {
+  it('redirige a / cuando un usuario con rol CITIZEN intenta acceder a /operator-panel', async () => {
     localStorage.setItem('token', 'valid-citizen-token');
     localStorage.setItem('user', JSON.stringify({ id: 40, role: 'CITIZEN' }));
     window.history.pushState({}, '', '/operator-panel');
 
     render(<App />);
 
+    expect(await screen.findByTestId('page-home')).toBeInTheDocument();
     expect(screen.queryByTestId('page-operator-panel')).not.toBeInTheDocument();
-    expect(screen.getByTestId('page-home')).toBeInTheDocument();
   });
 
-  it('redirige a /login cuando un usuario no autenticado intenta acceder a /operator-panel', () => {
+  it('redirige a /login cuando un usuario no autenticado intenta acceder a /operator-panel', async () => {
     window.history.pushState({}, '', '/operator-panel');
 
     render(<App />);
 
+    expect(await screen.findByTestId('page-login')).toBeInTheDocument();
     expect(screen.queryByTestId('page-operator-panel')).not.toBeInTheDocument();
-    expect(screen.getByTestId('page-login')).toBeInTheDocument();
   });
 
   // Tests de protección de ruta /analytics (RF-20, RF-21)
-  it('permite acceder a /analytics cuando el usuario tiene rol ANALYST (RF-20)', () => {
+  it('permite acceder a /analytics cuando el usuario tiene rol ANALYST (RF-20)', async () => {
     localStorage.setItem('token', 'valid-analyst-token');
     localStorage.setItem('user', JSON.stringify({ id: 50, role: 'ANALYST' }));
     window.history.pushState({}, '', '/analytics');
 
     render(<App />);
 
-    expect(screen.getByTestId('page-analytics')).toBeInTheDocument();
+    expect(await screen.findByTestId('page-analytics')).toBeInTheDocument();
   });
 
-  it('permite acceder a /analytics cuando el usuario tiene rol ADMIN (RF-20)', () => {
+  it('permite acceder a /analytics cuando el usuario tiene rol ADMIN (RF-20)', async () => {
     localStorage.setItem('token', 'valid-admin-token');
     localStorage.setItem('user', JSON.stringify({ id: 51, role: 'ADMIN' }));
     window.history.pushState({}, '', '/analytics');
 
     render(<App />);
 
-    expect(screen.getByTestId('page-analytics')).toBeInTheDocument();
+    expect(await screen.findByTestId('page-analytics')).toBeInTheDocument();
   });
 
-  it('permite acceder a /analytics cuando el usuario tiene rol OPERATOR (RF-20)', () => {
+  it('permite acceder a /analytics cuando el usuario tiene rol OPERATOR (RF-20)', async () => {
     localStorage.setItem('token', 'valid-operator-token');
     localStorage.setItem('user', JSON.stringify({ id: 52, role: 'OPERATOR' }));
     window.history.pushState({}, '', '/analytics');
 
     render(<App />);
 
-    expect(screen.getByTestId('page-analytics')).toBeInTheDocument();
+    expect(await screen.findByTestId('page-analytics')).toBeInTheDocument();
   });
 
-  it('deniega acceso y redirige a / cuando un usuario con rol CITIZEN intenta acceder a /analytics (RF-21)', () => {
+  it('deniega acceso y redirige a / cuando un usuario con rol CITIZEN intenta acceder a /analytics (RF-21)', async () => {
     localStorage.setItem('token', 'valid-citizen-token');
     localStorage.setItem('user', JSON.stringify({ id: 53, role: 'CITIZEN' }));
     window.history.pushState({}, '', '/analytics');
 
     render(<App />);
 
+    expect(await screen.findByTestId('page-home')).toBeInTheDocument();
     expect(screen.queryByTestId('page-analytics')).not.toBeInTheDocument();
-    expect(screen.getByTestId('page-home')).toBeInTheDocument();
   });
 
-  it('deniega acceso y redirige a / cuando un usuario con rol TECHNICIAN intenta acceder a /analytics (RF-21)', () => {
+  it('deniega acceso y redirige a / cuando un usuario con rol TECHNICIAN intenta acceder a /analytics (RF-21)', async () => {
     localStorage.setItem('token', 'valid-tech-token');
     localStorage.setItem('user', JSON.stringify({ id: 54, role: 'TECHNICIAN' }));
     window.history.pushState({}, '', '/analytics');
 
     render(<App />);
 
+    expect(await screen.findByTestId('page-home')).toBeInTheDocument();
     expect(screen.queryByTestId('page-analytics')).not.toBeInTheDocument();
-    expect(screen.getByTestId('page-home')).toBeInTheDocument();
   });
 
-  it('redirige a /login cuando un usuario no autenticado intenta acceder a /analytics (RF-21)', () => {
+  it('redirige a /login cuando un usuario no autenticado intenta acceder a /analytics (RF-21)', async () => {
     window.history.pushState({}, '', '/analytics');
 
     render(<App />);
 
+    expect(await screen.findByTestId('page-login')).toBeInTheDocument();
     expect(screen.queryByTestId('page-analytics')).not.toBeInTheDocument();
-    expect(screen.getByTestId('page-login')).toBeInTheDocument();
+  });
+
+  it('muestra el fallback accesible mientras carga una ruta diferida y luego renderiza la vista', async () => {
+    localStorage.setItem('token', 'valid-citizen-token');
+    localStorage.setItem('user', JSON.stringify({ id: 60, role: 'CITIZEN' }));
+    window.history.pushState({}, '', '/map');
+    shouldSuspendMap = true;
+
+    render(<App />);
+
+    const fallback = await screen.findByRole('status');
+    expect(fallback).toHaveAttribute('aria-live', 'polite');
+    expect(fallback).toHaveTextContent('Cargando vista...');
+    expect(fallback).toHaveClass('route-loading');
+
+    await act(async () => {
+      shouldSuspendMap = false;
+      pendingMapResolve?.();
+    });
+
+    expect(await screen.findByTestId('page-map')).toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
   });
 });

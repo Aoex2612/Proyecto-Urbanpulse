@@ -6,69 +6,73 @@
  * y el redireccionamiento para rutas desconocidas.
  */
 
+import { Suspense, lazy } from 'react';
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import LoginPage from './pages/LoginPage';
-import RegisterPage from './pages/RegisterPage';
-import HomePage from './pages/HomePage';
-import OperatorPanelPage from './pages/OperatorPanelPage';
-import MapPage from './pages/MapPage';
-import MyIncidentsPage from './pages/MyIncidentsPage';
-import AnalyticsPage from './pages/AnalyticsPage';
 import ProtectedRoute from './components/ProtectedRoute';
 
+const LoginPage = lazy(() => import('./pages/LoginPage'));
+const RegisterPage = lazy(() => import('./pages/RegisterPage'));
+const HomePage = lazy(() => import('./pages/HomePage'));
+const OperatorPanelPage = lazy(() => import('./pages/OperatorPanelPage'));
+const MapPage = lazy(() => import('./pages/MapPage'));
+const MyIncidentsPage = lazy(() => import('./pages/MyIncidentsPage'));
+const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage'));
+
 /**
- * Componente raíz de la aplicación con la jerarquía de rutas.
+ * Componente raíz de la aplicación con la jerarquía de rutas y carga diferida por ruta.
  *
  * @returns {import('react').JSX.Element} Árbol de navegación y vistas de la aplicación.
  */
 function App() {
   return (
     <BrowserRouter>
-      <Routes>
-        <Route
-          path="/"
-          element={
-            <ProtectedRoute>
-              <HomePage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/map"
-          element={
-            <ProtectedRoute>
-              <MapPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/my-incidents"
-          element={
-            <ProtectedRoute>
-              <MyIncidentsPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/operator-panel"
-          element={
-            <ProtectedRoute allowedRoles={['OPERATOR', 'ADMIN', 'TECHNICIAN']}>
-              <OperatorPanelPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route
-          path="/analytics"
-          element={
-            <ProtectedRoute allowedRoles={['ANALYST', 'ADMIN', 'OPERATOR']}>
-              <AnalyticsPage />
-            </ProtectedRoute>
-          }
-        />
-        <Route path="/login" element={<LoginPage />} />
-        <Route path="/register" element={<RegisterPage />} />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+      <Suspense fallback={<div className="route-loading" role="status" aria-live="polite">Cargando vista...</div>}>
+        <Routes>
+          <Route
+            path="/"
+            element={
+              <ProtectedRoute>
+                <HomePage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/map"
+            element={
+              <ProtectedRoute>
+                <MapPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/my-incidents"
+            element={
+              <ProtectedRoute>
+                <MyIncidentsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/operator-panel"
+            element={
+              <ProtectedRoute allowedRoles={['OPERATOR', 'ADMIN', 'TECHNICIAN']}>
+                <OperatorPanelPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/analytics"
+            element={
+              <ProtectedRoute allowedRoles={['ANALYST', 'ADMIN', 'OPERATOR']}>
+                <AnalyticsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route path="/login" element={<LoginPage />} />
+          <Route path="/register" element={<RegisterPage />} />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
     </BrowserRouter>
   );
 }

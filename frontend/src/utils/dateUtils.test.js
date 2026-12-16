@@ -4,6 +4,8 @@ import {
   formatDateTime,
   isWithinDateRange,
   filterIncidentsByDate,
+  resolveDateFilterBounds,
+  combineDateRanges,
   DATE_FILTER_PRESETS,
 } from './dateUtils';
 
@@ -151,6 +153,128 @@ describe('dateUtils', () => {
         referenceDate
       );
       expect(result).toHaveLength(6);
+    });
+  });
+
+  describe('resolveDateFilterBounds', () => {
+    const referenceDate = new Date('2026-10-27T12:00:00.000Z');
+
+    it('resuelve preset ALL como rango abierto sin limites', () => {
+      expect(resolveDateFilterBounds({ preset: DATE_FILTER_PRESETS.ALL }, referenceDate)).toEqual({
+        start: null,
+        end: null,
+      });
+    });
+
+    it('resuelve preset TODAY usando inicio del dia en UTC consistente', () => {
+      const lateOffsetDate = new Date('2026-10-27T23:30:00-02:00');
+      expect(
+        resolveDateFilterBounds({ preset: DATE_FILTER_PRESETS.TODAY }, lateOffsetDate)
+      ).toEqual({
+        start: '2026-10-28T00:00:00.000Z',
+        end: null,
+      });
+    });
+
+    it('resuelve preset WEEK y MONTH en ISO 8601 UTC', () => {
+      expect(resolveDateFilterBounds({ preset: DATE_FILTER_PRESETS.WEEK }, referenceDate)).toEqual({
+        start: '2026-10-20T12:00:00.000Z',
+        end: null,
+      });
+
+      expect(
+        resolveDateFilterBounds({ preset: DATE_FILTER_PRESETS.MONTH }, referenceDate)
+      ).toEqual({
+        start: '2026-09-27T12:00:00.000Z',
+        end: null,
+      });
+    });
+
+    it('resuelve preset CUSTOM convirtiendo YYYY-MM-DD a limites UTC completos', () => {
+      expect(
+        resolveDateFilterBounds(
+          {
+            preset: DATE_FILTER_PRESETS.CUSTOM,
+            startDate: '2026-10-20',
+            endDate: '2026-10-25',
+          },
+          referenceDate
+        )
+      ).toEqual({
+        start: '2026-10-20T00:00:00.000Z',
+        end: '2026-10-25T23:59:59.999Z',
+      });
+    });
+
+    it('resuelve limites nulos para CUSTOM parcial o presets desconocidos', () => {
+      expect(
+        resolveDateFilterBounds(
+          { preset: DATE_FILTER_PRESETS.CUSTOM, startDate: '', endDate: '2026-10-25' },
+          referenceDate
+        )
+      ).toEqual({
+        start: null,
+        end: '2026-10-25T23:59:59.999Z',
+      });
+
+      expect(resolveDateFilterBounds({ preset: 'unknown' }, referenceDate)).toEqual({
+        start: null,
+        end: null,
+      });
+    });
+  });
+
+  describe('combineDateRanges', () => {
+    it('calcula la interseccion [max(start), min(end)] de dos rangos validos', () => {
+      const quickRange = {
+        start: '2026-10-10T00:00:00.000Z',
+        end: '2026-10-28T23:59:59.999Z',
+      };
+      const advancedRange = {
+        start: '2026-10-15',
+        end: '2026-10-20',
+      };
+
+      expect(combineDateRanges(quickRange, advancedRange)).toEqual({
+        start: '2026-10-15T00:00:00.000Z',
+        end: '2026-10-20T23:59:59.999Z',
+        isInvalidRange: false,
+      });
+    });
+
+    it('conserva limites cuando uno de los rangos es abierto', () => {
+      const quickRange = { start: '2026-10-20T12:00:00.000Z', end: null };
+      const advancedRange = { start: null, end: '2026-10-25' };
+
+      expect(combineDateRanges(quickRange, advancedRange)).toEqual({
+        start: '2026-10-20T12:00:00.000Z',
+        end: '2026-10-25T23:59:59.999Z',
+        isInvalidRange: false,
+      });
+    });
+
+    it('marca isInvalidRange=true cuando start > end tras intersecar o por rango invertido', () => {
+      const quickRange = {
+        start: '2026-10-20T00:00:00.000Z',
+        end: null,
+      };
+      const advancedRange = {
+        start: '2026-10-01',
+        end: '2026-10-15',
+      };
+
+      expect(combineDateRanges(quickRange, advancedRange)).toEqual({
+        start: '2026-10-20T00:00:00.000Z',
+        end: '2026-10-15T23:59:59.999Z',
+        isInvalidRange: true,
+      });
+
+      expect(
+        combineDateRanges(
+          { start: '2026-10-25', end: '2026-10-20' },
+          { start: null, end: null }
+        ).isInvalidRange
+      ).toBe(true);
     });
   });
 });
