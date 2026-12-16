@@ -49,8 +49,8 @@ _Checklist accionable derivada de `spec.md` y `plan.md` (replanificados y clarif
 - [ ] Validar contra los criterios de aceptación de `spec.md`.
 
 ## [ ] 08 · Carga diferida por ruta en `App.jsx` para aislar el generador de PDF (Frontend) — RF: 22 RNF: 5
-- [ ] Convertir las importaciones de páginas en `frontend/src/App.jsx` a `React.lazy` envueltas en `<Suspense>` con fallback accesible (`role="status"` y `aria-live="polite"`), conservando intactos `ProtectedRoute` y `RoleGuard`.
-- [ ] Adaptar `frontend/src/App.test.jsx` a aserciones asíncronas (`findByTestId`) y añadir prueba verificando el fallback accesible mientras carga una ruta.
+- [x] Convertir las importaciones de páginas en `frontend/src/App.jsx` a `React.lazy` envueltas en `<Suspense>` con fallback accesible (`role="status"` y `aria-live="polite"`), conservando intactos `ProtectedRoute` y `RoleGuard`.
+- [x] Adaptar `frontend/src/App.test.jsx` a aserciones asíncronas (`findByTestId`) y añadir prueba verificando el fallback accesible mientras carga una ruta.
 - [ ] Ejecutar `npm run build` y comprobar en `frontend/dist/assets/` que `jspdf` / `jspdf-autotable` / `html2canvas` quedan excluidos del chunk inicial y del chunk de `MapPage`.
 - [ ] Validar contra los criterios de aceptación de `spec.md`.
 
