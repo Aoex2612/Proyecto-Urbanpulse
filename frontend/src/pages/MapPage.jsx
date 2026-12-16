@@ -17,18 +17,16 @@ import {
   IncidentDetailModal,
   MapDateFilter,
 } from '../components/Map';
-import { filterIncidentsByDate, DATE_FILTER_PRESETS } from '../utils/dateUtils';
+import {
+  resolveDateFilterBounds,
+  combineDateRanges,
+  DATE_FILTER_PRESETS,
+} from '../utils/dateUtils';
+import { DEFAULT_MAP_ZOOM } from '../components/Map/mapConstants';
 import { decodeMapIncident } from '../utils/mapIncidentCodec';
 import logger from '../utils/logger';
 import IncidentFilterBar from '../components/Filters/IncidentFilterBar';
 import './MapPage.css';
-
-/**
- * Criterios que se resuelven en servidor y activan la busqueda multicriterio (RF-12).
- * Las fechas se mantienen en cliente.
- * @type {string[]}
- */
-const SERVER_FILTER_KEYS = ['text', 'category', 'status', 'district', 'priority', 'department'];
 
 const DEFAULT_MAP_BOUNDS = {
   minLat: 36.65,
@@ -36,6 +34,45 @@ const DEFAULT_MAP_BOUNDS = {
   minLng: -4.52,
   maxLng: -4.32,
 };
+
+const DEFAULT_MAP_VIEWPORT = {
+  ...DEFAULT_MAP_BOUNDS,
+  zoom: DEFAULT_MAP_ZOOM,
+};
+
+const VIEWPORT_EPSILON = 1e-5;
+
+/**
+ * Compara dos viewports cartograficos dentro de una tolerancia numerica pequena
+ * para evitar relanzar consultas duplicadas tras recalculos internos de Leaflet.
+ *
+ * @param {Object} a - Primer viewport.
+ * @param {Object} b - Segundo viewport.
+ * @returns {boolean} True si ambos viewports son equivalentes.
+ */
+const areViewportsEqual = (a, b) => {
+  if (!a || !b) {
+    return false;
+  }
+  return (
+    Math.abs(Number(a.minLat) - Number(b.minLat)) <= VIEWPORT_EPSILON &&
+    Math.abs(Number(a.maxLat) - Number(b.maxLat)) <= VIEWPORT_EPSILON &&
+    Math.abs(Number(a.minLng) - Number(b.minLng)) <= VIEWPORT_EPSILON &&
+    Math.abs(Number(a.maxLng) - Number(b.maxLng)) <= VIEWPORT_EPSILON &&
+    Number(a.zoom ?? DEFAULT_MAP_ZOOM) === Number(b.zoom ?? DEFAULT_MAP_ZOOM)
+  );
+};
+
+/**
+ * Determina si un error corresponde a una peticion abortada mediante {@link AbortController}.
+ *
+ * @param {unknown} err - Error capturado en la promesa HTTP.
+ * @returns {boolean} True si la consulta fue cancelada intencionadamente.
+ */
+const isRequestCanceled = (err) =>
+  err?.code === 'ERR_CANCELED' ||
+  err?.name === 'CanceledError' ||
+  err?.name === 'AbortError';
 
 /**
  * Transforma los criterios de la barra de filtros en parametros del endpoint ligero `/map`.
@@ -80,21 +117,55 @@ const adaptMapIncident = (incident) => decodeMapIncident(incident);
  * @returns {import('react').JSX.Element} Vista del mapa cartografico interactivo.
  */
 export default function MapPage() {
+  const [clusters, setClusters] = useState([]);
   const [incidents, setIncidents] = useState([]);
+  const [totalElements, setTotalElements] = useState(0);
+  const [truncated, setTruncated] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
-  const [mapBounds, setMapBounds] = useState(DEFAULT_MAP_BOUNDS);
-  const boundsDebounceRef = useRef(null);
-  const loadRequestSeqRef = useRef(0);
+  const [dateRangeWarning, setDateRangeWarning] = useState(null);
+  const [mapViewport, setMapViewport] = useState(DEFAULT_MAP_VIEWPORT);
+  const [refreshToken, setRefreshToken] = useState(0);
+  const viewportDebounceRef = useRef(null);
+  const abortControllerRef = useRef(null);
 
-  const handleBoundsChange = useCallback((nextBounds) => {
-    if (boundsDebounceRef.current) {
-      clearTimeout(boundsDebounceRef.current);
+  /**
+   * Actualiza el viewport activo del mapa con un debounce de 300 ms, evitando
+   * disparos redundantes cuando las coordenadas y el zoom no cambian.
+   *
+   * @param {{minLat: number, maxLat: number, minLng: number, maxLng: number, zoom?: number}} nextViewport - Nuevo viewport emitido por el mapa.
+   * @returns {void}
+   */
+  const handleViewportChange = useCallback((nextViewport) => {
+    if (!nextViewport) {
+      return;
     }
-    boundsDebounceRef.current = setTimeout(() => {
-      setMapBounds(nextBounds);
+    const normalizedViewport = {
+      minLat: nextViewport.minLat,
+      maxLat: nextViewport.maxLat,
+      minLng: nextViewport.minLng,
+      maxLng: nextViewport.maxLng,
+      zoom: nextViewport.zoom ?? DEFAULT_MAP_ZOOM,
+    };
+    if (viewportDebounceRef.current) {
+      clearTimeout(viewportDebounceRef.current);
+    }
+    viewportDebounceRef.current = setTimeout(() => {
+      viewportDebounceRef.current = null;
+      setMapViewport((prev) =>
+        areViewportsEqual(prev, normalizedViewport) ? prev : normalizedViewport
+      );
     }, 300);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (viewportDebounceRef.current) {
+        clearTimeout(viewportDebounceRef.current);
+        viewportDebounceRef.current = null;
+      }
+    };
   }, []);
 
   // Estado del filtro temporal (preset predeterminado: 'week' - ultimos 7 dias)
@@ -116,10 +187,7 @@ export default function MapPage() {
     department: '',
   });
 
-  // Resultado de la busqueda multicriterio en servidor (null = usar el conjunto completo)
-  const [searchResults, setSearchResults] = useState(null);
   const [isSearching, setIsSearching] = useState(false);
-  const activeSearchRequestIdRef = useRef(0);
 
   // Catalogo de departamentos para el selector interno (no bloqueante)
   const [departments, setDepartments] = useState([]);
@@ -152,52 +220,10 @@ export default function MapPage() {
   const hasOperatorAccess = authService.hasAnyRole(['OPERATOR', 'ADMIN']);
   const canFilterInternal = Boolean(currentUser?.role) && currentUser.role !== 'CITIZEN';
 
-  /**
-   * Carga desde el backend el listado ligero de incidencias activas destinado al mapa.
-   *
-   * @param {boolean} [isManualRefresh=false] - Indica si la peticion proviene de un refresco manual.
-   * @returns {Promise<void>}
-   */
-  const loadIncidents = useCallback(async (isManualRefresh = false) => {
-    const requestId = ++loadRequestSeqRef.current;
-    if (isManualRefresh) {
-      setRefreshing(true);
-    }
-    setError(null);
-
-    try {
-      const data = await incidentService.getMapIncidents(mapBounds);
-      if (requestId !== loadRequestSeqRef.current) {
-        return;
-      }
-      setIncidents(Array.isArray(data) ? data.map(adaptMapIncident) : []);
-    } catch (err) {
-      if (requestId !== loadRequestSeqRef.current) {
-        return;
-      }
-      const errorMsg =
-        err?.response?.data?.message ||
-        'No se pudieron cargar las incidencias en el mapa. Por favor, intentalo de nuevo.';
-      setError(errorMsg);
-    } finally {
-      if (requestId === loadRequestSeqRef.current) {
-        setLoading(false);
-        setRefreshing(false);
-      }
-    }
-  }, [mapBounds]);
-
-  // Carga inicial asincrona al montar la pagina
+  // Carga del catalogo de departamentos para roles internos
   useEffect(() => {
     let isMounted = true;
 
-    Promise.resolve().then(() => {
-      if (isMounted) {
-        loadIncidents(false);
-      }
-    });
-
-    // Catalogo de departamentos solo para roles internos (requiere autenticacion)
     if (canFilterInternal && typeof triageService.getDepartments === 'function') {
       triageService
         .getDepartments()
@@ -217,61 +243,109 @@ export default function MapPage() {
     return () => {
       isMounted = false;
     };
-  }, [loadIncidents, canFilterInternal]);
-
-  // Criterios "de servidor" activos; las fechas se filtran en cliente
-  const hasServerCriteria = SERVER_FILTER_KEYS.some((key) => multiFilterCriteria[key]);
+  }, [canFilterInternal]);
 
   const handleFilterChange = useCallback((criteria) => {
-    const hasServer = SERVER_FILTER_KEYS.some((key) => criteria[key]);
-    if (hasServer) {
-      setIsSearching(true);
-      setSearchResults(null);
-    } else {
-      setIsSearching(false);
-      setSearchResults(null);
-    }
+    setIsSearching(true);
     setMultiFilterCriteria(criteria);
   }, []);
 
-  // Busqueda multicriterio sobre el contrato ligero del mapa, con debounce de 300 ms,
-  // control de estado de carga y descarte de respuestas obsoletas (RF-2, RNF-3, ADR-14).
+  // Consulta unificada de agrupaciones y marcadores del mapa con AbortController (RF-1, RF-9, RF-10)
   useEffect(() => {
-    if (!hasServerCriteria) {
-      activeSearchRequestIdRef.current += 1;
+    if (abortControllerRef.current) {
+      abortControllerRef.current.abort();
+      abortControllerRef.current = null;
+    }
+
+    const combinedRange = combineDateRanges(
+      resolveDateFilterBounds(dateFilter),
+      {
+        start: multiFilterCriteria.startDate,
+        end: multiFilterCriteria.endDate,
+      }
+    );
+
+    if (combinedRange.isInvalidRange) {
+      Promise.resolve().then(() => {
+        setClusters([]);
+        setIncidents([]);
+        setTotalElements(0);
+        setTruncated(false);
+        setError(null);
+        setDateRangeWarning(
+          'El rango de fechas seleccionado no es valido: la fecha inicial no puede ser posterior a la fecha final.'
+        );
+        setLoading(false);
+        setRefreshing(false);
+        setIsSearching(false);
+      });
       return undefined;
     }
 
-    const requestId = ++activeSearchRequestIdRef.current;
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
 
-    const timer = setTimeout(() => {
-      incidentService
-        .getMapIncidents({ ...toMapFilterParams(multiFilterCriteria), ...mapBounds })
-        .then((data) => {
-          if (activeSearchRequestIdRef.current === requestId) {
-            setSearchResults(
-              Array.isArray(data) ? data.map(adaptMapIncident) : []
-            );
-            setIsSearching(false);
-          }
-        })
-        .catch((err) => {
-          logger.error('Error en la busqueda multicriterio del mapa', {
-            operation: 'getMapIncidents',
-            criteria: toMapFilterParams(multiFilterCriteria),
-            error: err,
-          });
-          if (activeSearchRequestIdRef.current === requestId) {
-            setSearchResults(null);
-            setIsSearching(false);
-          }
-        });
-    }, 300);
+    const params = {
+      minLat: mapViewport.minLat,
+      maxLat: mapViewport.maxLat,
+      minLng: mapViewport.minLng,
+      maxLng: mapViewport.maxLng,
+      zoom: mapViewport.zoom,
+      ...toMapFilterParams(multiFilterCriteria),
+      start: combinedRange.start || undefined,
+      end: combinedRange.end || undefined,
+    };
+
+    Promise.resolve()
+      .then(() => {
+        if (controller.signal.aborted) {
+          return null;
+        }
+        setDateRangeWarning(null);
+        setError(null);
+        return incidentService.getMapClusters(params, { signal: controller.signal });
+      })
+      .then((data) => {
+        if (!data || controller.signal.aborted) {
+          return;
+        }
+        const rawClusters = Array.isArray(data.clusters) ? data.clusters : [];
+        const rawIncidents = Array.isArray(data.incidents) ? data.incidents : [];
+        const decodedIncidents = rawIncidents.map(adaptMapIncident);
+        const computedTotal =
+          typeof data.totalElements === 'number'
+            ? data.totalElements
+            : rawClusters.reduce((acc, item) => acc + (Number(item?.count) || 0), 0) +
+              decodedIncidents.length;
+
+        setClusters(rawClusters);
+        setIncidents(decodedIncidents);
+        setTotalElements(computedTotal);
+        setTruncated(Boolean(data.truncated));
+        setLoading(false);
+        setRefreshing(false);
+        setIsSearching(false);
+      })
+      .catch((err) => {
+        if (controller.signal.aborted || isRequestCanceled(err)) {
+          return;
+        }
+        const errorMsg =
+          err?.response?.data?.message ||
+          'No se pudieron cargar las incidencias en el mapa. Por favor, intentalo de nuevo.';
+        setError(errorMsg);
+        setLoading(false);
+        setRefreshing(false);
+        setIsSearching(false);
+      });
 
     return () => {
-      clearTimeout(timer);
+      controller.abort();
+      if (abortControllerRef.current === controller) {
+        abortControllerRef.current = null;
+      }
     };
-  }, [hasServerCriteria, multiFilterCriteria, mapBounds]);
+  }, [mapViewport, multiFilterCriteria, dateFilter, refreshToken]);
 
   /**
    * Conmuta el modo de seleccion geografica en el mapa (RF-6 y RF-7).
@@ -298,11 +372,11 @@ export default function MapPage() {
    * @param {{latitude: number, longitude: number}} location - Coordenadas geograficas seleccionadas.
    * @returns {void}
    */
-  const handleLocationSelected = (location) => {
+  const handleLocationSelected = useCallback((location) => {
     setSelectedLocation(location);
     setIsSelectingLocation(false);
     setIsCreateModalOpen(true);
-  };
+  }, []);
 
   /**
    * Descarta la seleccion de coordenadas y cierra el modal de alta sin persistir datos (RF-9).
@@ -318,28 +392,22 @@ export default function MapPage() {
   };
 
   /**
-   * Callback invocado tras la creacion exitosa de una nueva incidencia (RF-11, RF-34).
-   * Incorpora inmediatamente la nueva incidencia al estado para reflejar su marcador
-   * en el mapa, establece las coordenadas de foco para el centrado suave flyTo (RF-34)
-   * y despliega una notificacion de confirmacion.
+   * Callback invocado tras la creacion exitosa de una nueva incidencia (RF-11, RF-20, RF-21, RF-34).
+   * Limpia el marcador temporal, cierra el modal, fija las coordenadas de foco para el
+   * centrado suave flyTo y dispara la recarga desde el servicio para integrar la incidencia.
    *
    * @param {Object} newIncident - Incidencia devuelta por la API con HTTP 201.
    * @returns {void}
    */
-  const handleIncidentCreated = (newIncident) => {
-    if (newIncident) {
-      setIncidents((prev) => [
-        newIncident,
-        ...prev.filter((item) => item.id !== newIncident.id),
-      ]);
-    }
+  const handleIncidentCreated = useCallback((newIncident) => {
     setIsCreateModalOpen(false);
     setSelectedLocation(null);
-    if (newIncident) {
+    if (newIncident && newIncident.latitude != null && newIncident.longitude != null) {
       setFocusCoords({ lat: newIncident.latitude, lng: newIncident.longitude });
     }
     setToastMessage('¡Incidencia registrada con exito y posicionada en el mapa!');
-  };
+    setRefreshToken((prev) => prev + 1);
+  }, []);
 
   /**
    * Recupera la ficha completa de una incidencia antes de abrir su modal de detalle (RF-4).
@@ -394,9 +462,21 @@ export default function MapPage() {
    * @param {Object} incident - Marcador ligero de la incidencia a examinar.
    * @returns {void}
    */
-  const handleSelectIncident = (incident) => {
-    loadIncidentDetail(incident);
-  };
+  const handleSelectIncident = useCallback(
+    (incident) => {
+      loadIncidentDetail(incident);
+    },
+    [loadIncidentDetail]
+  );
+
+  /**
+   * Limpia las coordenadas de foco una vez consumidas por el mapa.
+   *
+   * @returns {void}
+   */
+  const handleFocusConsumed = useCallback(() => {
+    setFocusCoords(null);
+  }, []);
 
   /**
    * Cierra el modal de inspeccion detallada y descarta cualquier carga pendiente.
@@ -409,49 +489,6 @@ export default function MapPage() {
     setDetailError(null);
     setSelectedIncident(null);
   };
-
-  // Filtrado temporal y multicriterio memoizado (HU19)
-  const filteredIncidents = useMemo(() => {
-    // Fallback resiliente: si no hay criterios de servidor o la busqueda falla, se usa el conjunto completo
-    const baseIncidents = (hasServerCriteria ? searchResults : null) ?? incidents;
-    const dateFiltered = filterIncidentsByDate(baseIncidents, dateFilter);
-    return dateFiltered.filter((incident) => {
-      // Los criterios de servidor (texto, categoria, estado, distrito, prioridad y
-      // departamento) ya vienen resueltos por `/map` en el DTO ligero. Solo se
-      // reevalua el texto sobre el titulo para mantener la respuesta inmediata
-      // mientras llega la peticion filtrada; nunca se accede a `description` (RF-2).
-      if (multiFilterCriteria.text) {
-        const q = multiFilterCriteria.text.toLowerCase();
-        if (!(incident.title || '').toLowerCase().includes(q)) return false;
-      }
-      if (multiFilterCriteria.startDate) {
-        const created = new Date(incident.createdAt);
-        const start = new Date(multiFilterCriteria.startDate);
-        if (created < start) return false;
-      }
-      if (multiFilterCriteria.endDate) {
-        const created = new Date(incident.createdAt);
-        const end = new Date(multiFilterCriteria.endDate);
-        end.setHours(23, 59, 59, 999);
-        if (created > end) return false;
-      }
-      return true;
-    });
-  }, [incidents, searchResults, hasServerCriteria, dateFilter, multiFilterCriteria]);
-
-  // Recuento de incidencias activas globales en la plataforma
-  const totalActiveCount = useMemo(() => {
-    return incidents.filter(
-      (inc) => inc.status !== 'CLOSED' && inc.status !== 'REJECTED'
-    ).length;
-  }, [incidents]);
-
-  // Recuento de incidencias activas que cumplen el filtro temporal actual
-  const filteredActiveCount = useMemo(() => {
-    return filteredIncidents.filter(
-      (inc) => inc.status !== 'CLOSED' && inc.status !== 'REJECTED'
-    ).length;
-  }, [filteredIncidents]);
 
   return (
     <div className="map-page-container">
@@ -470,18 +507,14 @@ export default function MapPage() {
         <div className="map-header-center">
           <div
             className="map-counter-chip"
-            aria-label={`Incidencias activas visibles: ${filteredActiveCount} de ${totalActiveCount}`}
+            aria-label={`Incidencias visibles: ${totalElements}`}
           >
             <span className="counter-icon" aria-hidden="true">
               📍
             </span>
-            <span className="counter-number">{filteredActiveCount}</span>
+            <span className="counter-number">{totalElements}</span>
             <span className="counter-text">
-              {dateFilter.preset === DATE_FILTER_PRESETS.ALL
-                ? totalActiveCount === 1
-                  ? 'incidencia activa'
-                  : 'incidencias activas'
-                : `de ${totalActiveCount} activas`}
+              {totalElements === 1 ? 'incidencia visible' : 'incidencias visibles'}
             </span>
           </div>
         </div>
@@ -509,8 +542,8 @@ export default function MapPage() {
             type="button"
             className={`map-btn-refresh ${refreshing ? 'is-spinning' : ''}`}
             onClick={() => {
-              setLoading(true);
-              loadIncidents(true);
+              setRefreshing(true);
+              setRefreshToken((prev) => prev + 1);
             }}
             disabled={loading || refreshing}
             title="Actualizar listado de incidencias"
@@ -555,7 +588,7 @@ export default function MapPage() {
           onFilterChange={handleFilterChange}
           userRole={currentUser?.role}
           departments={departments}
-          hasResults={filteredIncidents.length > 0}
+          hasResults={totalElements > 0}
           isLoading={isSearching}
         />
       )}
@@ -565,9 +598,21 @@ export default function MapPage() {
         <MapDateFilter
           filter={dateFilter}
           onFilterChange={setDateFilter}
-          totalCount={totalActiveCount}
-          filteredCount={filteredActiveCount}
+          totalCount={totalElements}
+          filteredCount={totalElements}
         />
+      )}
+
+      {/* Aviso controlado ante rango de fechas invertido */}
+      {dateRangeWarning && !error && (
+        <div className="map-error-alert map-date-warning" role="alert" aria-live="polite">
+          <div className="error-alert-content">
+            <span className="error-alert-icon" aria-hidden="true">
+              ⚠️
+            </span>
+            <span className="error-alert-text">{dateRangeWarning}</span>
+          </div>
+        </div>
       )}
 
       {/* Banner / Toast de confirmacion tras crear una incidencia */}
@@ -604,7 +649,7 @@ export default function MapPage() {
             className="error-retry-btn"
             onClick={() => {
               setLoading(true);
-              loadIncidents(false);
+              setRefreshToken((prev) => prev + 1);
             }}
           >
             Reintentar
@@ -647,15 +692,18 @@ export default function MapPage() {
           </div>
         ) : (
           <IncidentsMap
-            incidents={filteredIncidents}
-            onBoundsChange={handleBoundsChange}
+            incidents={incidents}
+            clusters={clusters}
+            totalElements={totalElements}
+            truncated={truncated}
+            onViewportChange={handleViewportChange}
             isSelectingLocation={isSelectingLocation}
             onLocationSelected={handleLocationSelected}
             onSelectIncident={handleSelectIncident}
             selectedLocation={selectedLocation}
             className="map-view-fullscreen"
             focusCoords={focusCoords}
-            onFocusConsumed={() => setFocusCoords(null)}
+            onFocusConsumed={handleFocusConsumed}
           />
         )}
       </main>

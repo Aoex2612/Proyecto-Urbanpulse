@@ -102,6 +102,42 @@ export const getMapIncidents = async (filters = {}) => {
 };
 
 /**
+ * Obtiene agrupaciones geograficas y marcadores individuales del mapa en una unica peticion acotada.
+ * Soporta cancelacion nativa mediante {@link AbortSignal} para descartar consultas obsoletas
+ * al desplazar o hacer zoom sobre el mapa (RF-1, RF-9, RF-10).
+ *
+ * @param {Object} [params={}] - Parametros geograficos, de zoom y de filtrado.
+ * @param {number} [params.minLat] - Latitud minima del area visible.
+ * @param {number} [params.maxLat] - Latitud maxima del area visible.
+ * @param {number} [params.minLng] - Longitud minima del area visible.
+ * @param {number} [params.maxLng] - Longitud maxima del area visible.
+ * @param {number} [params.zoom] - Nivel de zoom actual del mapa.
+ * @param {string} [params.text] - Texto libre sobre titulo o descripcion.
+ * @param {string} [params.category] - Categoria tematica de la incidencia.
+ * @param {string} [params.start] - Fecha inicial del rango de creacion (ISO 8601 UTC).
+ * @param {string} [params.end] - Fecha final del rango de creacion (ISO 8601 UTC).
+ * @param {string} [params.status] - Estado de triaje (solo roles internos).
+ * @param {string} [params.district] - Distrito municipal.
+ * @param {string} [params.priority] - Prioridad tecnica (solo roles internos).
+ * @param {string} [params.departmentId] - Identificador publico del departamento (solo roles internos).
+ * @param {boolean} [params.unassignedDepartment] - Solo incidencias sin departamento activo.
+ * @param {Object} [options={}] - Opciones adicionales de la peticion HTTP.
+ * @param {AbortSignal} [options.signal] - Senal de cancelacion de {@link AbortController}.
+ * @returns {Promise<{mode: string, totalElements: number, clusters: Array<Object>, incidents: Array<Object>, truncated: boolean}>} Respuesta unificada de agrupaciones y marcadores.
+ * @throws {import('axios').AxiosError} Si ocurre un error durante la peticion HTTP o se cancela la consulta.
+ */
+export const getMapClusters = async (params = {}, options = {}) => {
+  const cleanedParams = Object.fromEntries(
+    Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== '')
+  );
+  const response = await api.get('/api/v2/incidents/map/clusters', {
+    params: cleanedParams,
+    signal: options?.signal,
+  });
+  return response.data;
+};
+
+/**
  * Normaliza cualquier forma de respuesta de listado al contrato canonico de paginacion.
  * <p>
  * Acepta tanto un {@code PageResponse} del servidor como una lista plana de consumidores legacy,
@@ -384,6 +420,7 @@ const incidentService = {
   getAllIncidents,
   getIncidentById,
   getMapIncidents,
+  getMapClusters,
   searchIncidents,
   getIncidentsPage,
   normalizeIncidentPage,

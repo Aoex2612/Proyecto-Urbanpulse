@@ -30,9 +30,9 @@ _Checklist accionable derivada de `spec.md` y `plan.md` (replanificados y clarif
 - [ ] Validar contra los criterios de aceptación de `spec.md`.
 
 ## [ ] 05 · Cliente `getMapClusters` con `AbortController` y orquestación en `MapPage` (Frontend) — depende de 03, 04 — RF: 1-9-10-15-16-20-21 RNF: 6
-- [ ] Añadir `getMapClusters(params, { signal })` contra `GET /api/v2/incidents/map/clusters` en `frontend/src/services/incidentService.js`, conservando `getMapIncidents` intacto.
-- [ ] Unificar en `frontend/src/pages/MapPage.jsx` la consulta por viewport (`minLat`, `maxLat`, `minLng`, `maxLng`, `zoom`), filtros avanzados y rango temporal combinado (`combineDateRanges`) en una única petición debounced (300 ms) con cancelación real vía `AbortController` (ignorando silenciosamente `ERR_CANCELED`/`AbortError`, y mostrando aviso sin petición si el rango de fechas es inválido).
-- [ ] Actualizar el contador de cabecera y `MapDateFilter` para reflejar `totalElements` («X incidencias visibles») desde la única consulta, estabilizar todos los callbacks pasados a `<IncidentsMap>` con `useCallback` (`handleViewportChange`, `handleLocationSelected`, `handleSelectIncident`, `handleFocusConsumed`) y recargar desde el servicio tras el alta en `handleIncidentCreated`.
+- [x] Añadir `getMapClusters(params, { signal })` contra `GET /api/v2/incidents/map/clusters` en `frontend/src/services/incidentService.js`, conservando `getMapIncidents` intacto.
+- [x] Unificar en `frontend/src/pages/MapPage.jsx` la consulta por viewport (`minLat`, `maxLat`, `minLng`, `maxLng`, `zoom`), filtros avanzados y rango temporal combinado (`combineDateRanges`) en una única petición debounced (300 ms) con cancelación real vía `AbortController` (ignorando silenciosamente `ERR_CANCELED`/`AbortError`, y mostrando aviso sin petición si el rango de fechas es inválido).
+- [x] Actualizar el contador de cabecera y `MapDateFilter` para reflejar `totalElements` («X incidencias visibles») desde la única consulta, estabilizar todos los callbacks pasados a `<IncidentsMap>` con `useCallback` (`handleViewportChange`, `handleLocationSelected`, `handleSelectIncident`, `handleFocusConsumed`) y recargar desde el servicio tras el alta en `handleIncidentCreated`.
 - [ ] Validar contra los criterios de aceptación de `spec.md`.
 
 ## [ ] 06 · Pruebas de integración de `incidentService` y `MapPage` (incluyendo PII ADR-14 y aislamiento) — depende de 05 — RF: 9-10-11-15-20-21 RNF: 6-7
