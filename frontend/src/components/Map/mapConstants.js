@@ -32,7 +32,7 @@ export const MAP_MAX_ZOOM = 19;
  *
  * @type {string}
  */
-export const SELECTED_LOCATION_MARKER_COLOR = '#aa3bff';
+export const SELECTED_LOCATION_MARKER_COLOR = '#0284c7';
 
 /**
  * Catálogo predefinido y cerrado de categorías de incidencias urbanas.
