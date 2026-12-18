@@ -109,4 +109,50 @@ describe('Navbar — Navegación Global y Enlace de Analítica (RF-19)', () => {
 
     expect(authService.logout).toHaveBeenCalledTimes(1);
   });
+
+  it('marca el enlace de la sección activa con aria-current="page"', () => {
+    authService.getUser.mockReturnValue({ id: 1, role: 'CITIZEN' });
+    authService.hasAnyRole.mockReturnValue(false);
+
+    renderNavbar(['/map']);
+
+    expect(screen.getByRole('link', { name: 'Mapa' })).toHaveAttribute('aria-current', 'page');
+    expect(screen.getByRole('link', { name: 'Inicio' })).not.toHaveAttribute('aria-current');
+    expect(screen.getByRole('link', { name: 'Mis Incidencias' })).not.toHaveAttribute('aria-current');
+  });
+
+  it('alterna el menú móvil con aria-expanded y aria-controls="navbar-main-menu"', () => {
+    authService.getUser.mockReturnValue({ id: 1, role: 'CITIZEN' });
+    authService.hasAnyRole.mockReturnValue(false);
+
+    renderNavbar();
+
+    const toggleBtn = screen.getByRole('button', { name: /Abrir menú de navegación/i });
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
+    expect(toggleBtn).toHaveAttribute('aria-controls', 'navbar-main-menu');
+
+    fireEvent.click(toggleBtn);
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'true');
+    expect(document.getElementById('navbar-main-menu')).toHaveClass('is-open');
+
+    fireEvent.click(toggleBtn);
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
+    expect(document.getElementById('navbar-main-menu')).not.toHaveClass('is-open');
+  });
+
+  it('cierra el menú móvil al pulsar Escape y devuelve el foco al botón', () => {
+    authService.getUser.mockReturnValue({ id: 1, role: 'CITIZEN' });
+    authService.hasAnyRole.mockReturnValue(false);
+
+    renderNavbar();
+
+    const toggleBtn = screen.getByRole('button', { name: /Abrir menú de navegación/i });
+    fireEvent.click(toggleBtn);
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'true');
+
+    fireEvent.keyDown(document, { key: 'Escape' });
+
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
+    expect(toggleBtn).toHaveFocus();
+  });
 });

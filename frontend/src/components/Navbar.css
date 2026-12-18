@@ -1,10 +1,10 @@
-/* Estilos para el componente Navbar de UrbanPulse (RF-19) */
+/* Estilos para el componente Navbar de UrbanPulse (RF-19, RF-11..RF-14) */
 
 .navbar {
   width: 100%;
-  background-color: var(--bg, #ffffff);
-  border-bottom: 1px solid var(--border, #e5e4e7);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+  background-color: var(--surface);
+  border-bottom: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-sm);
   position: sticky;
   top: 0;
   z-index: 100;
@@ -14,28 +14,31 @@
   max-width: 1280px;
   margin: 0 auto;
   padding: 0 24px;
-  height: 64px;
+  min-height: 64px;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
+  box-sizing: border-box;
 }
 
 .navbar-brand {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+  min-width: 0;
 }
 
 .navbar-logo {
   text-decoration: none;
   font-size: 20px;
   font-weight: 700;
-  color: var(--text-h, #08060d);
+  color: var(--text-primary);
   letter-spacing: -0.02em;
 }
 
 .navbar-logo-text {
-  background: linear-gradient(135deg, #0284c7 0%, #0369a1 100%);
+  background: linear-gradient(135deg, var(--accent-primary) 0%, var(--accent-primary-hover) 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
 }
@@ -47,12 +50,42 @@
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: #0369a1;
-  background-color: #e0f2fe;
+  color: var(--accent-primary);
+  background-color: var(--accent-soft);
+  border: 1px solid var(--border-subtle);
   border-radius: 9999px;
+  white-space: nowrap;
+}
+
+.navbar-toggle {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  font-size: 20px;
+  line-height: 1;
+  color: var(--text-primary);
+  background-color: var(--surface-muted);
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.navbar-toggle:hover {
+  background-color: var(--accent-soft);
+  border-color: var(--accent-primary);
 }
 
 .navbar-links {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.navbar-actions {
   display: flex;
   align-items: center;
   gap: 8px;
@@ -62,52 +95,123 @@
   text-decoration: none;
   font-size: 14px;
   font-weight: 500;
-  color: var(--text, #4b5563);
+  color: var(--text-secondary);
   padding: 8px 14px;
   border-radius: 8px;
-  transition: all 0.15s ease;
+  border-bottom: 2px solid transparent;
+  transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
+  white-space: nowrap;
 }
 
 .navbar-link:hover {
-  color: var(--text-h, #111827);
-  background-color: var(--hover-bg, #f3f4f6);
+  color: var(--text-primary);
+  background-color: var(--surface-muted);
 }
 
+/* Indicador activo distinguible por color + borde inferior + peso tipografico */
 .navbar-link.active {
-  color: #0284c7;
-  font-weight: 600;
-  background-color: #f0f9ff;
+  color: var(--accent-primary);
+  font-weight: 700;
+  background-color: var(--accent-soft);
+  border-bottom-color: var(--accent-primary);
 }
 
 .navbar-link.analytics-link {
-  color: #0d9488;
+  color: var(--status-resolved);
   font-weight: 600;
 }
 
 .navbar-link.analytics-link:hover {
-  background-color: #f0fdfa;
-  color: #0f766e;
+  background-color: var(--surface-muted);
+  color: var(--text-primary);
 }
 
 .navbar-link.analytics-link.active {
-  color: #0f766e;
-  background-color: #ccfbf1;
+  color: var(--status-resolved);
+  font-weight: 700;
+  background-color: var(--accent-soft);
+  border-bottom-color: var(--status-resolved);
 }
 
 .navbar-logout-btn {
-  margin-left: 8px;
+  margin-left: 4px;
   padding: 7px 14px;
   font-size: 13px;
-  font-weight: 500;
-  color: #dc2626;
+  font-weight: 600;
+  color: var(--status-rejected);
   background-color: transparent;
-  border: 1px solid #fecaca;
+  border: 1px solid var(--status-rejected);
   border-radius: 8px;
   cursor: pointer;
-  transition: all 0.15s ease;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, color 0.15s ease;
 }
 
 .navbar-logout-btn:hover {
-  background-color: #fee2e2;
-  border-color: #fca5a5;
+  background-color: var(--status-rejected);
+  color: var(--text-inverse);
+}
+
+@media (max-width: 767px) {
+  .navbar-container {
+    flex-wrap: wrap;
+    padding: 10px 16px;
+  }
+
+  .navbar-toggle {
+    display: inline-flex;
+  }
+
+  .navbar-links {
+    display: none;
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    padding: 12px 0 6px;
+    border-top: 1px solid var(--border-subtle);
+    box-sizing: border-box;
+  }
+
+  .navbar-links.is-open {
+    display: flex;
+  }
+
+  .navbar-link {
+    width: 100%;
+    box-sizing: border-box;
+    padding: 10px 12px;
+    border-bottom: none;
+    border-left: 3px solid transparent;
+    border-radius: 6px;
+  }
+
+  .navbar-link.active {
+    border-bottom: none;
+    border-left-color: var(--accent-primary);
+  }
+
+  .navbar-link.analytics-link.active {
+    border-bottom: none;
+    border-left-color: var(--status-resolved);
+  }
+
+  .navbar-actions {
+    width: 100%;
+    justify-content: space-between;
+    padding-top: 8px;
+    margin-top: 4px;
+    border-top: 1px solid var(--border-subtle);
+    box-sizing: border-box;
+  }
+
+  .navbar-logout-btn {
+    margin-left: 0;
+  }
+
+  .navbar-role-badge {
+    max-width: 110px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
 }
