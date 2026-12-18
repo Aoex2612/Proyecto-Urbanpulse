@@ -41,6 +41,8 @@ export default function PriorityAssistantModal({
   const [error, setError] = useState(null);
 
   const closeBtnRef = useRef(null);
+  const dialogRef = useRef(null);
+  const previousFocusRef = useRef(null);
 
   // Sincronizar estado cuando cambia la incidencia recibida
   useEffect(() => {
@@ -74,31 +76,52 @@ export default function PriorityAssistantModal({
     }
   }, [saving, onClose]);
 
-  // Cierre mediante tecla Escape y autofoco en botón de cierre
+  // Manejo del evento nativo cancel (tecla Escape) del elemento <dialog>
+  const handleCancel = useCallback(
+    (e) => {
+      e.preventDefault();
+      handleDismiss();
+    },
+    [handleDismiss]
+  );
+
+  // Ciclo de vida del <dialog> nativo: apertura, bloqueo de scroll, autofoco y restauración de foco
   useEffect(() => {
-    if (isOpen && incident) {
-      const timer = setTimeout(() => {
-        closeBtnRef.current?.focus();
-      }, 50);
-
-      /**
-       * Listener de teclado para capturar Escape.
-       *
-       * @param {KeyboardEvent} e - Evento de teclado.
-       */
-      const handleKeyDown = (e) => {
-        if (e.key === 'Escape') {
-          handleDismiss();
-        }
-      };
-
-      window.addEventListener('keydown', handleKeyDown);
-      return () => {
-        clearTimeout(timer);
-        window.removeEventListener('keydown', handleKeyDown);
-      };
+    if (!isOpen || !incident) {
+      return;
     }
-  }, [isOpen, incident, handleDismiss]);
+
+    const dialog = dialogRef.current;
+    previousFocusRef.current = document.activeElement;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    if (dialog && !dialog.open && typeof dialog.showModal === 'function') {
+      dialog.showModal();
+    }
+
+    const timer = setTimeout(() => {
+      closeBtnRef.current?.focus();
+    }, 50);
+
+    return () => {
+      clearTimeout(timer);
+      if (dialog && dialog.open && typeof dialog.close === 'function') {
+        dialog.close();
+      }
+      document.body.style.overflow = previousOverflow;
+
+      const previousElement = previousFocusRef.current;
+      if (previousElement && previousElement.isConnected && typeof previousElement.focus === 'function') {
+        previousElement.focus({ preventScroll: true });
+      } else {
+        const fallback = document.querySelector('main') || document.body;
+        if (fallback && typeof fallback.focus === 'function') {
+          fallback.focus({ preventScroll: true });
+        }
+      }
+    };
+  }, [isOpen, incident]);
 
   if (!isOpen || !incident) {
     return null;
@@ -177,17 +200,14 @@ export default function PriorityAssistantModal({
   };
 
   return (
-    <div
-      className="modal-backdrop"
+    <dialog
+      ref={dialogRef}
+      className="priority-modal-card"
+      aria-labelledby="priority-assistant-title"
+      onCancel={handleCancel}
       onClick={handleBackdropClick}
-      role="presentation"
     >
-      <div
-        className="priority-modal-card"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="priority-assistant-title"
-      >
+      <div>
         {/* Cabecera del modal */}
         <header className="priority-modal-header">
           <div>
@@ -331,6 +351,6 @@ export default function PriorityAssistantModal({
           </footer>
         </form>
       </div>
-    </div>
+    </dialog>
   );
 }
