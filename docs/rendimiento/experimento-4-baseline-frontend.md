@@ -301,3 +301,34 @@ Las sentencias por listado son: consulta de la página, `count(*)`, `select ... 
 **Pruebas.** Tras los cambios: `mvn clean test` **780 tests, 0 fallos, 0 errores, 0 omitidos**; `npm run lint` sin incidencias; `npm run test:coverage` **38 archivos / 335 tests en verde** (cobertura global 83,00 % de sentencias). Los avisos `AggregateError` de jsdom son preexistentes y no producen fallos de aserto.
 
 El backend de medición se detuvo al finalizar; la base aislada `urban_pulse_baseline` se conserva.
+
+## 10. Medición «después» de la Spec 012 (2026-12-16)
+
+**Resultado: VEREDICTO FAVORABLE — todos los umbrales de la Spec 012 cumplidos.**
+
+### 10.1. Backend — `GET /api/v2/incidents/map/clusters` sobre PostgreSQL 16 real (4.500 activas / 5.000 totales)
+
+Medición local el 2026-12-16 contra `http://localhost:8080/api/v2/incidents/map/clusters?minLat=36.60&maxLat=36.85&minLng=-4.60&maxLng=-4.25&zoom=13` con `admin@urbanpulse.es`, 7 repeticiones (p95 nearest-rank, índice 7 de 7), sin compresión HTTP:
+
+| Métrica | Antes (tras 015) | Después (Spec 012) | Objetivo | Veredicto |
+| :--- | ---: | ---: | ---: | :--- |
+| Peticiones HTTP para Málaga completa | 45 secuenciales (`/map?page=0..44`) | **1 petición** (`/map/clusters`) | 1 petición | **CUMPLE** |
+| Payload sin comprimir | ~933.160 bytes (45 páginas) | **3.253 bytes (~3,18 KiB)** | < 50 KB | **CUMPLE** |
+| Mediana / p95 (7 repeticiones) | Varios segundos | **39,1 ms** / **143,0 ms** *(30,3–57,5 ms en caliente)* | p95 < 300 ms | **CUMPLE** |
+| Agrupaciones devueltas | 4.500 marcadores | **22 clusters** + 0 aislados | ≤ 144 celdas | **CUMPLE** |
+| Suma de contadores (`NFR-6`) | 4.500 | **4.500 exacto** | 4.500 | **CUMPLE** |
+| Presencia de `citizenEmail` / `description` (`NFR-7`) | 0 | **0 / 0** | 0 | **CUMPLE** |
+
+### 10.2. Frontend — Compilación, cobertura y verificación en navegador (`http://localhost:5173/map`)
+
+| Métrica | Antes (baseline §6.2) | Después (Spec 012) | Objetivo | Veredicto |
+| :--- | ---: | ---: | ---: | :--- |
+| JS de entrada principal (`index-*.js`) | 1.063,46 kB (329,77 kB gzip) | **313,74 kB (102,10 kB gzip)** | ≤ 600 kB | **CUMPLE** |
+| `jspdf` en chunk inicial / `/map` (`NFR-5`) | Sí (122 referencias) | **No (`0` referencias; aislado en `AnalyticsPage` 465 kB)** | No | **CUMPLE** |
+| Marcadores/clusters DOM en `/map` (4.500 activas, preset «Todas») | ~4.500 marcadores + popups | **48 `.leaflet-marker-icon` (47 clusters + 1 individual)** | ≤ 1.000 nodos DOM | **CUMPLE** |
+| Tests Frontend (`npm run test:coverage`) | 37 archivos / 303 tests | **42 archivos / 387 tests en verde** | 100 % en verde | **CUMPLE** |
+| Cobertura global de sentencias Frontend | 81,68 % (83,31 % tras 013) | **86,67 %** (ramas 76,86 %, funciones 82,14 %, líneas 87,70 %) | Sin regresión > 1 p.p. | **CUMPLE** |
+| Cobertura de `IncidentsMap.jsx` | 0 % | **96,10 %** sentencias (84,81 % ramas, 97,33 % líneas) | ≥ 70 % | **CUMPLE** |
+| Tests Backend (`mvn clean test` + Postgres real) | 782 | **823 + 2 integración PostgreSQL (0 fallos, 0 errores, 0 omitidos)** | 100 % en verde | **CUMPLE** |
+| Cobertura Backend (JaCoCo, 100 clases) | 81,70 % instr. / 65,18 % ramas | **81,04 % instr. / 82,92 % líneas / 63,92 % ramas** | — | **Registrado** |
+

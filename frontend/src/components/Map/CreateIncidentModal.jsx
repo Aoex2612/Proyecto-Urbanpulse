@@ -463,7 +463,11 @@ export default function CreateIncidentModal({
       // Si el usuario proporcionó un archivo multimedia, se sube y asocia a la incidencia
       if (selectedFile && createdIncident?.id) {
         try {
-          await incidentService.uploadIncidentAttachment(createdIncident.id, selectedFile);
+          await incidentService.uploadIncidentAttachment(
+            createdIncident.id,
+            selectedFile,
+            createdIncident.citizenReportId ?? null
+          );
         } catch (uploadErr) {
           logger.error('Error al subir la imagen adjunta a la incidencia', {
             operation: 'uploadIncidentAttachment',

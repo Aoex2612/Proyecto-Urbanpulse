@@ -7,13 +7,17 @@ import org.bulbaseros.dto.IncidentFilterCriteria;
 import org.bulbaseros.dto.IncidentResponse;
 import org.bulbaseros.dto.IncidentStatusResponse;
 import org.bulbaseros.dto.PageResponse;
+import org.bulbaseros.dto.MyIncidentDTO;
 import org.bulbaseros.dto.ReverseGeocodeResponse;
 import org.bulbaseros.dto.StatusChangeResponse;
 import org.bulbaseros.dto.UpdateIncidentStatusRequest;
 import org.bulbaseros.entity.CambiosEstado;
+import org.bulbaseros.entity.CitizenReport;
+import org.bulbaseros.entity.CitizenReportReviewStatus;
 import org.bulbaseros.entity.Departamento;
 import org.bulbaseros.entity.EstadoIncidencia;
 import org.bulbaseros.entity.Incidencia;
+import org.bulbaseros.dto.v2.IncidentMapClustersResponseV2;
 import org.bulbaseros.dto.v2.IncidentMapResponseV2;
 import org.bulbaseros.dto.v2.IncidentResponseV2;
 import org.bulbaseros.dto.v2.IncidentStatusResponseV2;
@@ -23,14 +27,17 @@ import org.bulbaseros.entity.Usuario;
 import org.bulbaseros.exception.IncidentNotFoundException;
 import org.bulbaseros.mappers.IncidentMapper;
 import org.bulbaseros.mappers.IncidentMapperV2;
+import org.bulbaseros.mappers.IncidentMapClusterMapperV2;
 import org.bulbaseros.mappers.IncidentMapMapperV2;
 import org.bulbaseros.mappers.StatusChangeMapper;
 import org.bulbaseros.mappers.StatusChangeMapperV2;
 
 import java.util.UUID;
 import org.bulbaseros.repository.CambiosEstadoRepository;
+import org.bulbaseros.repository.CitizenReportRepository;
 import org.bulbaseros.repository.DepartamentoRepository;
 import org.bulbaseros.repository.IncidenciaRepository;
+import org.bulbaseros.repository.MapClusterCellProjection;
 import org.bulbaseros.entity.RolUsuario;
 import org.bulbaseros.entity.Tareas;
 import org.bulbaseros.repository.TareasRepository;
@@ -49,6 +56,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.time.OffsetDateTime;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -125,9 +133,32 @@ public class IncidentService {
     private final IncidentMapMapperV2 incidentMapMapperV2;
 
     /**
+     * Mapeador opcional de agrupaciones geograficas y marcadores ligeros del mapa v2.
+     */
+    private final IncidentMapClusterMapperV2 incidentMapClusterMapperV2;
+
+    /**
+     * Repositorio opcional de reportes ciudadanos para resolver autores y notificaciones.
+     */
+    private final CitizenReportRepository citizenReportRepository;
+
+    /**
+     * Servicio opcional de reportes ciudadanos y unificacion automatica.
+     */
+    private final CitizenReportService citizenReportService;
+
+    /**
      * Repositorio opcional de departamentos municipales para la resolucion de identificadores publicos (UUID) en API v2.
      */
     private final DepartamentoRepository departamentoRepository;
+
+    private static final int MAP_CLUSTER_THRESHOLD = 50;
+    private static final int MAP_MAX_CLUSTER_ZOOM = 19;
+    private static final int MAP_MARKERS_HARD_LIMIT = 100;
+    private static final int MAP_MAX_GRID_DIVISIONS = 12;
+    private static final int MAP_MIN_ZOOM = 0;
+    private static final int MAP_MAX_ALLOWED_ZOOM = 22;
+    private static final int MAP_DEFAULT_ZOOM = 13;
 
     /**
      * Roles internos con acceso a los filtros operativos (estado, prioridad y departamento).
@@ -164,6 +195,9 @@ public class IncidentService {
      * @param statusChangeMapperV2       Mapeador opcional de cambios de estado a DTOs v2.
      * @param departamentoRepository     Repositorio opcional de departamentos municipales (resolucion de UUID en API v2).
      * @param incidentMapMapperV2        Mapeador opcional de incidencias al DTO ligero del mapa v2.
+     * @param citizenReportRepository    Repositorio opcional de reportes ciudadanos.
+     * @param citizenReportService       Servicio opcional de reportes ciudadanos y unificacion.
+     * @param incidentMapClusterMapperV2 Mapeador opcional de agrupaciones geograficas del mapa v2.
      */
     @Autowired
     public IncidentService(IncidenciaRepository incidenciaRepository,
@@ -180,7 +214,10 @@ public class IncidentService {
                            @Autowired(required = false) IncidentMapperV2 incidentMapperV2,
                            @Autowired(required = false) StatusChangeMapperV2 statusChangeMapperV2,
                            @Autowired(required = false) DepartamentoRepository departamentoRepository,
-                           @Autowired(required = false) IncidentMapMapperV2 incidentMapMapperV2) {
+                           @Autowired(required = false) IncidentMapMapperV2 incidentMapMapperV2,
+                           @Autowired(required = false) CitizenReportRepository citizenReportRepository,
+                           @Autowired(required = false) CitizenReportService citizenReportService,
+                           @Autowired(required = false) IncidentMapClusterMapperV2 incidentMapClusterMapperV2) {
         this.incidenciaRepository = incidenciaRepository;
         this.cambiosEstadoRepository = cambiosEstadoRepository;
         this.userRepository = userRepository;
@@ -196,6 +233,34 @@ public class IncidentService {
         this.statusChangeMapperV2 = statusChangeMapperV2 != null ? statusChangeMapperV2 : new StatusChangeMapperV2();
         this.departamentoRepository = departamentoRepository;
         this.incidentMapMapperV2 = incidentMapMapperV2 != null ? incidentMapMapperV2 : new IncidentMapMapperV2();
+        this.citizenReportRepository = citizenReportRepository;
+        this.citizenReportService = citizenReportService;
+        this.incidentMapClusterMapperV2 = incidentMapClusterMapperV2 != null
+                ? incidentMapClusterMapperV2
+                : new IncidentMapClusterMapperV2(this.incidentMapMapperV2);
+    }
+
+    public IncidentService(IncidenciaRepository incidenciaRepository,
+                           CambiosEstadoRepository cambiosEstadoRepository,
+                           UserRepository userRepository,
+                           IncidentMapper incidentMapper,
+                           StatusChangeMapper statusChangeMapper,
+                           MalagaOpenDataService malagaOpenDataService,
+                           TareasRepository tareasRepository,
+                           UrbanAssetService urbanAssetService,
+                           ExternalContextService externalContextService,
+                           NotificationService notificationService,
+                           DuplicateDetectionService duplicateDetectionService,
+                           IncidentMapperV2 incidentMapperV2,
+                           StatusChangeMapperV2 statusChangeMapperV2,
+                           DepartamentoRepository departamentoRepository,
+                           IncidentMapMapperV2 incidentMapMapperV2,
+                           CitizenReportRepository citizenReportRepository,
+                           CitizenReportService citizenReportService) {
+        this(incidenciaRepository, cambiosEstadoRepository, userRepository, incidentMapper, statusChangeMapper,
+                malagaOpenDataService, tareasRepository, urbanAssetService, externalContextService, notificationService,
+                duplicateDetectionService, incidentMapperV2, statusChangeMapperV2, departamentoRepository,
+                incidentMapMapperV2, citizenReportRepository, citizenReportService, null);
     }
 
     public IncidentService(IncidenciaRepository incidenciaRepository,
@@ -204,7 +269,8 @@ public class IncidentService {
                            IncidentMapper incidentMapper,
                            StatusChangeMapper statusChangeMapper,
                            MalagaOpenDataService malagaOpenDataService) {
-        this(incidenciaRepository, cambiosEstadoRepository, userRepository, incidentMapper, statusChangeMapper, malagaOpenDataService, null, null, null, null, null, null, null, null, null);
+        this(incidenciaRepository, cambiosEstadoRepository, userRepository, incidentMapper, statusChangeMapper,
+                malagaOpenDataService, null, null, null, null, null, null, null, null, null, null, null, null);
     }
 
     /**
@@ -391,8 +457,34 @@ public class IncidentService {
         incidencia.setCreatedAt(OffsetDateTime.now());
         incidencia.setUpdatedAt(OffsetDateTime.now());
 
+        // Unificacion automatica con una incidencia normalizada activa (RF-2, RF-3, RF-4).
+        // La exclusion mutua se toma en base de datos (advisory lock transaccional por categoria),
+        // por lo que dos replicas del backend no pueden crear dos incidencias normalizadas del mismo suceso.
+        if (citizenReportService != null) {
+            citizenReportService.lockUnificationZone(incidencia.getCategory());
+            Optional<Incidencia> match = citizenReportService.findActiveMatch(
+                    incidencia.getLatitude(), incidencia.getLongitude(), incidencia.getCategory());
+            if (match.isPresent()) {
+                Incidencia target = match.get();
+                CitizenReport report = citizenReportService.attachReport(
+                        target, citizen, incidencia, CitizenReportReviewStatus.PENDING, citizen);
+                IncidentResponse unified = incidentMapper.toDto(target);
+                unified.setCitizenReportId(report.getPublicId() != null ? report.getPublicId().toString() : null);
+                unified.setReportCount(target.getReportCount());
+                log.info("IncidentService: Reporte unificado automaticamente a la incidencia {}", target.getId());
+                return unified;
+            }
+        }
+
         Incidencia savedIncident = incidenciaRepository.save(incidencia);
         log.info("IncidentService: Incidencia creada con ID {}", savedIncident.getId());
+
+        String citizenReportId = null;
+        if (citizenReportService != null) {
+            CitizenReport initialReport = citizenReportService.attachReport(
+                    savedIncident, citizen, savedIncident, CitizenReportReviewStatus.CONFIRMED, citizen);
+            citizenReportId = initialReport.getPublicId() != null ? initialReport.getPublicId().toString() : null;
+        }
 
         if (duplicateDetectionService != null) {
             List<Incidencia> potentialDuplicates = duplicateDetectionService.findPotentialDuplicates(
@@ -434,6 +526,8 @@ public class IncidentService {
             }
         }
         response.setUrbanContext(context);
+
+        response.setCitizenReportId(citizenReportId);
 
         return response;
     }
@@ -620,8 +714,21 @@ public class IncidentService {
         String title = "Incidencia #" + incident.getId() + " actualizada a " + toStatus;
         String message = "La incidencia '" + incident.getTitle() + "' ha cambiado de estado de " + fromStatus + " a " + toStatus + ".";
 
-        if (incident.getCitizen() != null) {
-            notificationService.createNotification(incident.getCitizen(), incident, "STATUS_CHANGE", title, message);
+        // Un unico aviso por usuario, aunque tenga varios reportes vinculados (RF-10).
+        Map<Long, Usuario> recipients = new java.util.LinkedHashMap<>();
+        if (incident.getCitizen() != null && incident.getCitizen().getId() != null) {
+            recipients.put(incident.getCitizen().getId(), incident.getCitizen());
+        }
+        if (citizenReportRepository != null && incident.getId() != null) {
+            for (CitizenReport report : citizenReportRepository.findByIncidentId(incident.getId())) {
+                Usuario reporter = report.getReporter();
+                if (reporter != null && reporter.getId() != null) {
+                    recipients.putIfAbsent(reporter.getId(), reporter);
+                }
+            }
+        }
+        for (Usuario recipient : recipients.values()) {
+            notificationService.createNotification(recipient, incident, "STATUS_CHANGE", title, message);
         }
 
         if (tareasRepository != null) {
@@ -863,18 +970,7 @@ public class IncidentService {
             String text, String category, OffsetDateTime start, OffsetDateTime end,
             EstadoIncidencia status, String district, PrioridadIncidencia priority,
             UUID departmentPublicId, boolean unassignedDepartment, String userEmail) {
-        if (minLat == null || maxLat == null || minLng == null || maxLng == null) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Los parametros minLat, maxLat, minLng y maxLng son obligatorios");
-        }
-        if (minLat < -90.0 || maxLat > 90.0 || minLat > maxLat) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Rango de latitud invalido: debe cumplir -90 <= minLat <= maxLat <= 90");
-        }
-        if (minLng < -180.0 || maxLng > 180.0 || minLng > maxLng) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-                    "Rango de longitud invalido: debe cumplir -180 <= minLng <= maxLng <= 180");
-        }
+        validateMapBbox(minLat, maxLat, minLng, maxLng);
 
         Pageable pageable = buildStablePageable(page, size != null ? size : 100);
         IncidentFilterCriteria criteria = buildSearchCriteria(text, category, start, end, status, district,
@@ -883,13 +979,7 @@ public class IncidentService {
             return new PageResponse<>(List.of(), 0L, 0, pageable.getPageNumber(), pageable.getPageSize());
         }
 
-        Specification<Incidencia> bboxAndActive = (root, query, cb) -> cb.and(
-                cb.not(root.get("status").in(List.of(EstadoIncidencia.CLOSED, EstadoIncidencia.REJECTED))),
-                cb.isNotNull(root.get("latitude")),
-                cb.isNotNull(root.get("longitude")),
-                cb.between(root.get("latitude"), minLat, maxLat),
-                cb.between(root.get("longitude"), minLng, maxLng)
-        );
+        Specification<Incidencia> bboxAndActive = buildActiveMapBboxSpec(minLat, maxLat, minLng, maxLng);
 
         Page<Incidencia> mapPage = incidenciaRepository.findAll(
                 bboxAndActive.and(IncidentSpecifications.build(criteria)), pageable);
@@ -901,6 +991,173 @@ public class IncidentService {
                 mapPage.getNumber(),
                 mapPage.getSize()
         );
+    }
+
+    /**
+     * Recupera las agrupaciones geograficas o marcadores individuales ligeros del mapa v2 dentro
+     * del area visible y del nivel de zoom solicitados.
+     * <p>
+     * Aplica validacion estricta del Bounding Box y de {@code zoom} en {@code [0, 22]}, controla
+     * rangos temporales invertidos devolviendo respuesta vacia sin error interno, y respeta los
+     * mismos criterios de filtrado y reglas RBAC que la consulta de mapa existente:
+     * </p>
+     * <ul>
+     *   <li>{@code totalElements <= 50} (a cualquier zoom): devuelve marcadores individuales ({@code MARKERS}).</li>
+     *   <li>{@code totalElements > 50} y {@code zoom >= 19}: devuelve hasta 100 marcadores recientes ({@code MARKERS}, {@code truncated = totalElements > 100}).</li>
+     *   <li>{@code totalElements > 50} y {@code zoom < 19}: agrupa en SQL por cuadricula determinista con cota defensiva {@code 12x12} (maximo 144 celdas), devolviendo celdas con {@code count >= 2} como {@code clusters} y celdas aisladas ({@code count == 1}) en una unica consulta por lote {@code findAllById}.</li>
+     * </ul>
+     *
+     * @param minLat               Latitud minima del area visible (obligatoria, {@code [-90, 90]}).
+     * @param maxLat               Latitud maxima del area visible (obligatoria, {@code [-90, 90]}).
+     * @param minLng               Longitud minima del area visible (obligatoria, {@code [-180, 180]}).
+     * @param maxLng               Longitud maxima del area visible (obligatoria, {@code [-180, 180]}).
+     * @param zoom                 Nivel de zoom del mapa en {@code [0, 22]} (opcional; por defecto {@code 13}).
+     * @param text                 Texto libre sobre titulo o descripcion (opcional).
+     * @param category             Categoria tematica (opcional).
+     * @param start                Fecha inicial del rango de creacion (opcional).
+     * @param end                  Fecha final del rango de creacion (opcional).
+     * @param status               Estado de triaje (opcional, ignorado sin acceso interno).
+     * @param district             Distrito municipal (opcional).
+     * @param priority             Prioridad tecnica (opcional, ignorada sin acceso interno).
+     * @param departmentPublicId   UUID publico del departamento (opcional, ignorado sin acceso interno).
+     * @param unassignedDepartment {@code true} para incidencias sin departamento activo.
+     * @param userEmail            Correo del usuario autenticado (opcional).
+     * @return Respuesta unificada {@link IncidentMapClustersResponseV2} con agrupaciones y/o marcadores ligeros.
+     * @throws ResponseStatusException con HTTP 400 si las coordenadas o el {@code zoom} son invalidos.
+     */
+    @Transactional(readOnly = true)
+    public IncidentMapClustersResponseV2 getMapClustersV2(
+            Double minLat, Double maxLat, Double minLng, Double maxLng, Integer zoom,
+            String text, String category, OffsetDateTime start, OffsetDateTime end,
+            EstadoIncidencia status, String district, PrioridadIncidencia priority,
+            UUID departmentPublicId, boolean unassignedDepartment, String userEmail) {
+        validateMapBbox(minLat, maxLat, minLng, maxLng);
+        int resolvedZoom = zoom != null ? zoom : MAP_DEFAULT_ZOOM;
+        if (resolvedZoom < MAP_MIN_ZOOM || resolvedZoom > MAP_MAX_ALLOWED_ZOOM) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "El parametro zoom debe estar entre 0 y 22");
+        }
+
+        if (start != null && end != null && start.isAfter(end)) {
+            return emptyMapClustersResponse();
+        }
+
+        IncidentFilterCriteria criteria = buildSearchCriteria(text, category, start, end, status, district,
+                priority, departmentPublicId, unassignedDepartment, hasInternalAccess(userEmail));
+        if (criteria == null) {
+            return emptyMapClustersResponse();
+        }
+
+        Specification<Incidencia> spec = buildActiveMapBboxSpec(minLat, maxLat, minLng, maxLng)
+                .and(IncidentSpecifications.build(criteria));
+
+        long totalElements = incidenciaRepository.count(spec);
+        if (totalElements == 0L) {
+            return emptyMapClustersResponse();
+        }
+
+        Sort stableSort = Sort.by(Sort.Direction.DESC, "createdAt", "id");
+        if (totalElements <= MAP_CLUSTER_THRESHOLD) {
+            List<Incidencia> directIncidents = incidenciaRepository
+                    .findAll(spec, PageRequest.of(0, MAP_CLUSTER_THRESHOLD, stableSort))
+                    .getContent();
+            return incidentMapClusterMapperV2.toClustersResponse(
+                    "MARKERS", totalElements, Collections.emptyList(), directIncidents, false);
+        }
+
+        if (resolvedZoom >= MAP_MAX_CLUSTER_ZOOM) {
+            List<Incidencia> cappedIncidents = incidenciaRepository
+                    .findAll(spec, PageRequest.of(0, MAP_MARKERS_HARD_LIMIT, stableSort))
+                    .getContent();
+            return incidentMapClusterMapperV2.toClustersResponse(
+                    "MARKERS", totalElements, Collections.emptyList(), cappedIncidents,
+                    totalElements > MAP_MARKERS_HARD_LIMIT);
+        }
+
+        double zoomStep = 180.0 / Math.pow(2.0, resolvedZoom + 1.0);
+        double cellLatSize = Math.max(zoomStep, (maxLat - minLat) / MAP_MAX_GRID_DIVISIONS);
+        double cellLngSize = Math.max(zoomStep, (maxLng - minLng) / MAP_MAX_GRID_DIVISIONS);
+
+        List<MapClusterCellProjection> rawCells = incidenciaRepository.findMapClusters(spec, cellLatSize, cellLngSize);
+        List<MapClusterCellProjection> multiCells = new ArrayList<>();
+        List<Long> singleIncidentIds = new ArrayList<>();
+        for (MapClusterCellProjection cell : rawCells) {
+            if (cell == null) {
+                continue;
+            }
+            if (cell.count() >= 2L) {
+                multiCells.add(cell);
+            } else if (cell.count() == 1L && cell.singleIncidentId() != null) {
+                singleIncidentIds.add(cell.singleIncidentId());
+            }
+        }
+
+        List<Incidencia> singleIncidents = singleIncidentIds.isEmpty()
+                ? Collections.emptyList()
+                : incidenciaRepository.findAllById(singleIncidentIds);
+        return incidentMapClusterMapperV2.toClustersResponse(
+                "CLUSTERS", totalElements, multiCells, singleIncidents, false);
+    }
+
+    /**
+     * Valida las coordenadas del area visible (Bounding Box) del mapa.
+     *
+     * @param minLat Latitud minima.
+     * @param maxLat Latitud maxima.
+     * @param minLng Longitud minima.
+     * @param maxLng Longitud maxima.
+     * @throws ResponseStatusException con HTTP 400 si falta alguna coordenada o esta fuera de rango.
+     */
+    private void validateMapBbox(Double minLat, Double maxLat, Double minLng, Double maxLng) {
+        if (minLat == null || maxLat == null || minLng == null || maxLng == null) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Los parametros minLat, maxLat, minLng y maxLng son obligatorios");
+        }
+        if (Double.isNaN(minLat) || Double.isNaN(maxLat) || Double.isInfinite(minLat) || Double.isInfinite(maxLat)
+                || minLat < -90.0 || maxLat > 90.0 || minLat > maxLat) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Rango de latitud invalido: debe cumplir -90 <= minLat <= maxLat <= 90");
+        }
+        if (Double.isNaN(minLng) || Double.isNaN(maxLng) || Double.isInfinite(minLng) || Double.isInfinite(maxLng)
+                || minLng < -180.0 || maxLng > 180.0 || minLng > maxLng) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Rango de longitud invalido: debe cumplir -180 <= minLng <= maxLng <= 180");
+        }
+    }
+
+    /**
+     * Construye la especificacion JPA base para incidencias activas con coordenadas validas
+     * dentro del Bounding Box indicado.
+     *
+     * @param minLat Latitud minima.
+     * @param maxLat Latitud maxima.
+     * @param minLng Longitud minima.
+     * @param maxLng Longitud maxima.
+     * @return Especificacion JPA de filtrado geografico y de ciclo de vida activo.
+     */
+    private Specification<Incidencia> buildActiveMapBboxSpec(Double minLat, Double maxLat, Double minLng, Double maxLng) {
+        return (root, query, cb) -> cb.and(
+                cb.not(root.get("status").in(List.of(EstadoIncidencia.CLOSED, EstadoIncidencia.REJECTED))),
+                cb.isNotNull(root.get("latitude")),
+                cb.isNotNull(root.get("longitude")),
+                cb.between(root.get("latitude"), minLat, maxLat),
+                cb.between(root.get("longitude"), minLng, maxLng)
+        );
+    }
+
+    /**
+     * Construye una respuesta vacia de agrupaciones del mapa sin resultados ni truncado.
+     *
+     * @return Respuesta vacia en modo {@code MARKERS}.
+     */
+    private IncidentMapClustersResponseV2 emptyMapClustersResponse() {
+        return IncidentMapClustersResponseV2.builder()
+                .mode("MARKERS")
+                .totalElements(0L)
+                .clusters(Collections.emptyList())
+                .incidents(Collections.emptyList())
+                .truncated(false)
+                .build();
     }
 
     /**
@@ -982,42 +1239,29 @@ public class IncidentService {
     @Transactional
     public IncidentResponseV2 createIncidentV2(CreateIncidentRequest request, String userEmail) {
         IncidentResponse v1Response = createIncident(request, userEmail);
-        return getIncidentByPublicId(incidenciaRepository.findById(v1Response.getId())
+        IncidentResponseV2 response = getIncidentByPublicId(incidenciaRepository.findById(v1Response.getId())
                 .orElseThrow(() -> new IllegalStateException("Incidencia recién creada no encontrada"))
                 .getPublicId());
+        response.setCitizenReportId(v1Response.getCitizenReportId());
+        return response;
     }
 
+    /**
+     * Recupera las incidencias normalizadas en las que el ciudadano tiene al menos un reporte
+     * vinculado, exponiendo unicamente su reporte propio (RF-8, RF-9).
+     *
+     * @param page         Numero de pagina base 0.
+     * @param size         Tamano de pagina.
+     * @param statusFilter Filtro opcional por estado o "TODOS".
+     * @param userEmail    Correo del ciudadano autenticado.
+     * @return Pagina de incidencias consolidadas en formato {@link MyIncidentDTO}.
+     */
     @Transactional(readOnly = true)
-    public PageResponse<IncidentResponseV2> getMyIncidentsV2(int page, int size, String statusFilter, String userEmail) {
-        if (userEmail == null || userEmail.trim().isEmpty()) {
-            throw new IllegalArgumentException("El correo electrónico del usuario no puede estar vacío");
+    public PageResponse<MyIncidentDTO> getMyIncidentsV2(int page, int size, String statusFilter, String userEmail) {
+        if (citizenReportService == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Servicio de reportes ciudadanos no disponible");
         }
-
-        Usuario citizen = userRepository.findByEmail(userEmail.trim().toLowerCase())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Usuario ciudadano no encontrado"));
-
-        Pageable pageable = PageRequest.of(page, size, Sort.by("createdAt").descending());
-
-        Page<Incidencia> pageResult;
-        if (statusFilter != null && !statusFilter.trim().isEmpty() && !"TODOS".equalsIgnoreCase(statusFilter.trim())) {
-            try {
-                EstadoIncidencia status = EstadoIncidencia.valueOf(statusFilter.trim().toUpperCase());
-                Specification<Incidencia> spec = (root, query, cb) -> cb.and(
-                        cb.equal(root.get("citizen").get("id"), citizen.getId()),
-                        cb.equal(root.get("status"), status)
-                );
-                pageResult = incidenciaRepository.findAll(spec, pageable);
-            } catch (IllegalArgumentException e) {
-                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Estado de incidencia no válido: " + statusFilter);
-            }
-        } else {
-            Specification<Incidencia> spec = (root, query, cb) -> cb.equal(root.get("citizen").get("id"), citizen.getId());
-            pageResult = incidenciaRepository.findAll(spec, pageable);
-        }
-
-        return incidentMapperV2.toPageResponse(pageResult,
-                loadActiveAssignmentsByIncident(pageResult.getContent()),
-                loadCitizensById(pageResult.getContent()));
+        return citizenReportService.getMyIncidents(userEmail, statusFilter, page, size);
     }
 
     @Transactional

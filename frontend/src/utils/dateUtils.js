@@ -170,3 +170,122 @@ export const filterIncidentsByDate = (
 
   return incidents;
 };
+
+/**
+ * Normaliza un límite temporal de entrada a formato ISO 8601 UTC.
+ * Si recibe una fecha en formato 'YYYY-MM-DD', aplica inicio o fin de día en UTC.
+ *
+ * @param {string|Date|null|undefined} value - Valor de fecha o marca temporal a normalizar.
+ * @param {'start'|'end'} boundType - Indica si corresponde al inicio o al fin del intervalo.
+ * @returns {string|null} Marca temporal ISO 8601 UTC o null si no es válida o está vacía.
+ */
+const normalizeDateBoundToIsoUtc = (value, boundType) => {
+  if (!value) return null;
+
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+      const suffix = boundType === 'end' ? 'T23:59:59.999Z' : 'T00:00:00.000Z';
+      const parsed = new Date(`${trimmed}${suffix}`);
+      return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+    }
+
+    const parsed = new Date(trimmed);
+    return Number.isNaN(parsed.getTime()) ? null : parsed.toISOString();
+  }
+
+  if (value instanceof Date) {
+    return Number.isNaN(value.getTime()) ? null : value.toISOString();
+  }
+
+  return null;
+};
+
+/**
+ * Resuelve un filtro temporal rápido (`all`, `today`, `week`, `month`, `custom`)
+ * en límites `{ start, end }` expresados en formato ISO 8601 UTC consistente.
+ *
+ * @param {Object} [dateFilter={}] - Configuración del filtro temporal.
+ * @param {string} [dateFilter.preset='week'] - Clave del preset ('all', 'today', 'week', 'month', 'custom').
+ * @param {string} [dateFilter.startDate=''] - Fecha inicial ('YYYY-MM-DD' o ISO) para preset 'custom'.
+ * @param {string} [dateFilter.endDate=''] - Fecha final ('YYYY-MM-DD' o ISO) para preset 'custom'.
+ * @param {Date|string|number} [referenceDate=new Date()] - Fecha de referencia para cálculos relativos.
+ * @returns {{ start: string|null, end: string|null }} Límites temporales en ISO 8601 UTC.
+ */
+export const resolveDateFilterBounds = (dateFilter = {}, referenceDate = new Date()) => {
+  const { preset = DATE_FILTER_PRESETS.WEEK, startDate = '', endDate = '' } = dateFilter || {};
+
+  if (preset === DATE_FILTER_PRESETS.ALL) {
+    return { start: null, end: null };
+  }
+
+  const parsedRef = referenceDate instanceof Date ? referenceDate : new Date(referenceDate);
+  const now = Number.isNaN(parsedRef.getTime()) ? new Date() : parsedRef;
+
+  if (preset === DATE_FILTER_PRESETS.TODAY) {
+    const utcStartOfDay = new Date(
+      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0, 0)
+    );
+    return { start: utcStartOfDay.toISOString(), end: null };
+  }
+
+  if (preset === DATE_FILTER_PRESETS.WEEK) {
+    const sevenDaysAgo = new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+    return { start: sevenDaysAgo.toISOString(), end: null };
+  }
+
+  if (preset === DATE_FILTER_PRESETS.MONTH) {
+    const thirtyDaysAgo = new Date(now.getTime() - 30 * 24 * 60 * 60 * 1000);
+    return { start: thirtyDaysAgo.toISOString(), end: null };
+  }
+
+  if (preset === DATE_FILTER_PRESETS.CUSTOM) {
+    return {
+      start: normalizeDateBoundToIsoUtc(startDate, 'start'),
+      end: normalizeDateBoundToIsoUtc(endDate, 'end'),
+    };
+  }
+
+  return { start: null, end: null };
+};
+
+/**
+ * Calcula la intersección de dos rangos temporales (`[max(start), min(end)]`)
+ * y detecta si el rango resultante está invertido (`start > end`).
+ *
+ * @param {Object} [quickRange={}] - Rango procedente del filtro rápido.
+ * @param {string|Date|null} [quickRange.start=null] - Límite inicial del rango rápido.
+ * @param {string|Date|null} [quickRange.end=null] - Límite final del rango rápido.
+ * @param {Object} [advancedRange={}] - Rango procedente de los filtros avanzados.
+ * @param {string|Date|null} [advancedRange.start=null] - Límite inicial del rango avanzado.
+ * @param {string|Date|null} [advancedRange.end=null] - Límite final del rango avanzado.
+ * @returns {{ start: string|null, end: string|null, isInvalidRange: boolean }} Intersección normalizada en ISO UTC y bandera de validez.
+ */
+export const combineDateRanges = (quickRange = {}, advancedRange = {}) => {
+  const qStart = normalizeDateBoundToIsoUtc(quickRange?.start, 'start');
+  const aStart = normalizeDateBoundToIsoUtc(advancedRange?.start, 'start');
+  const qEnd = normalizeDateBoundToIsoUtc(quickRange?.end, 'end');
+  const aEnd = normalizeDateBoundToIsoUtc(advancedRange?.end, 'end');
+
+  const start =
+    qStart && aStart
+      ? new Date(qStart).getTime() >= new Date(aStart).getTime()
+        ? qStart
+        : aStart
+      : qStart || aStart;
+
+  const end =
+    qEnd && aEnd
+      ? new Date(qEnd).getTime() <= new Date(aEnd).getTime()
+        ? qEnd
+        : aEnd
+      : qEnd || aEnd;
+
+  const isInvalidRange = Boolean(
+    start && end && new Date(start).getTime() > new Date(end).getTime()
+  );
+
+  return { start, end, isInvalidRange };
+};

@@ -105,6 +105,7 @@ public class IncidentMapperV2 {
                 .status(entity.getStatus())
                 .priority(entity.getPriority())
                 .priorityReason(entity.getPriorityReason())
+                .reportCount(entity.getReportCount() != null ? entity.getReportCount() : 0)
                 .citizenId(citizenId)
                 .citizenName(citizenName)
                 .citizenEmail(citizenEmail)

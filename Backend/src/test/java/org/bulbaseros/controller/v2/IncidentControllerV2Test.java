@@ -2,12 +2,15 @@ package org.bulbaseros.controller.v2;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.bulbaseros.dto.CreateIncidentRequest;
+import org.bulbaseros.dto.MyIncidentDTO;
 import org.bulbaseros.dto.PageResponse;
 import org.bulbaseros.dto.external.EmtBlock;
 import org.bulbaseros.dto.external.IncidentExternalContextResponse;
 import org.bulbaseros.dto.external.WeatherSnapshot;
+import org.bulbaseros.dto.v2.IncidentMapClustersResponseV2;
 import org.bulbaseros.dto.v2.IncidentMapResponseV2;
 import org.bulbaseros.dto.v2.IncidentResponseV2;
+import org.bulbaseros.dto.v2.MapClusterResponseV2;
 import org.bulbaseros.entity.EstadoIncidencia;
 import org.bulbaseros.entity.PrioridadIncidencia;
 import org.bulbaseros.exception.IncidentNotFoundException;
@@ -84,6 +87,9 @@ class IncidentControllerV2Test {
 
     @MockitoBean
     private JwtService jwtService;
+
+    @MockitoBean
+    private org.bulbaseros.service.CitizenReportService citizenReportService;
 
     @Test
     @WithMockUser(username = "ciudadano@malaga.es", roles = "CITIZEN")
@@ -421,10 +427,9 @@ class IncidentControllerV2Test {
     @DisplayName("GET /api/v2/incidents/my-incidents debe responder 200 con paginacion")
     void getMyIncidents_shouldReturnPageOfIncidents() throws Exception {
         UUID publicId = UUID.randomUUID();
-        IncidentResponseV2 incident = IncidentResponseV2.builder()
+        MyIncidentDTO incident = MyIncidentDTO.builder()
                 .id(publicId.toString())
                 .title("Contenedor desbordado")
-                .description("Basura acumulada en la acera")
                 .category("LIMPIEZA")
                 .latitude(36.7100)
                 .longitude(-4.4300)
@@ -435,7 +440,7 @@ class IncidentControllerV2Test {
                 .updatedAt(OffsetDateTime.now())
                 .build();
 
-        PageResponse<IncidentResponseV2> pageResponse = new PageResponse<>(
+        PageResponse<MyIncidentDTO> pageResponse = new PageResponse<>(
                 List.of(incident), 1L, 1, 0, 10
         );
 
@@ -589,5 +594,188 @@ class IncidentControllerV2Test {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.status").value(400))
                 .andExpect(jsonPath("$.message").value("El parametro size debe estar entre 1 y 100"));
+    }
+
+    @Test
+    @WithMockUser(username = "ciudadano@malaga.es", roles = "CITIZEN")
+    @DisplayName("GET /api/v2/incidents/map/clusters debe retornar 200 con clusters y marcadores ligeros sin PII")
+    void getMapClusters_authenticated_shouldReturn200WithClustersAndMarkers() throws Exception {
+        MapClusterResponseV2 cluster = MapClusterResponseV2.builder()
+                .latitude(36.7213)
+                .longitude(-4.4214)
+                .count(18L)
+                .maxPriority("CRITICAL")
+                .minLat(36.715)
+                .maxLat(36.725)
+                .minLng(-4.425)
+                .maxLng(-4.415)
+                .build();
+        IncidentMapResponseV2 singleIncident = IncidentMapResponseV2.builder()
+                .id("L1sO4F7a9b2e4c3d8e5f6a7b")
+                .title("Farola aislada")
+                .category("AL")
+                .latitude(36.731)
+                .longitude(-4.431)
+                .status("R")
+                .priority("M")
+                .createdAt("2026-12-16")
+                .build();
+        IncidentMapClustersResponseV2 response = IncidentMapClustersResponseV2.builder()
+                .mode("CLUSTERS")
+                .totalElements(19L)
+                .clusters(List.of(cluster))
+                .incidents(List.of(singleIncident))
+                .truncated(false)
+                .build();
+
+        when(incidentService.getMapClustersV2(
+                eq(36.6), eq(36.8), eq(-4.5), eq(-4.3), eq(13),
+                any(), any(), any(), any(), any(), any(), any(), any(), eq(false), eq("ciudadano@malaga.es")))
+                .thenReturn(response);
+
+        mockMvc.perform(get("/api/v2/incidents/map/clusters")
+                        .param("minLat", "36.6")
+                        .param("maxLat", "36.8")
+                        .param("minLng", "-4.5")
+                        .param("maxLng", "-4.3")
+                        .param("zoom", "13"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.mode").value("CLUSTERS"))
+                .andExpect(jsonPath("$.totalElements").value(19))
+                .andExpect(jsonPath("$.truncated").value(false))
+                .andExpect(jsonPath("$.clusters[0].count").value(18))
+                .andExpect(jsonPath("$.clusters[0].maxPriority").value("CRITICAL"))
+                .andExpect(jsonPath("$.incidents[0].id").value("L1sO4F7a9b2e4c3d8e5f6a7b"))
+                .andExpect(jsonPath("$.incidents[0].citizenEmail").doesNotExist())
+                .andExpect(jsonPath("$.incidents[0].description").doesNotExist());
+    }
+
+    @Test
+    @WithMockUser(username = "ciudadano@malaga.es", roles = "CITIZEN")
+    @DisplayName("GET /api/v2/incidents/map/clusters con parametros invalidos debe retornar 400")
+    void getMapClusters_invalidParams_shouldReturn400() throws Exception {
+        when(incidentService.getMapClustersV2(
+                eq(36.6), eq(36.8), eq(-4.5), eq(-4.3), eq(25),
+                any(), any(), any(), any(), any(), any(), any(), any(), eq(false), eq("ciudadano@malaga.es")))
+                .thenThrow(new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                        "El parametro zoom debe estar entre 0 y 22"));
+
+        mockMvc.perform(get("/api/v2/incidents/map/clusters")
+                        .param("minLat", "36.6")
+                        .param("maxLat", "36.8")
+                        .param("minLng", "-4.5")
+                        .param("maxLng", "-4.3")
+                        .param("zoom", "25"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.message").value("El parametro zoom debe estar entre 0 y 22"));
+    }
+
+    @Test
+    @DisplayName("GET /api/v2/incidents/map/clusters sin autenticacion debe retornar 401")
+    void getMapClusters_unauthenticated_shouldReturn401() throws Exception {
+        mockMvc.perform(get("/api/v2/incidents/map/clusters")
+                        .param("minLat", "36.6")
+                        .param("maxLat", "36.8")
+                        .param("minLng", "-4.5")
+                        .param("maxLng", "-4.3")
+                        .param("zoom", "13"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    private org.bulbaseros.dto.CitizenReportDTO sampleReport(UUID incidentId, String reportId) {
+        return org.bulbaseros.dto.CitizenReportDTO.builder()
+                .id(reportId)
+                .incidentId(incidentId.toString())
+                .reporterName("Juan Perez")
+                .description("Farola apagada")
+                .latitude(36.7213)
+                .longitude(-4.4214)
+                .reviewStatus(org.bulbaseros.entity.CitizenReportReviewStatus.PENDING)
+                .build();
+    }
+
+    @Test
+    @WithMockUser(username = "ciudadano@malaga.es", roles = "CITIZEN")
+    @DisplayName("GET /api/v2/incidents/{id}/reports con CITIZEN debe responder 403")
+    void getIncidentReports_withCitizen_shouldReturn403() throws Exception {
+        mockMvc.perform(get("/api/v2/incidents/" + UUID.randomUUID() + "/reports"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(username = "ciudadano@malaga.es", roles = "CITIZEN")
+    @DisplayName("POST /api/v2/incidents/{id}/reports/{reportId}/confirm con CITIZEN debe responder 403")
+    void confirmReport_withCitizen_shouldReturn403() throws Exception {
+        mockMvc.perform(post("/api/v2/incidents/" + UUID.randomUUID() + "/reports/" + UUID.randomUUID() + "/confirm"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(username = "ciudadano@malaga.es", roles = "CITIZEN")
+    @DisplayName("POST /api/v2/incidents/{id}/reports/{reportId}/unlink con CITIZEN debe responder 403")
+    void unlinkReport_withCitizen_shouldReturn403() throws Exception {
+        mockMvc.perform(post("/api/v2/incidents/" + UUID.randomUUID() + "/reports/" + UUID.randomUUID() + "/unlink"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @WithMockUser(username = "operador@urbanpulse.es", roles = "OPERATOR")
+    @DisplayName("GET /api/v2/incidents/{id}/reports con OPERATOR debe devolver la pagina de reportes")
+    void getIncidentReports_withOperator_shouldReturnPage() throws Exception {
+        UUID incidentId = UUID.randomUUID();
+        String reportId = UUID.randomUUID().toString();
+        when(citizenReportService.getReportsByIncident(incidentId, 0, 10))
+                .thenReturn(new PageResponse<>(List.of(sampleReport(incidentId, reportId)), 1L, 1, 0, 10));
+
+        mockMvc.perform(get("/api/v2/incidents/" + incidentId + "/reports"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.content[0].id").value(reportId))
+                .andExpect(jsonPath("$.content[0].reporterName").value("Juan Perez"))
+                .andExpect(jsonPath("$.totalElements").value(1));
+    }
+
+    @Test
+    @WithMockUser(username = "operador@urbanpulse.es", roles = "OPERATOR")
+    @DisplayName("GET /api/v2/incidents/{id}/reports con incidencia inexistente debe responder 404")
+    void getIncidentReports_whenNotFound_shouldReturn404() throws Exception {
+        UUID incidentId = UUID.randomUUID();
+        when(citizenReportService.getReportsByIncident(incidentId, 0, 10))
+                .thenThrow(new IncidentNotFoundException("Incidencia no encontrada con publicId: " + incidentId));
+
+        mockMvc.perform(get("/api/v2/incidents/" + incidentId + "/reports"))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @WithMockUser(username = "operador@urbanpulse.es", roles = "OPERATOR")
+    @DisplayName("POST /api/v2/incidents/{id}/reports/{reportId}/confirm con OPERATOR debe confirmar")
+    void confirmReport_withOperator_shouldReturnConfirmedReport() throws Exception {
+        UUID incidentId = UUID.randomUUID();
+        UUID reportId = UUID.randomUUID();
+        when(citizenReportService.confirmReport(incidentId, reportId, "operador@urbanpulse.es"))
+                .thenReturn(sampleReport(incidentId, reportId.toString()));
+
+        mockMvc.perform(post("/api/v2/incidents/" + incidentId + "/reports/" + reportId + "/confirm"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(reportId.toString()));
+    }
+
+    @Test
+    @WithMockUser(username = "operador@urbanpulse.es", roles = "OPERATOR")
+    @DisplayName("POST /api/v2/incidents/{id}/reports/{reportId}/unlink con OPERATOR debe desvincular")
+    void unlinkReport_withOperator_shouldReturnUnlinkedReport() throws Exception {
+        UUID incidentId = UUID.randomUUID();
+        UUID reportId = UUID.randomUUID();
+        UUID targetId = UUID.randomUUID();
+        when(citizenReportService.unlinkReport(incidentId, reportId, targetId, "operador@urbanpulse.es"))
+                .thenReturn(sampleReport(targetId, reportId.toString()));
+
+        mockMvc.perform(post("/api/v2/incidents/" + incidentId + "/reports/" + reportId + "/unlink")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(
+                                java.util.Map.of("targetIncidentId", targetId.toString()))))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.incidentId").value(targetId.toString()));
     }
 }

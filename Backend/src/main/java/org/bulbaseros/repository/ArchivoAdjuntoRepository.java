@@ -42,6 +42,14 @@ public interface ArchivoAdjuntoRepository extends JpaRepository<ArchivoAdjunto, 
     List<ArchivoAdjunto> findByIncidentId(Long incidentId);
 
     /**
+     * Recupera las evidencias asociadas a un reporte ciudadano concreto.
+     *
+     * @param citizenReportId Identificador interno del reporte.
+     * @return Lista cronologica ascendente de archivos adjuntos.
+     */
+    List<ArchivoAdjunto> findByCitizenReportIdOrderByUploadedAtAsc(Long citizenReportId);
+
+    /**
      * Recupera un archivo adjunto a partir de su identificador publico universal (UUID v4).
      *
      * @param publicId Identificador publico del archivo.

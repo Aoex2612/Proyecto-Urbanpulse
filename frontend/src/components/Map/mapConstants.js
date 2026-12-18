@@ -21,6 +21,20 @@ export const DEFAULT_MAP_CENTER = [36.7213, -4.4214];
 export const DEFAULT_MAP_ZOOM = 13;
 
 /**
+ * Nivel máximo de aumento (zoom) permitido en el mapa cartográfico.
+ *
+ * @type {number}
+ */
+export const MAP_MAX_ZOOM = 19;
+
+/**
+ * Color hexadecimal del marcador temporal utilizado al seleccionar la ubicación de una nueva incidencia.
+ *
+ * @type {string}
+ */
+export const SELECTED_LOCATION_MARKER_COLOR = '#aa3bff';
+
+/**
  * Catálogo predefinido y cerrado de categorías de incidencias urbanas.
  *
  * @type {string[]}

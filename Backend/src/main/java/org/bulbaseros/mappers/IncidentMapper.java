@@ -85,6 +85,8 @@ public class IncidentMapper extends BaseMapper<Incidencia, IncidentResponse> {
             dto.setAssignments(assignmentMapper.toDtoList(activeTasks));
         }
 
+        dto.setReportCount(entity.getReportCount() != null ? entity.getReportCount() : 0);
+
         return dto;
     }
 

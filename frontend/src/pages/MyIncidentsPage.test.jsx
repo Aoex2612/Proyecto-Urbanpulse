@@ -390,6 +390,75 @@ describe('MyIncidentsPage', () => {
     });
   });
 
+  it('muestra el contador de reportes ciudadanos consolidados en la tabla', async () => {
+    incidentService.getMyIncidents.mockResolvedValueOnce({
+      content: [
+        { ...sampleIncidents[0], reportCount: 4 },
+        { ...sampleIncidents[1], reportCount: 1 },
+      ],
+      totalElements: 2,
+      totalPages: 1,
+      page: 0,
+      size: 10,
+    });
+
+    render(
+      <MemoryRouter>
+        <MyIncidentsPage />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Alcorque roto en acera')).toBeInTheDocument();
+    });
+
+    expect(screen.getByRole('columnheader', { name: 'Reportes' })).toBeInTheDocument();
+    expect(screen.getByText('4')).toBeInTheDocument();
+  });
+
+  it('abre el detalle con el reporte propio sin exponer datos de otros reportantes', async () => {
+    const myReport = {
+      id: 'report-propio',
+      description: 'Mi aviso personal del alcorque roto.',
+      address: 'Calle Marqués de Larios 10',
+      createdAt: '2026-10-15T10:00:00Z',
+      attachments: [],
+    };
+
+    incidentService.getMyIncidents.mockResolvedValueOnce({
+      content: [{ ...sampleIncidents[0], reportCount: 2, myReport }],
+      totalElements: 1,
+      totalPages: 1,
+      page: 0,
+      size: 10,
+    });
+
+    render(
+      <MemoryRouter>
+        <MyIncidentsPage />
+      </MemoryRouter>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Alcorque roto en acera')).toBeInTheDocument();
+    });
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: /Ver detalle de la incidencia Alcorque roto en acera/i,
+      })
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Mi Reporte')).toBeInTheDocument();
+    });
+    expect(screen.getByText('Mi aviso personal del alcorque roto.')).toBeInTheDocument();
+    expect(screen.queryByText('Baldosa levantada con peligro de tropiezo.')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Reportes Ciudadanos Vinculados/i)).not.toBeInTheDocument();
+    expect(screen.queryByText('Otro Ciudadano')).not.toBeInTheDocument();
+    expect(incidentService.getIncidentAttachments).not.toHaveBeenCalled();
+  });
+
   it('permite cerrar sesión desde la barra superior de navegación', async () => {
     incidentService.getMyIncidents.mockResolvedValueOnce({
       content: [],

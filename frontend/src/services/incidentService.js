@@ -102,6 +102,42 @@ export const getMapIncidents = async (filters = {}) => {
 };
 
 /**
+ * Obtiene agrupaciones geograficas y marcadores individuales del mapa en una unica peticion acotada.
+ * Soporta cancelacion nativa mediante {@link AbortSignal} para descartar consultas obsoletas
+ * al desplazar o hacer zoom sobre el mapa (RF-1, RF-9, RF-10).
+ *
+ * @param {Object} [params={}] - Parametros geograficos, de zoom y de filtrado.
+ * @param {number} [params.minLat] - Latitud minima del area visible.
+ * @param {number} [params.maxLat] - Latitud maxima del area visible.
+ * @param {number} [params.minLng] - Longitud minima del area visible.
+ * @param {number} [params.maxLng] - Longitud maxima del area visible.
+ * @param {number} [params.zoom] - Nivel de zoom actual del mapa.
+ * @param {string} [params.text] - Texto libre sobre titulo o descripcion.
+ * @param {string} [params.category] - Categoria tematica de la incidencia.
+ * @param {string} [params.start] - Fecha inicial del rango de creacion (ISO 8601 UTC).
+ * @param {string} [params.end] - Fecha final del rango de creacion (ISO 8601 UTC).
+ * @param {string} [params.status] - Estado de triaje (solo roles internos).
+ * @param {string} [params.district] - Distrito municipal.
+ * @param {string} [params.priority] - Prioridad tecnica (solo roles internos).
+ * @param {string} [params.departmentId] - Identificador publico del departamento (solo roles internos).
+ * @param {boolean} [params.unassignedDepartment] - Solo incidencias sin departamento activo.
+ * @param {Object} [options={}] - Opciones adicionales de la peticion HTTP.
+ * @param {AbortSignal} [options.signal] - Senal de cancelacion de {@link AbortController}.
+ * @returns {Promise<{mode: string, totalElements: number, clusters: Array<Object>, incidents: Array<Object>, truncated: boolean}>} Respuesta unificada de agrupaciones y marcadores.
+ * @throws {import('axios').AxiosError} Si ocurre un error durante la peticion HTTP o se cancela la consulta.
+ */
+export const getMapClusters = async (params = {}, options = {}) => {
+  const cleanedParams = Object.fromEntries(
+    Object.entries(params).filter(([, value]) => value !== undefined && value !== null && value !== '')
+  );
+  const response = await api.get('/api/v2/incidents/map/clusters', {
+    params: cleanedParams,
+    signal: options?.signal,
+  });
+  return response.data;
+};
+
+/**
  * Normaliza cualquier forma de respuesta de listado al contrato canonico de paginacion.
  * <p>
  * Acepta tanto un {@code PageResponse} del servidor como una lista plana de consumidores legacy,
@@ -299,14 +335,63 @@ export const getIncidentHistory = async (id) => {
  * @returns {Promise<Object>} Datos del adjunto creado.
  * @throws {import('axios').AxiosError} Si ocurre un error de validación o red.
  */
-export const uploadIncidentAttachment = async (incidentId, file) => {
+export const uploadIncidentAttachment = async (incidentId, file, reportId = null) => {
   const formData = new FormData();
   formData.append('file', file);
+  if (reportId) {
+    formData.append('reportId', reportId);
+  }
   const response = await api.post(`/api/v2/incidents/${incidentId}/attachments`, formData, {
     headers: {
       'Content-Type': 'multipart/form-data',
     },
   });
+  return response.data;
+};
+
+/**
+ * Recupera el listado paginado de reportes ciudadanos vinculados a una incidencia normalizada.
+ * Operacion restringida a usuarios con roles operativos (OPERATOR o ADMIN).
+ *
+ * @param {number|string} incidentId - Identificador publico de la incidencia.
+ * @param {Object} [params={}] - Parametros de paginacion.
+ * @param {number} [params.page=0] - Numero de pagina base 0.
+ * @param {number} [params.size=10] - Tamano de pagina.
+ * @returns {Promise<{content: Array<Object>, totalElements: number, totalPages: number, page: number, size: number}>} Pagina de reportes vinculados.
+ * @throws {import('axios').AxiosError} Si el usuario carece de permisos o la incidencia no existe.
+ */
+export const getIncidentReports = async (incidentId, params = {}) => {
+  const response = await api.get(`/api/v2/incidents/${incidentId}/reports`, { params });
+  return response.data;
+};
+
+/**
+ * Confirma la unificacion de un reporte ciudadano con su incidencia normalizada.
+ *
+ * @param {number|string} incidentId - Identificador publico de la incidencia.
+ * @param {number|string} reportId - Identificador publico del reporte.
+ * @returns {Promise<Object>} Reporte actualizado.
+ * @throws {import('axios').AxiosError} Si el usuario carece de permisos o no existe el reporte.
+ */
+export const confirmIncidentReport = async (incidentId, reportId) => {
+  const response = await api.post(`/api/v2/incidents/${incidentId}/reports/${reportId}/confirm`);
+  return response.data;
+};
+
+/**
+ * Desvincula un reporte de su incidencia, creando una nueva incidencia o moviendolo a otra activa.
+ *
+ * @param {number|string} incidentId - Identificador publico de la incidencia actual.
+ * @param {number|string} reportId - Identificador publico del reporte.
+ * @param {string} [targetIncidentId] - Identificador publico de la incidencia destino (opcional).
+ * @returns {Promise<Object>} Reporte desvinculado.
+ * @throws {import('axios').AxiosError} Si el usuario carece de permisos o la operacion no es valida.
+ */
+export const unlinkIncidentReport = async (incidentId, reportId, targetIncidentId = null) => {
+  const response = await api.post(
+    `/api/v2/incidents/${incidentId}/reports/${reportId}/unlink`,
+    targetIncidentId ? { targetIncidentId } : {}
+  );
   return response.data;
 };
 
@@ -384,6 +469,7 @@ const incidentService = {
   getAllIncidents,
   getIncidentById,
   getMapIncidents,
+  getMapClusters,
   searchIncidents,
   getIncidentsPage,
   normalizeIncidentPage,
@@ -396,6 +482,9 @@ const incidentService = {
   getIncidentHistory,
   uploadIncidentAttachment,
   getIncidentAttachments,
+  getIncidentReports,
+  confirmIncidentReport,
+  unlinkIncidentReport,
   getIncidentPublicComments,
   confirmIncidentAsset,
   removeIncidentAsset,
