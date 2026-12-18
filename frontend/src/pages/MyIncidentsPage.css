@@ -96,15 +96,15 @@
 
 /* Tarjeta de Barra de Herramientas y Filtros */
 .my-incidents-toolbar-card {
-  background: var(--bg, #ffffff);
-  border: 1px solid var(--border, #e5e4e7);
+  background: var(--surface-raised);
+  border: 1px solid var(--border-subtle);
   border-radius: 12px;
   padding: 24px;
   margin-bottom: 24px;
   display: flex;
   flex-direction: column;
   gap: 20px;
-  box-shadow: var(--shadow);
+  box-shadow: var(--shadow-md);
 }
 
 .my-incidents-title-group h2 {
@@ -149,8 +149,8 @@
   font-size: 14px;
   border: 1px solid var(--border, #e5e4e7);
   border-radius: 8px;
-  background-color: var(--bg, #ffffff);
-  color: var(--text-h, #08060d);
+  background-color: var(--surface);
+  color: var(--text-primary);
   font-weight: 500;
   cursor: pointer;
   min-width: 220px;
@@ -334,11 +334,11 @@
 
 /* Tarjeta del Listado de Incidencias */
 .my-incidents-list-card {
-  background: var(--bg, #ffffff);
-  border: 1px solid var(--border, #e5e4e7);
+  background: var(--surface-raised);
+  border: 1px solid var(--border-subtle);
   border-radius: 12px;
   overflow: hidden;
-  box-shadow: var(--shadow);
+  box-shadow: var(--shadow-md);
 }
 
 .table-responsive {
@@ -355,19 +355,19 @@
 
 .my-incidents-table th {
   padding: 14px 16px;
-  background: var(--code-bg, #f4f3ec);
-  color: var(--text-h, #08060d);
+  background: var(--surface-muted);
+  color: var(--text-primary);
   font-weight: 600;
   font-size: 12px;
   text-transform: uppercase;
   letter-spacing: 0.5px;
-  border-bottom: 1px solid var(--border, #e5e4e7);
+  border-bottom: 1px solid var(--border-subtle);
   white-space: nowrap;
 }
 
 .my-incidents-table td {
   padding: 14px 16px;
-  border-bottom: 1px solid var(--border, #e5e4e7);
+  border-bottom: 1px solid var(--border-subtle);
   vertical-align: middle;
 }
 
@@ -506,15 +506,15 @@
   align-items: center;
   justify-content: space-between;
   padding: 16px 20px;
-  background: var(--code-bg, #f4f3ec);
-  border-top: 1px solid var(--border, #e5e4e7);
+  background: var(--surface-muted);
+  border-top: 1px solid var(--border-subtle);
   flex-wrap: wrap;
   gap: 12px;
 }
 
 .pagination-btn {
-  background-color: var(--bg, #ffffff);
-  color: var(--text-h, #08060d);
+  background-color: var(--surface);
+  color: var(--text-primary);
   border: 1px solid var(--border, #e5e4e7);
   padding: 8px 14px;
   font-size: 13px;

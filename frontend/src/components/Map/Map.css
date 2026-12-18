@@ -768,54 +768,55 @@
 
 @media (prefers-color-scheme: dark) {
   .incident-popup .leaflet-popup-content-wrapper {
-    background-color: #1a1b23;
-    border-color: #2e303a;
+    background-color: var(--surface-raised);
+    border-color: var(--border-subtle);
   }
 
   .incident-popup .leaflet-popup-tip {
-    background-color: #1a1b23;
+    background-color: var(--surface-raised);
   }
 
   .modal-card {
-    background-color: #1a1b23;
-    border-color: #2e303a;
+    background-color: var(--surface-raised);
+    border-color: var(--border-subtle);
   }
 
   .modal-header,
   .modal-footer {
-    background-color: #16171d;
-    border-color: #2e303a;
+    background-color: var(--surface-muted);
+    border-color: var(--border-subtle);
   }
 
   .form-input,
   .form-textarea,
   .form-select {
-    background-color: #16171d;
-    border-color: #2e303a;
+    background-color: var(--surface);
+    border-color: var(--border-subtle);
+    color: var(--text-primary);
   }
 
   .form-input-readonly {
-    background-color: #1f2028;
-    border-color: #2e303a;
+    background-color: var(--surface-muted);
+    border-color: var(--border-subtle);
   }
 
   .btn-secondary {
-    border-color: #2e303a;
-    color: #9ca3af;
+    border-color: var(--border-subtle);
+    color: var(--text-secondary);
   }
 
   .btn-secondary:hover:not(:disabled) {
-    background-color: #1f2028;
-    color: #f3f4f6;
+    background-color: var(--surface-muted);
+    color: var(--text-primary);
   }
 
   .incident-detail-header-card {
-    background-color: #1f2028;
-    border-color: #2e303a;
+    background-color: var(--surface-muted);
+    border-color: var(--border-subtle);
   }
 
   .incident-detail-audit-section {
-    border-top-color: #2e303a;
+    border-top-color: var(--border-subtle);
   }
 }
 
@@ -1192,9 +1193,9 @@
   }
 
   .btn-current-location:disabled {
-    background-color: #1f2028;
-    border-color: #374151;
-    color: #4b5563;
+    background-color: var(--surface-muted);
+    border-color: var(--border-subtle);
+    color: var(--text-secondary);
   }
 
   .btn-current-location.is-locating {

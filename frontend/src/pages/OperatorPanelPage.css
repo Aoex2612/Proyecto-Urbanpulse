@@ -93,11 +93,11 @@
 }
 
 .operator-overview-card {
-  background-color: var(--bg, #ffffff);
-  border: 1px solid var(--border, #e5e4e7);
+  background-color: var(--surface-raised);
+  border: 1px solid var(--border-subtle);
   border-radius: 12px;
   padding: 24px;
-  box-shadow: var(--shadow, 0 4px 6px -2px rgba(0, 0, 0, 0.05));
+  box-shadow: var(--shadow-md);
 }
 
 .overview-header {
@@ -153,8 +153,8 @@
 }
 
 .stat-card {
-  background: var(--code-bg, #f4f3ec);
-  border: 1px solid var(--border, #e5e4e7);
+  background: var(--surface-muted);
+  border: 1px solid var(--border-subtle);
   border-radius: 8px;
   padding: 16px;
   display: flex;
@@ -182,11 +182,11 @@
 }
 
 .triage-section {
-  background-color: var(--bg, #ffffff);
-  border: 1px solid var(--border, #e5e4e7);
+  background-color: var(--surface-raised);
+  border: 1px solid var(--border-subtle);
   border-radius: 12px;
   padding: 24px;
-  box-shadow: var(--shadow, 0 4px 6px -2px rgba(0, 0, 0, 0.05));
+  box-shadow: var(--shadow-md);
 }
 
 .section-header {
@@ -231,19 +231,19 @@
 .incidents-table th {
   text-align: left;
   padding: 12px 14px;
-  background: var(--code-bg, #f4f3ec);
-  color: var(--text-h, #08060d);
+  background: var(--surface-muted);
+  color: var(--text-primary);
   font-weight: 600;
   font-size: 12px;
   text-transform: uppercase;
   letter-spacing: 0.5px;
-  border-bottom: 1px solid var(--border, #e5e4e7);
+  border-bottom: 1px solid var(--border-subtle);
   white-space: nowrap;
 }
 
 .incidents-table td {
   padding: 14px;
-  border-bottom: 1px solid var(--border, #e5e4e7);
+  border-bottom: 1px solid var(--border-subtle);
   vertical-align: middle;
 }
 
@@ -645,15 +645,16 @@
   max-height: 88vh;
   display: flex;
   flex-direction: column;
-  background-color: #ffffff;
+  background-color: var(--surface-raised);
+  border: 1px solid var(--border-subtle);
   border-radius: 12px;
   overflow: hidden;
-  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+  box-shadow: var(--shadow-lg);
 }
 
 .comments-modal-header {
   padding: 1.25rem 1.5rem;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid var(--border-subtle);
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
@@ -699,14 +700,14 @@
   flex-wrap: wrap;
   gap: 12px;
   padding: 16px 20px;
-  background-color: #f8fafc;
-  border-top: 1px solid #e2e8f0;
+  background-color: var(--surface-muted);
+  border-top: 1px solid var(--border-subtle);
 }
 
 .operator-pagination .pagination-btn {
-  background-color: #ffffff;
-  color: #0f172a;
-  border: 1px solid #cbd5e1;
+  background-color: var(--surface);
+  color: var(--text-primary);
+  border: 1px solid var(--border-subtle);
   padding: 8px 14px;
   font-size: 13px;
   font-weight: 600;
@@ -716,9 +717,9 @@
 }
 
 .operator-pagination .pagination-btn:hover:not(:disabled) {
-  background-color: #0ea5e9;
-  color: #ffffff;
-  border-color: #0ea5e9;
+  background-color: var(--accent-primary);
+  color: var(--text-inverse);
+  border-color: var(--accent-primary);
 }
 
 .operator-pagination .pagination-btn:disabled {
@@ -729,5 +730,5 @@
 .operator-pagination .pagination-indicator {
   font-size: 13.5px;
   font-weight: 600;
-  color: #0f172a;
+  color: var(--text-primary);
 }
