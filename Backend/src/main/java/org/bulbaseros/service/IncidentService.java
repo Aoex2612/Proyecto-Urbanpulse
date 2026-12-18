@@ -87,6 +87,9 @@ public class IncidentService {
      */
     private final IncidenciaRepository incidenciaRepository;
 
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private AuditOutboxService auditOutboxService;
+
     /**
      * Repositorio de datos JPA para el registro inmutable de auditoria de transiciones {@link CambiosEstado}.
      */
@@ -478,6 +481,19 @@ public class IncidentService {
 
         Incidencia savedIncident = incidenciaRepository.save(incidencia);
         log.info("IncidentService: Incidencia creada con ID {}", savedIncident.getId());
+
+        if (auditOutboxService != null) {
+            auditOutboxService.recordEvent(
+                    savedIncident.getPublicId(),
+                    AuditOutboxService.EVENT_INCIDENT_CREATED,
+                    citizen,
+                    java.util.Map.of(
+                            "category", String.valueOf(savedIncident.getCategory()),
+                            "status", savedIncident.getStatus() != null ? savedIncident.getStatus().name() : "",
+                            "priority", savedIncident.getPriority() != null ? savedIncident.getPriority().name() : ""
+                    )
+            );
+        }
 
         String citizenReportId = null;
         if (citizenReportService != null) {

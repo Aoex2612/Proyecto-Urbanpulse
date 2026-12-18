@@ -62,6 +62,9 @@ public class IncidentTriageService {
     private final IncidentMapperV2 incidentMapperV2;
     private final NotificationService notificationService;
 
+    @Autowired(required = false)
+    private AuditOutboxService auditOutboxService;
+
     @Autowired
     public IncidentTriageService(IncidenciaRepository incidenciaRepository,
                                  UserRepository userRepository,
@@ -143,11 +146,25 @@ public class IncidentTriageService {
         Incidencia incident = incidenciaRepository.findById(incidentId)
                 .orElseThrow(() -> new IncidentNotFoundException(incidentId));
 
+        PrioridadIncidencia previousPriority = incident.getPriority();
         incident.setPriority(request.getPriority());
         incident.setPriorityReason(request.getPriorityReason());
         incident.setUpdatedAt(OffsetDateTime.now());
 
         Incidencia savedIncident = incidenciaRepository.save(incident);
+        if (auditOutboxService != null) {
+            Usuario actor = userRepository.findByEmail(userEmail).orElse(null);
+            auditOutboxService.recordEvent(
+                    savedIncident.getPublicId(),
+                    AuditOutboxService.EVENT_PRIORITY_CHANGED,
+                    actor,
+                    java.util.Map.of(
+                            "fromPriority", previousPriority != null ? previousPriority.name() : "",
+                            "toPriority", savedIncident.getPriority() != null ? savedIncident.getPriority().name() : "",
+                            "reason", request.getPriorityReason() != null ? request.getPriorityReason() : ""
+                    )
+            );
+        }
         return incidentMapper.toDto(savedIncident);
     }
 
@@ -468,6 +485,18 @@ public class IncidentTriageService {
         CambiosEstado cambio = new CambiosEstado(incident, fromStatus, toStatus, user, reason);
         cambio.setCreatedAt(OffsetDateTime.now());
         cambiosEstadoRepository.save(cambio);
+        if (auditOutboxService != null && incident.getPublicId() != null) {
+            auditOutboxService.recordEvent(
+                    incident.getPublicId(),
+                    AuditOutboxService.EVENT_STATUS_CHANGED,
+                    user,
+                    java.util.Map.of(
+                            "fromStatus", fromStatus != null ? fromStatus : "",
+                            "toStatus", toStatus != null ? toStatus : "",
+                            "reason", reason != null ? reason : ""
+                    )
+            );
+        }
     }
 
     /**
