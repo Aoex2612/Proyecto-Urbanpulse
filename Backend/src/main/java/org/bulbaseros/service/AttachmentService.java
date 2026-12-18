@@ -25,10 +25,6 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.nio.file.StandardCopyOption;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Set;
@@ -38,12 +34,12 @@ import java.util.UUID;
  * Servicio de lógica de negocio para la gestión, almacenamiento y validación de archivos multimedia adjuntos a incidencias.
  * <p>
  * Valida formatos permitidos (JPEG y PNG), restricciones de tamaño máximo (5MB),
- * almacena físicamente los ficheros en el sistema de archivos del servidor y registra
- * los metadatos correspondientes en la base de datos de manera transaccional.
+ * delega el almacenamiento externo a {@link CloudinaryStorageService} y registra
+ * los metadatos correspondientes (URL segura e identificador público remoto) en la base de datos.
  * </p>
  *
  * @author UrbanPulse Team
- * @version 1.0
+ * @version 2.0
  */
 @Service
 @Slf4j
@@ -65,6 +61,7 @@ public class AttachmentService {
     private final AttachmentMapperV2 attachmentMapperV2;
     private final CitizenReportRepository citizenReportRepository;
     private final UserRepository userRepository;
+    private final CloudinaryStorageService cloudinaryStorageService;
 
     @Value("${app.upload.dir:uploads}")
     private String uploadDir;
@@ -74,7 +71,18 @@ public class AttachmentService {
             ArchivoAdjuntoRepository archivoAdjuntoRepository,
             AttachmentMapper attachmentMapper
     ) {
-        this(incidenciaRepository, archivoAdjuntoRepository, attachmentMapper, new AttachmentMapperV2(), null, null);
+        this(incidenciaRepository, archivoAdjuntoRepository, attachmentMapper, new AttachmentMapperV2(), null, null, null);
+    }
+
+    public AttachmentService(
+            IncidenciaRepository incidenciaRepository,
+            ArchivoAdjuntoRepository archivoAdjuntoRepository,
+            AttachmentMapper attachmentMapper,
+            AttachmentMapperV2 attachmentMapperV2,
+            CitizenReportRepository citizenReportRepository,
+            UserRepository userRepository
+    ) {
+        this(incidenciaRepository, archivoAdjuntoRepository, attachmentMapper, attachmentMapperV2, citizenReportRepository, userRepository, null);
     }
 
     @Autowired
@@ -84,7 +92,8 @@ public class AttachmentService {
             AttachmentMapper attachmentMapper,
             @Autowired(required = false) AttachmentMapperV2 attachmentMapperV2,
             @Autowired(required = false) CitizenReportRepository citizenReportRepository,
-            @Autowired(required = false) UserRepository userRepository
+            @Autowired(required = false) UserRepository userRepository,
+            @Autowired(required = false) CloudinaryStorageService cloudinaryStorageService
     ) {
         this.incidenciaRepository = incidenciaRepository;
         this.archivoAdjuntoRepository = archivoAdjuntoRepository;
@@ -92,6 +101,7 @@ public class AttachmentService {
         this.attachmentMapperV2 = attachmentMapperV2 != null ? attachmentMapperV2 : new AttachmentMapperV2();
         this.citizenReportRepository = citizenReportRepository;
         this.userRepository = userRepository;
+        this.cloudinaryStorageService = cloudinaryStorageService;
     }
 
     /**
@@ -176,39 +186,33 @@ public class AttachmentService {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "El nombre del archivo contiene caracteres inválidos.");
         }
 
-        String extension = "";
-        int dotIndex = originalFilename.lastIndexOf('.');
-        if (dotIndex >= 0) {
-            extension = originalFilename.substring(dotIndex);
-        } else {
-            extension = contentType.equalsIgnoreCase("image/png") ? ".png" : ".jpg";
+        if (cloudinaryStorageService == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "El servicio de almacenamiento externo de imágenes no está disponible."
+            );
         }
 
-        String storedFileName = UUID.randomUUID() + extension;
-
+        byte[] fileBytes;
         try {
-            Path uploadPath = Paths.get(uploadDir).toAbsolutePath().normalize();
-            if (!Files.exists(uploadPath)) {
-                Files.createDirectories(uploadPath);
-            }
-
-            Path targetLocation = uploadPath.resolve(storedFileName);
-            Files.copy(file.getInputStream(), targetLocation, StandardCopyOption.REPLACE_EXISTING);
+            fileBytes = file.getBytes();
         } catch (IOException e) {
             throw new ResponseStatusException(
                     HttpStatus.INTERNAL_SERVER_ERROR,
-                    "Error al guardar el archivo multimedia en el almacenamiento del servidor.",
+                    "Error al leer el archivo multimedia recibido.",
                     e
             );
         }
 
-        String fileUrl = "/uploads/" + storedFileName;
+        CloudinaryStorageService.CloudinaryUploadResult uploadResult =
+                cloudinaryStorageService.uploadImage(fileBytes, originalFilename, contentType);
 
         ArchivoAdjunto attachment = ArchivoAdjunto.builder()
                 .incident(incident)
                 .citizenReport(citizenReport)
                 .fileName(originalFilename)
-                .fileUrl(fileUrl)
+                .fileUrl(uploadResult.secureUrl())
+                .cloudinaryPublicId(uploadResult.publicId())
                 .mimeType(contentType)
                 .fileSizeBytes(file.getSize())
                 .uploadedAt(OffsetDateTime.now())
@@ -311,5 +315,80 @@ public class AttachmentService {
 
         List<ArchivoAdjunto> attachments = archivoAdjuntoRepository.findByIncidentPublicIdOrderByUploadedAtAsc(incidentPublicId);
         return attachmentMapperV2.toDtoList(attachments);
+    }
+
+    /**
+     * Elimina un archivo adjunto (en Cloudinary si procede y en base de datos) verificando permisos.
+     *
+     * @param incidentId   Identificador interno de la incidencia.
+     * @param attachmentId Identificador interno del adjunto.
+     * @param userEmail    Correo del usuario autenticado.
+     */
+    @Transactional
+    public void deleteAttachment(Long incidentId, Long attachmentId, String userEmail) {
+        ArchivoAdjunto attachment = archivoAdjuntoRepository.findById(attachmentId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Adjunto no encontrado"));
+        if (attachment.getIncident() == null || !incidentId.equals(attachment.getIncident().getId())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "El adjunto no pertenece a la incidencia indicada");
+        }
+        deleteAttachmentInternal(attachment, userEmail);
+    }
+
+    /**
+     * Elimina un archivo adjunto en API v2 usando identificadores públicos UUID.
+     *
+     * @param incidentPublicId   UUID público de la incidencia.
+     * @param attachmentPublicId UUID público del adjunto.
+     * @param userEmail          Correo del usuario autenticado.
+     */
+    @Transactional
+    public void deleteAttachmentByPublicId(UUID incidentPublicId, UUID attachmentPublicId, String userEmail) {
+        ArchivoAdjunto attachment = archivoAdjuntoRepository.findByPublicId(attachmentPublicId)
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Adjunto no encontrado"));
+        if (attachment.getIncident() == null || !incidentPublicId.equals(attachment.getIncident().getPublicId())) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "El adjunto no pertenece a la incidencia indicada");
+        }
+        deleteAttachmentInternal(attachment, userEmail);
+    }
+
+    private void deleteAttachmentInternal(ArchivoAdjunto attachment, String userEmail) {
+        validateDeletePermission(attachment, userEmail);
+        if (attachment.getCloudinaryPublicId() != null && !attachment.getCloudinaryPublicId().isBlank()) {
+            if (cloudinaryStorageService == null) {
+                throw new ResponseStatusException(
+                        HttpStatus.SERVICE_UNAVAILABLE,
+                        "El servicio de almacenamiento externo de imágenes no está disponible."
+                );
+            }
+            cloudinaryStorageService.deleteImage(attachment.getCloudinaryPublicId());
+        }
+        archivoAdjuntoRepository.delete(attachment);
+        log.info("Adjunto eliminado correctamente: publicId={}", attachment.getPublicId());
+    }
+
+    private void validateDeletePermission(ArchivoAdjunto attachment, String userEmail) {
+        if (userEmail == null || userEmail.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Usuario no autenticado");
+        }
+        Usuario user = userRepository != null
+                ? userRepository.findByEmail(userEmail.trim().toLowerCase()).orElse(null)
+                : null;
+        if (user == null) {
+            throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Usuario no autenticado");
+        }
+        boolean privileged = user.getRole() == RolUsuario.OPERATOR || user.getRole() == RolUsuario.ADMIN;
+        boolean isReportAuthor = attachment.getCitizenReport() != null
+                && attachment.getCitizenReport().getReporter() != null
+                && user.getId().equals(attachment.getCitizenReport().getReporter().getId());
+        boolean isIncidentAuthor = attachment.getIncident() != null
+                && attachment.getIncident().getCitizen() != null
+                && user.getId().equals(attachment.getIncident().getCitizen().getId());
+
+        if (!privileged && !isReportAuthor && !isIncidentAuthor) {
+            throw new ResponseStatusException(
+                    HttpStatus.FORBIDDEN,
+                    "No tienes permisos para eliminar este archivo adjunto."
+            );
+        }
     }
 }
