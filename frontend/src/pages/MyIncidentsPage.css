@@ -158,7 +158,6 @@
 }
 
 .status-filter-select:focus {
-  outline: none;
   border-color: var(--accent, #aa3bff);
 }
 

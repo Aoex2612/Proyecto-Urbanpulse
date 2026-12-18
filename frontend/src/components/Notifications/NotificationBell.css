@@ -18,7 +18,6 @@
   justify-content: center;
   transition: background-color 0.2s ease, transform 0.15s ease;
   color: inherit;
-  outline: none;
 }
 
 .notification-bell-btn:hover {

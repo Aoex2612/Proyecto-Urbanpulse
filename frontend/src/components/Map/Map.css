@@ -411,7 +411,6 @@
 .form-input:focus,
 .form-textarea:focus,
 .form-select:focus {
-  outline: none;
   border-color: var(--accent, #aa3bff);
   box-shadow: 0 0 0 3px rgba(170, 59, 255, 0.15);
 }
@@ -849,7 +848,6 @@
 }
 
 .form-input-file:focus {
-  outline: none;
   border-color: var(--accent, #aa3bff);
 }
 

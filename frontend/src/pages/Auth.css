@@ -70,7 +70,6 @@
 }
 
 .form-input:focus {
-  outline: none;
   border-color: var(--accent, #aa3bff);
   box-shadow: 0 0 0 3px var(--accent-bg, rgba(170, 59, 255, 0.15));
 }

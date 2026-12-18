@@ -52,7 +52,6 @@
   border-radius: 6px;
   background-color: #f8fafc;
   color: #0f172a;
-  outline: none;
   transition: border-color 0.15s ease;
 }
 
@@ -72,7 +71,6 @@
   color: #d5d5d5;
   resize: vertical;
   min-height: 90px;
-  outline: none;
   box-sizing: border-box;
   transition: border-color 0.15s ease;
 }

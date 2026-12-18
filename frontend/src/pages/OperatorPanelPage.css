@@ -307,7 +307,6 @@
 }
 
 .status-select:focus {
-  outline: none;
   border-color: #0284c7;
 }
 
