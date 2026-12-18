@@ -1,5 +1,5 @@
 # Spec 018 — Servicio de auditoría, broker de eventos, rol AUDITOR y dashboard de auditoría
-**Estado:** propuesta
+**Estado:** aprobada
 
 ## Contexto y objetivo
 Actualmente la auditoría en UrbanPulse se limita a un registro básico de cambios de estado dentro del sistema principal, lo que acopla el historial operativo al flujo de trabajo diario y no permite trazabilidad completa ni un perfil dedicado de supervisión. Esta funcionalidad desacopla el registro y consulta de auditoría mediante eventos asíncronos, incorpora el nuevo rol `AUDITOR` con acceso de solo lectura e introduce un dashboard de análisis accesible únicamente para `AUDITOR` y `ADMIN`, garantizando trazabilidad por UUID de incidencia, resiliencia ante caídas y estrictas garantías de seguridad e inmutabilidad.
