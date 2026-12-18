@@ -51,6 +51,8 @@ export default function IncidentDetailModal({
   const [externalContext, setExternalContext] = useState(null);
 
   const closeButtonRef = useRef(null);
+  const dialogRef = useRef(null);
+  const previousFocusRef = useRef(null);
 
   // Obtener el usuario activo en sesión (prop o fallback de servicio de autenticación)
   const effectiveUser =
@@ -69,40 +71,58 @@ export default function IncidentDetailModal({
     }
   }, [onClose]);
 
-  // Manejo de pulsación en el fondo oscuro exterior para descartar el modal
+  // Manejo de pulsación en el fondo oscuro exterior (backdrop nativo de <dialog>) para descartar el modal
   const handleBackdropClick = (e) => {
     if (e.target === e.currentTarget) {
       handleDismiss();
     }
   };
 
-  // Cierre mediante tecla Escape y autofoco accesible en botón de cierre
+  // Manejo del evento nativo cancel (tecla Escape) del elemento <dialog>
+  const handleCancel = useCallback(
+    (e) => {
+      e.preventDefault();
+      handleDismiss();
+    },
+    [handleDismiss]
+  );
+
+  // Ciclo de vida del <dialog> nativo: apertura, bloqueo de scroll, autofoco y restauración de foco
   useEffect(() => {
-    if (isOpen && incident) {
-      const timer = setTimeout(() => {
-        closeButtonRef.current?.focus();
-      }, 50);
-
-      /**
-       * Listener de teclado para capturar la tecla Escape.
-       *
-       * @param {KeyboardEvent} e - Evento nativo de teclado.
-       * @returns {void}
-       */
-      const handleKeyDown = (e) => {
-        if (e.key === 'Escape') {
-          handleDismiss();
-        }
-      };
-
-      window.addEventListener('keydown', handleKeyDown);
-
-      return () => {
-        clearTimeout(timer);
-        window.removeEventListener('keydown', handleKeyDown);
-      };
+    if (!isOpen || !incident) {
+      return;
     }
-  }, [isOpen, incident, handleDismiss]);
+
+    const dialog = dialogRef.current;
+    previousFocusRef.current = document.activeElement;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    if (dialog && !dialog.open && typeof dialog.showModal === 'function') {
+      dialog.showModal();
+    }
+
+    const timer = setTimeout(() => {
+      closeButtonRef.current?.focus();
+    }, 50);
+
+    return () => {
+      clearTimeout(timer);
+      if (dialog && dialog.open && typeof dialog.close === 'function') {
+        dialog.close();
+      }
+      document.body.style.overflow = previousOverflow;
+
+      const previousElement = previousFocusRef.current;
+      if (previousElement && previousElement.isConnected && typeof previousElement.focus === 'function') {
+        previousElement.focus({ preventScroll: true });
+      } else {
+        const fallback = document.querySelector('main') || document.body;
+        fallback?.focus?.({ preventScroll: true });
+      }
+      previousFocusRef.current = null;
+    };
+  }, [isOpen, incident]);
 
   // Consulta asíncrona de archivos multimedia adjuntos
   useEffect(() => {
@@ -244,17 +264,14 @@ export default function IncidentDetailModal({
     : attachments;
 
   return (
-    <div
-      className="modal-backdrop"
+    <dialog
+      ref={dialogRef}
+      className="modal-card incident-detail-modal-card"
+      aria-labelledby="incident-detail-modal-title"
+      onCancel={handleCancel}
       onClick={handleBackdropClick}
-      role="presentation"
     >
-      <div
-        className="modal-card incident-detail-modal-card"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="incident-detail-modal-title"
-      >
+      <div className="incident-detail-dialog-content">
         {/* Cabecera del Modal */}
         <header className="modal-header">
           <div className="modal-header-text">
@@ -477,6 +494,6 @@ export default function IncidentDetailModal({
           </button>
         </footer>
       </div>
-    </div>
+    </dialog>
   );
 }

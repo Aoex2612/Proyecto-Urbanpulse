@@ -59,6 +59,12 @@ describe('IncidentDetailModal', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    HTMLDialogElement.prototype.showModal = vi.fn(function () {
+      this.open = true
+    })
+    HTMLDialogElement.prototype.close = vi.fn(function () {
+      this.open = false
+    })
     incidentService.getIncidentAttachments.mockResolvedValue([])
     incidentService.getIncidentHistory.mockResolvedValue([])
     incidentService.getIncidentExternalContext.mockResolvedValue(null)
@@ -251,7 +257,8 @@ describe('IncidentDetailModal', () => {
       expect(screen.getByText('Farola con cables expuestos')).toBeInTheDocument()
     })
 
-    fireEvent.keyDown(window, { key: 'Escape' })
+    const dialog = screen.getByRole('dialog')
+    fireEvent(dialog, new Event('cancel', { bubbles: false, cancelable: true }))
 
     expect(handleClose).toHaveBeenCalledTimes(1)
   })
