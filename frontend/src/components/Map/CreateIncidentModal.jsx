@@ -99,6 +99,8 @@ export default function CreateIncidentModal({
 
   const titleInputRef = useRef(null);
   const fileInputRef = useRef(null);
+  const dialogRef = useRef(null);
+  const previousFocusRef = useRef(null);
 
   /**
    * Ref de salvaguarda contra actualizaciones de estado en componentes desmontados.
@@ -227,33 +229,59 @@ export default function CreateIncidentModal({
     };
   }, [isOpen, internalLocation]);
 
-  // Foco automático en el primer campo al abrirse el modal y escucha de tecla Escape
-  useEffect(() => {
-    if (isOpen && internalLocation) {
-      const timer = setTimeout(() => {
-        titleInputRef.current?.focus();
-      }, 50);
+  // Manejo del evento nativo cancel (tecla Escape) del elemento <dialog>
+  const handleCancel = useCallback(
+    (e) => {
+      e.preventDefault();
+      if (isSubmitting) return;
+      handleDismiss();
+    },
+    [isSubmitting, handleDismiss]
+  );
 
-      /**
-       * Listener de teclado para cerrar el modal con Escape.
-       *
-       * @param {KeyboardEvent} e - Evento de teclado.
-       * @returns {void}
-       */
-      const handleKeyDown = (e) => {
-        if (e.key === 'Escape') {
-          handleDismiss();
-        }
-      };
-
-      window.addEventListener('keydown', handleKeyDown);
-
-      return () => {
-        clearTimeout(timer);
-        window.removeEventListener('keydown', handleKeyDown);
-      };
+  // Manejo de clic en el backdrop nativo del <dialog>
+  const handleBackdropClick = (e) => {
+    if (e.target === e.currentTarget) {
+      handleDismiss();
     }
-  }, [isOpen, internalLocation, handleDismiss]);
+  };
+
+  // Ciclo de vida del <dialog> nativo: apertura, bloqueo de scroll, autofoco y restauración de foco
+  useEffect(() => {
+    if (!isOpen || !internalLocation) {
+      return;
+    }
+
+    const dialog = dialogRef.current;
+    previousFocusRef.current = document.activeElement;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    if (dialog && !dialog.open && typeof dialog.showModal === 'function') {
+      dialog.showModal();
+    }
+
+    const timer = setTimeout(() => {
+      titleInputRef.current?.focus();
+    }, 50);
+
+    return () => {
+      clearTimeout(timer);
+      if (dialog && dialog.open && typeof dialog.close === 'function') {
+        dialog.close();
+      }
+      document.body.style.overflow = previousOverflow;
+
+      const previousElement = previousFocusRef.current;
+      if (previousElement && previousElement.isConnected && typeof previousElement.focus === 'function') {
+        previousElement.focus({ preventScroll: true });
+      } else {
+        const fallback = document.querySelector('main') || document.body;
+        fallback?.focus?.({ preventScroll: true });
+      }
+      previousFocusRef.current = null;
+    };
+  }, [isOpen, internalLocation]);
 
   // Si no está abierto o no existen coordenadas válidas, no renderizar nada
   if (!isOpen || !internalLocation) {
@@ -515,18 +543,14 @@ export default function CreateIncidentModal({
   };
 
   return (
-    <div
-      className="modal-backdrop"
-      onClick={handleDismiss}
-      role="presentation"
+    <dialog
+      ref={dialogRef}
+      className="modal-card"
+      aria-labelledby="create-incident-modal-title"
+      onCancel={handleCancel}
+      onClick={handleBackdropClick}
     >
-      <div
-        className="modal-card"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="create-incident-modal-title"
-        onClick={(e) => e.stopPropagation()}
-      >
+      <div className="create-incident-dialog-content">
         <div className="modal-header">
           <h2 id="create-incident-modal-title" className="modal-title">
             Nueva Incidencia Urbana
@@ -863,6 +887,6 @@ export default function CreateIncidentModal({
           </div>
         </form>
       </div>
-    </div>
+    </dialog>
   );
 }

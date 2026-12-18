@@ -55,7 +55,6 @@
 
 .sla-chart-row {
   cursor: pointer;
-  outline: none;
 }
 
 .sla-chart-row:focus-visible rect.chart-bar-track {

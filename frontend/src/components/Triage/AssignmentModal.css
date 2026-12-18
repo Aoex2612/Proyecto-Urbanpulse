@@ -3,10 +3,10 @@
 .assignment-modal-card {
   width: 100%;
   max-width: 680px;
-  background-color: var(--bg, #ffffff);
-  border: 1px solid var(--border, #e5e4e7);
+  background-color: var(--surface-raised);
+  border: 1px solid var(--border-subtle);
   border-radius: 14px;
-  box-shadow: 0 20px 25px -5px rgba(0, 0, 0, 0.15), 0 10px 10px -5px rgba(0, 0, 0, 0.08);
+  box-shadow: var(--shadow-lg);
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -18,7 +18,7 @@
   align-items: flex-start;
   justify-content: space-between;
   padding: 20px 24px 16px;
-  border-bottom: 1px solid var(--border, #e5e4e7);
+  border-bottom: 1px solid var(--border-subtle);
 }
 
 .assignment-modal-eyebrow {
@@ -27,7 +27,7 @@
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: #0284c7;
+  color: var(--accent-primary);
   margin-bottom: 4px;
 }
 
@@ -35,7 +35,7 @@
   margin: 0;
   font-size: 20px;
   font-weight: 700;
-  color: var(--text-h, #08060d);
+  color: var(--text-primary);
 }
 
 .assignment-modal-body {
@@ -62,13 +62,13 @@
 .assignment-section-title {
   font-size: 15px;
   font-weight: 600;
-  color: var(--text-h, #08060d);
+  color: var(--text-primary);
   margin: 0;
 }
 
 .assignment-section-hint {
   font-size: 12px;
-  color: var(--text, #6b7280);
+  color: var(--text-secondary);
 }
 
 /* Lista de asignaciones activas existentes */
@@ -83,8 +83,8 @@
   align-items: center;
   justify-content: space-between;
   padding: 10px 14px;
-  background-color: var(--code-bg, #f8f9fa);
-  border: 1px solid var(--border, #e5e4e7);
+  background-color: var(--surface-muted);
+  border: 1px solid var(--border-subtle);
   border-radius: 8px;
   gap: 12px;
 }
@@ -98,12 +98,12 @@
 .active-assignment-dept {
   font-size: 14px;
   font-weight: 600;
-  color: var(--text-h, #08060d);
+  color: var(--text-primary);
 }
 
 .active-assignment-tech {
   font-size: 12px;
-  color: var(--text, #6b7280);
+  color: var(--text-secondary);
 }
 
 .active-assignment-deactivate-btn {
@@ -140,9 +140,9 @@
   align-items: flex-start;
   gap: 12px;
   padding: 12px 14px;
-  border: 1px solid var(--border, #e5e4e7);
+  border: 1px solid var(--border-subtle);
   border-radius: 8px;
-  background-color: var(--bg, #ffffff);
+  background-color: var(--surface);
   cursor: pointer;
   transition: all 0.15s ease;
 }
@@ -174,12 +174,12 @@
 .department-card-name {
   font-size: 14px;
   font-weight: 600;
-  color: var(--text-h, #08060d);
+  color: var(--text-primary);
 }
 
 .department-card-desc {
   font-size: 12px;
-  color: var(--text, #6b7280);
+  color: var(--text-secondary);
   line-height: 1.35;
 }
 
@@ -224,7 +224,7 @@
   border-radius: 20px;
   background-color: var(--bg, #ffffff);
   font-size: 13px;
-  color: var(--text-h, #08060d);
+  color: var(--text-primary);
   cursor: pointer;
   transition: all 0.15s ease;
 }
@@ -253,7 +253,7 @@
 .technicians-loading,
 .technicians-empty {
   font-size: 13px;
-  color: var(--text, #6b7280);
+  color: var(--text-secondary);
   font-style: italic;
   padding: 4px 0;
 }
@@ -264,15 +264,15 @@
   justify-content: flex-end;
   gap: 12px;
   padding: 16px 24px;
-  border-top: 1px solid var(--border, #e5e4e7);
-  background-color: var(--code-bg, #fbfbfa);
+  border-top: 1px solid var(--border-subtle);
+  background-color: var(--surface-muted);
 }
 
 .assignment-btn-secondary {
   padding: 9px 16px;
   background-color: transparent;
-  border: 1px solid var(--border, #e5e4e7);
-  color: var(--text, #4b5563);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
   font-size: 14px;
   font-weight: 500;
   border-radius: 8px;
@@ -281,15 +281,15 @@
 }
 
 .assignment-btn-secondary:hover:not(:disabled) {
-  background-color: #e5e7eb;
-  color: var(--text-h, #111827);
+  background-color: var(--surface-muted);
+  color: var(--text-primary);
 }
 
 .assignment-btn-primary {
   padding: 9px 18px;
-  background-color: #0284c7;
+  background-color: var(--accent-primary);
   border: 1px solid transparent;
-  color: #ffffff;
+  color: var(--text-inverse);
   font-size: 14px;
   font-weight: 600;
   border-radius: 8px;
@@ -298,7 +298,7 @@
 }
 
 .assignment-btn-primary:hover:not(:disabled) {
-  background-color: #0369a1;
+  background-color: var(--accent-primary-hover);
 }
 
 .assignment-btn-primary:disabled,

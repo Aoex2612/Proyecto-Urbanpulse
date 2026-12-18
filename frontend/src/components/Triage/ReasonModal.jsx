@@ -49,6 +49,8 @@ export default function ReasonModal({
 
   const closeBtnRef = useRef(null);
   const textareaRef = useRef(null);
+  const dialogRef = useRef(null);
+  const previousFocusRef = useRef(null);
 
   const handleDismiss = useCallback(() => {
     setReason('');
@@ -60,9 +62,31 @@ export default function ReasonModal({
     }
   }, [onClose]);
 
-  // Autofoco accesible al abrir
+  // Manejo del evento nativo cancel (tecla Escape) del elemento <dialog>
+  const handleCancel = useCallback(
+    (e) => {
+      e.preventDefault();
+      if (!loading) {
+        handleDismiss();
+      }
+    },
+    [loading, handleDismiss]
+  );
+
+  // Ciclo de vida del <dialog> nativo: apertura, bloqueo de scroll, autofoco y restauración de foco
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || !incident) {
+      return;
+    }
+
+    const dialog = dialogRef.current;
+    previousFocusRef.current = document.activeElement;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    if (dialog && !dialog.open && typeof dialog.showModal === 'function') {
+      dialog.showModal();
+    }
 
     const timer = setTimeout(() => {
       if (textareaRef.current) {
@@ -72,22 +96,24 @@ export default function ReasonModal({
       }
     }, 50);
 
-    return () => clearTimeout(timer);
-  }, [isOpen]);
+    return () => {
+      clearTimeout(timer);
+      if (dialog && dialog.open && typeof dialog.close === 'function') {
+        dialog.close();
+      }
+      document.body.style.overflow = previousOverflow;
 
-  // Manejo de la tecla Escape para cierre accesible
-  useEffect(() => {
-    if (!isOpen) return;
-
-    const handleKeyDown = (e) => {
-      if (e.key === 'Escape' && !loading) {
-        handleDismiss();
+      const previousElement = previousFocusRef.current;
+      if (previousElement && previousElement.isConnected && typeof previousElement.focus === 'function') {
+        previousElement.focus({ preventScroll: true });
+      } else {
+        const fallback = document.querySelector('main') || document.body;
+        if (fallback && typeof fallback.focus === 'function') {
+          fallback.focus({ preventScroll: true });
+        }
       }
     };
-
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, loading, handleDismiss]);
+  }, [isOpen, incident]);
 
   if (!isOpen || !incident) {
     return null;
@@ -164,22 +190,19 @@ export default function ReasonModal({
   };
 
   return (
-    <div
-      className="modal-backdrop reason-modal-backdrop"
-      role="presentation"
+    <dialog
+      ref={dialogRef}
+      className="modal-card reason-modal-card"
+      aria-labelledby="reason-modal-title"
+      aria-describedby="reason-modal-desc"
+      onCancel={handleCancel}
       onClick={(e) => {
         if (e.target === e.currentTarget && !loading) {
           handleDismiss();
         }
       }}
     >
-      <div
-        className="modal-card reason-modal-card"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="reason-modal-title"
-        aria-describedby="reason-modal-desc"
-      >
+      <div>
         <header className="modal-header reason-modal-header">
           <div>
             <h3 id="reason-modal-title" className="modal-title">
@@ -281,7 +304,7 @@ export default function ReasonModal({
           </footer>
         </form>
       </div>
-    </div>
+    </dialog>
   );
 }
 

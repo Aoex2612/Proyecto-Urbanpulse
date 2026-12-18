@@ -98,6 +98,9 @@ export default function OperatorPanelPage() {
   const [resolveModalIncident, setResolveModalIncident] = useState(null);
   const [reasonModalState, setReasonModalState] = useState(null); // { isOpen, incident, actionType }
   const [commentsModalIncident, setCommentsModalIncident] = useState(null);
+  const commentsDialogRef = useRef(null);
+  const commentsCloseBtnRef = useRef(null);
+  const commentsPreviousFocusRef = useRef(null);
   const [duplicateIncidentIds, setDuplicateIncidentIds] = useState(new Set());
   const [filterCriteria, setFilterCriteria] = useState({
     text: '',
@@ -503,6 +506,44 @@ export default function OperatorPanelPage() {
     if (!Array.isArray(incident.assignments)) return [];
     return incident.assignments.filter((a) => a.isActive !== false);
   };
+
+  // Ciclo de vida del <dialog> nativo de comentarios: apertura, bloqueo de scroll, autofoco y restauración de foco
+  useEffect(() => {
+    if (!commentsModalIncident) {
+      return;
+    }
+
+    const dialog = commentsDialogRef.current;
+    commentsPreviousFocusRef.current = document.activeElement;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    if (dialog && !dialog.open && typeof dialog.showModal === 'function') {
+      dialog.showModal();
+    }
+
+    const timer = setTimeout(() => {
+      commentsCloseBtnRef.current?.focus();
+    }, 50);
+
+    return () => {
+      clearTimeout(timer);
+      if (dialog && dialog.open && typeof dialog.close === 'function') {
+        dialog.close();
+      }
+      document.body.style.overflow = previousOverflow;
+
+      const previousElement = commentsPreviousFocusRef.current;
+      if (previousElement && previousElement.isConnected && typeof previousElement.focus === 'function') {
+        previousElement.focus({ preventScroll: true });
+      } else {
+        const fallback = document.querySelector('main') || document.body;
+        if (fallback && typeof fallback.focus === 'function') {
+          fallback.focus({ preventScroll: true });
+        }
+      }
+    };
+  }, [commentsModalIncident]);
 
   // El servidor aplica los filtros y solo devuelve la pagina solicitada (RF-13 y RF-14).
 
@@ -1028,21 +1069,21 @@ export default function OperatorPanelPage() {
 
       {/* Modal 5: Muro de Comentarios y Actuaciones */}
       {commentsModalIncident && (
-        <div
-          className="modal-backdrop comments-modal-backdrop"
-          role="presentation"
+        <dialog
+          ref={commentsDialogRef}
+          className="modal-card comments-modal-card"
+          aria-labelledby="comments-modal-title"
+          onCancel={(e) => {
+            e.preventDefault();
+            setCommentsModalIncident(null);
+          }}
           onClick={(e) => {
             if (e.target === e.currentTarget) {
               setCommentsModalIncident(null);
             }
           }}
         >
-          <div
-            className="modal-card comments-modal-card"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="comments-modal-title"
-          >
+          <div>
             <header className="modal-header comments-modal-header">
               <div>
                 <h3 id="comments-modal-title" className="modal-title">
@@ -1053,6 +1094,7 @@ export default function OperatorPanelPage() {
                 </p>
               </div>
               <button
+                ref={commentsCloseBtnRef}
                 type="button"
                 className="modal-close-btn"
                 onClick={() => setCommentsModalIncident(null)}
@@ -1070,7 +1112,7 @@ export default function OperatorPanelPage() {
               />
             </div>
           </div>
-        </div>
+        </dialog>
       )}
     </div>
   );

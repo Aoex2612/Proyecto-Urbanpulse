@@ -97,7 +97,6 @@
   border: 1px solid var(--border, #cbd5e1);
   border-radius: 6px;
   padding: 6px 10px;
-  outline: none;
   transition: border-color 0.15s ease, box-shadow 0.15s ease;
   min-width: 160px;
 }
