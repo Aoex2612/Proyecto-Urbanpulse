@@ -26,7 +26,7 @@ CREATE TABLE "users" (
     "password_hash" varchar(255) NOT NULL,
     "full_name"     varchar(150) NOT NULL,
     "role"          varchar(30) NOT NULL
-                    CHECK ("role" IN ('CITIZEN','OPERATOR','TECHNICIAN','ADMIN','ANALYST')),
+                    CHECK ("role" IN ('CITIZEN','OPERATOR','TECHNICIAN','ADMIN','ANALYST','AUDITOR')),
     "department_id" bigint,
     "created_at"    timestamptz DEFAULT CURRENT_TIMESTAMP
 );

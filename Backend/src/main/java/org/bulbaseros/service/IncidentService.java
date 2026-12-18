@@ -164,7 +164,7 @@ public class IncidentService {
      * Roles internos con acceso a los filtros operativos (estado, prioridad y departamento).
      */
     private static final Set<RolUsuario> INTERNAL_ROLES =
-            Set.of(RolUsuario.OPERATOR, RolUsuario.TECHNICIAN, RolUsuario.ADMIN, RolUsuario.ANALYST);
+            Set.of(RolUsuario.OPERATOR, RolUsuario.TECHNICIAN, RolUsuario.ADMIN, RolUsuario.ANALYST, RolUsuario.AUDITOR);
 
     public static final Map<EstadoIncidencia, Set<EstadoIncidencia>> ALLOWED_TRANSITIONS = Map.of(
             EstadoIncidencia.REPORTED, Set.of(EstadoIncidencia.VALIDATED, EstadoIncidencia.REJECTED),

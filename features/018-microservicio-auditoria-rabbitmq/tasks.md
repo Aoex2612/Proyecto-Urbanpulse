@@ -7,10 +7,10 @@ _Checklist accionable derivada del [plan.md](plan.md) y la [spec.md](spec.md). T
 - [x] Documentar todas las credenciales, URLs de conexión y `JWT_SECRET` en `.env.example` (sin hardcodear secretos).
 - [x] Verificar que `docker compose config` valida correctamente la configuración.
 
-## [ ] Tarea 02: Rol `AUDITOR` y permisos de solo lectura en el Core — RF: 11, 12 — RNF: Seguridad
-- [ ] Añadir el valor `AUDITOR` al enum de roles en `Backend/` y actualizar el script/migración SQL en `database/`.
-- [ ] Actualizar `SecurityConfig` y las anotaciones `@PreAuthorize` en los controladores de incidencias para permitir `GET` (listado, mapa, detalle) al rol `AUDITOR` y devolver `403` en `POST`/`PUT`/`PATCH`/`DELETE`.
-- [ ] Añadir tests unitarios de seguridad RBAC verificando `GET` permitido y escritura denegada (`403`) para `AUDITOR`.
+## [x] Tarea 02: Rol `AUDITOR` y permisos de solo lectura en el Core — RF: 11, 12 — RNF: Seguridad
+- [x] Añadir el valor `AUDITOR` al enum de roles en `Backend/` y actualizar el script/migración SQL en `database/`.
+- [x] Actualizar `SecurityConfig` y las anotaciones `@PreAuthorize` en los controladores de incidencias para permitir `GET` (listado, mapa, detalle) al rol `AUDITOR` y devolver `403` en `POST`/`PUT`/`PATCH`/`DELETE`.
+- [x] Añadir tests unitarios de seguridad RBAC verificando `GET` permitido y escritura denegada (`403`) para `AUDITOR`.
 
 ## [ ] Tarea 03: Tabla `audit_outbox` y configuración RabbitMQ en el Core — Depende de Tarea 01 — RF: 1, 2, 3, 4, 5, 18 — RNF: Trazabilidad
 - [ ] Crear la tabla `audit_outbox` (`event_id` UUID único, `incident_public_id` UUID, `event_type`, `payload_json`, `status`, `created_at`, `sent_at`) y su entidad/repositorio JPA (`AuditOutboxEvent`, `AuditOutboxRepository`).
