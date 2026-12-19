@@ -5,7 +5,7 @@
  * de cada incidencia seleccionada.
  */
 
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   fetchAuditEvents,
   fetchAuditSummary,
@@ -65,34 +65,43 @@ export default function AuditDashboardPage() {
   const [timeline, setTimeline] = useState([]);
   const [timelineLoading, setTimelineLoading] = useState(false);
 
-  const loadData = useCallback(async (targetPage, activeFilters) => {
-    setLoading(true);
-    setError('');
-    try {
-      const [summaryData, eventsData] = await Promise.all([
-        fetchAuditSummary(),
-        fetchAuditEvents({
-          ...activeFilters,
-          from: activeFilters.from ? new Date(activeFilters.from).toISOString() : '',
-          to: activeFilters.to ? new Date(activeFilters.to).toISOString() : '',
-          page: targetPage,
-          size: 10,
-        }),
-      ]);
-      setSummary(summaryData || { total: 0, byEventType: {} });
-      setEventsPage(
-        eventsData || { content: [], totalElements: 0, totalPages: 0, number: 0, size: 10 }
-      );
-    } catch (err) {
-      setError(err.message || 'No se pudieron cargar los datos de auditoría.');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
-    loadData(page, appliedFilters);
-  }, [page, appliedFilters, loadData]);
+    let cancelled = false;
+
+    const loadData = async () => {
+      try {
+        const [summaryData, eventsData] = await Promise.all([
+          fetchAuditSummary(),
+          fetchAuditEvents({
+            ...appliedFilters,
+            from: appliedFilters.from ? new Date(appliedFilters.from).toISOString() : '',
+            to: appliedFilters.to ? new Date(appliedFilters.to).toISOString() : '',
+            page,
+            size: 10,
+          }),
+        ]);
+        if (cancelled) return;
+        setSummary(summaryData || { total: 0, byEventType: {} });
+        setEventsPage(
+          eventsData || { content: [], totalElements: 0, totalPages: 0, number: 0, size: 10 }
+        );
+        setError('');
+      } catch (err) {
+        if (cancelled) return;
+        setError(err.message || 'No se pudieron cargar los datos de auditoría.');
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    };
+
+    loadData();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [page, appliedFilters]);
 
   const handleFilterChange = (event) => {
     const { name, value } = event.target;
