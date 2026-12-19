@@ -17,6 +17,7 @@ const OperatorPanelPage = lazy(() => import('./pages/OperatorPanelPage'));
 const MapPage = lazy(() => import('./pages/MapPage'));
 const MyIncidentsPage = lazy(() => import('./pages/MyIncidentsPage'));
 const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage'));
+const AuditDashboardPage = lazy(() => import('./pages/AuditDashboardPage'));
 
 /**
  * Componente raíz de la aplicación con la jerarquía de rutas y carga diferida por ruta.
@@ -65,6 +66,14 @@ function App() {
             element={
               <ProtectedRoute allowedRoles={['ANALYST', 'ADMIN', 'OPERATOR']}>
                 <AnalyticsPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/audit"
+            element={
+              <ProtectedRoute allowedRoles={['AUDITOR', 'ADMIN']}>
+                <AuditDashboardPage />
               </ProtectedRoute>
             }
           />
