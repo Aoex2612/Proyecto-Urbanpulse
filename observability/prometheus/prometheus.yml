@@ -25,3 +25,13 @@ scrape_configs:
         labels:
           application: 'urban-pulse-backend'
           environment: 'local'
+
+  # Métricas del microservicio de auditoría (UrbanPulse audit-service)
+  - job_name: 'urban-pulse-audit-service'
+    metrics_path: '/actuator/prometheus'
+    scrape_interval: 5s
+    static_configs:
+      - targets: ['audit-service:8082']
+        labels:
+          application: 'urban-pulse-audit-service'
+          environment: 'local'

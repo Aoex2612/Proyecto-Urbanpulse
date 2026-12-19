@@ -31,6 +31,70 @@ services:
     networks:
       - urbanpulse_network
 
+  rabbitmq:
+    image: rabbitmq:3.13-management-alpine
+    container_name: urbanpulse_rabbitmq
+    restart: unless-stopped
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-urbanpulse}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-urbanpulse_dev}
+    ports:
+      - "${RABBITMQ_PORT:-5672}:5672"
+      - "${RABBITMQ_MANAGEMENT_PORT:-15672}:15672"
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - urbanpulse_network
+
+  mongo-audit:
+    image: mongo:7
+    container_name: urbanpulse_mongo_audit
+    restart: unless-stopped
+    environment:
+      MONGO_INITDB_ROOT_USERNAME: ${AUDIT_MONGO_USER:-audit_user}
+      MONGO_INITDB_ROOT_PASSWORD: ${AUDIT_MONGO_PASSWORD:-audit_dev}
+      MONGO_INITDB_DATABASE: ${AUDIT_MONGO_DB:-urbanpulse_audit}
+    ports:
+      - "${AUDIT_MONGO_PORT:-27018}:27017"
+    volumes:
+      - mongo_audit_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping').ok", "--quiet"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - urbanpulse_network
+
+  audit-service:
+    profiles: ["audit"]
+    build: ./audit-service
+    container_name: urbanpulse_audit_service
+    restart: unless-stopped
+    environment:
+      SERVER_PORT: ${AUDIT_SERVICE_PORT:-8082}
+      SPRING_DATA_MONGODB_URI: mongodb://${AUDIT_MONGO_USER:-audit_user}:${AUDIT_MONGO_PASSWORD:-audit_dev}@mongo-audit:27017/${AUDIT_MONGO_DB:-urbanpulse_audit}?authSource=admin
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: 5672
+      SPRING_RABBITMQ_USERNAME: ${RABBITMQ_USER:-urbanpulse}
+      SPRING_RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-urbanpulse_dev}
+      JWT_SECRET: ${JWT_SECRET:-change-me-jwt-secret}
+      AUDIT_CORS_ALLOWED_ORIGINS: ${AUDIT_CORS_ALLOWED_ORIGINS:-http://localhost:5173}
+    ports:
+      - "${AUDIT_SERVICE_PORT:-8082}:8082"
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+      mongo-audit:
+        condition: service_healthy
+    networks:
+      - urbanpulse_network
+
   node-exporter:
     image: prom/node-exporter:v1.7.0
     container_name: urbanpulse_node_exporter
@@ -85,6 +149,8 @@ services:
 volumes:
   postgres_data:
   external_mongo_data:
+  rabbitmq_data:
+  mongo_audit_data:
   prometheus_data:
   grafana_data:
 
