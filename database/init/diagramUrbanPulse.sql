@@ -77,9 +77,10 @@ CREATE TABLE "attachments" (
     "public_id"         UUID UNIQUE NOT NULL DEFAULT gen_random_uuid(),
     "incident_id"       bigint NOT NULL,
     "citizen_report_id" bigint,
-    "file_name"         varchar(255) NOT NULL,
-    "file_url"          varchar(500) NOT NULL,
-    "mime_type"         varchar(100) NOT NULL,
+    "file_name"            varchar(255) NOT NULL,
+    "file_url"             varchar(500) NOT NULL,
+    "cloudinary_public_id" varchar(255),
+    "mime_type"            varchar(100) NOT NULL,
     "file_size_bytes"   bigint NOT NULL,
     "uploaded_at"       timestamptz DEFAULT CURRENT_TIMESTAMP
 );

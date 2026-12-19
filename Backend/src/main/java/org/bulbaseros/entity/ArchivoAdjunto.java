@@ -74,6 +74,12 @@ public class ArchivoAdjunto {
     private String fileUrl;
 
     /**
+     * Identificador público del recurso en Cloudinary (usado para borrado remoto e idempotencia).
+     */
+    @Column(name = "cloudinary_public_id", length = 255)
+    private String cloudinaryPublicId;
+
+    /**
      * Tipo MIME del archivo multimedia (e.g. image/jpeg, image/png).
      */
     @Column(name = "mime_type", nullable = false, length = 100)

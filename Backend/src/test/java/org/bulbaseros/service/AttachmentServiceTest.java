@@ -64,6 +64,9 @@ class AttachmentServiceTest {
     @Mock
     private UserRepository userRepository;
 
+    @Mock
+    private CloudinaryStorageService cloudinaryStorageService;
+
     @InjectMocks
     private AttachmentService attachmentService;
 
@@ -92,6 +95,11 @@ class AttachmentServiceTest {
         );
 
         when(incidenciaRepository.findById(100L)).thenReturn(Optional.of(testIncident));
+        when(cloudinaryStorageService.uploadImage(any(byte[].class), eq("foto_farola.jpg"), eq("image/jpeg")))
+                .thenReturn(new CloudinaryStorageService.CloudinaryUploadResult(
+                        "https://res.cloudinary.com/demo/image/upload/v1/urbanpulse/incidents/farola.jpg",
+                        "urbanpulse/incidents/farola"
+                ));
         when(archivoAdjuntoRepository.save(any(ArchivoAdjunto.class))).thenAnswer(invocation -> {
             ArchivoAdjunto a = invocation.getArgument(0);
             a.setId(1L);
@@ -105,18 +113,14 @@ class AttachmentServiceTest {
         assertEquals(100L, response.getIncidentId());
         assertEquals("foto_farola.jpg", response.getFileName());
         assertEquals("image/jpeg", response.getMimeType());
-        assertTrue(response.getFileUrl().startsWith("/uploads/"));
+        assertEquals("https://res.cloudinary.com/demo/image/upload/v1/urbanpulse/incidents/farola.jpg", response.getFileUrl());
 
         ArgumentCaptor<ArchivoAdjunto> captor = ArgumentCaptor.forClass(ArchivoAdjunto.class);
         verify(archivoAdjuntoRepository).save(captor.capture());
         ArchivoAdjunto savedEntity = captor.getValue();
         assertEquals(testIncident, savedEntity.getIncident());
         assertEquals("foto_farola.jpg", savedEntity.getFileName());
-
-        // Comprobar que el archivo se guardó físicamente en tempUploadDir
-        File[] storedFiles = tempUploadDir.toFile().listFiles();
-        assertNotNull(storedFiles);
-        assertEquals(1, storedFiles.length);
+        assertEquals("urbanpulse/incidents/farola", savedEntity.getCloudinaryPublicId());
     }
 
     @Test
@@ -130,6 +134,11 @@ class AttachmentServiceTest {
         );
 
         when(incidenciaRepository.findById(100L)).thenReturn(Optional.of(testIncident));
+        when(cloudinaryStorageService.uploadImage(any(byte[].class), eq("captura.png"), eq("image/png")))
+                .thenReturn(new CloudinaryStorageService.CloudinaryUploadResult(
+                        "https://res.cloudinary.com/demo/image/upload/v1/urbanpulse/incidents/captura.png",
+                        "urbanpulse/incidents/captura"
+                ));
         when(archivoAdjuntoRepository.save(any(ArchivoAdjunto.class))).thenAnswer(invocation -> {
             ArchivoAdjunto a = invocation.getArgument(0);
             a.setId(2L);
@@ -299,6 +308,11 @@ class AttachmentServiceTest {
         when(incidenciaRepository.findById(100L)).thenReturn(Optional.of(testIncident));
         when(citizenReportRepository.findByPublicId(report.getPublicId())).thenReturn(Optional.of(report));
         when(userRepository.findByEmail("operador@urbanpulse.es")).thenReturn(Optional.of(operator));
+        when(cloudinaryStorageService.uploadImage(any(byte[].class), eq("foto.jpg"), eq("image/jpeg")))
+                .thenReturn(new CloudinaryStorageService.CloudinaryUploadResult(
+                        "https://res.cloudinary.com/demo/image/upload/v1/urbanpulse/incidents/op-foto.jpg",
+                        "urbanpulse/incidents/op-foto"
+                ));
         when(archivoAdjuntoRepository.save(any(ArchivoAdjunto.class))).thenAnswer(invocation -> {
             ArchivoAdjunto a = invocation.getArgument(0);
             a.setId(9L);

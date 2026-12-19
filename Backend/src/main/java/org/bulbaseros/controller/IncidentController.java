@@ -325,6 +325,25 @@ public class IncidentController {
     }
 
     /**
+     * Elimina un archivo adjunto de una incidencia (autor, operador o administrador).
+     *
+     * @param id             Identificador numérico único de la incidencia.
+     * @param attachmentId   Identificador numérico único del adjunto.
+     * @param authentication Objeto de autenticación de Spring Security.
+     * @return {@link ResponseEntity} con código HTTP 204 No Content.
+     */
+    @DeleteMapping("/{id}/attachments/{attachmentId}")
+    public ResponseEntity<Void> deleteAttachment(
+            @PathVariable Long id,
+            @PathVariable Long attachmentId,
+            Authentication authentication
+    ) {
+        String userEmail = authentication != null ? authentication.getName() : null;
+        attachmentService.deleteAttachment(id, attachmentId, userEmail);
+        return ResponseEntity.noContent().build();
+    }
+
+    /**
      * Confirma formalmente la vinculación de un activo urbano a una incidencia.
      * <p>
      * Endpoint protegido con control de acceso perimetral restringido a usuarios con rol {@code OPERATOR} o {@code ADMIN}.
