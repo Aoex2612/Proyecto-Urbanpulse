@@ -419,6 +419,28 @@ public class IncidentControllerV2 {
         return ResponseEntity.ok(attachmentService.getAttachmentsByIncidentPublicId(id));
     }
 
+    /**
+     * Elimina un archivo adjunto de una incidencia en API v2 (autor, operador o administrador).
+     *
+     * @param id             UUID público de la incidencia.
+     * @param attachmentId   UUID público del adjunto.
+     * @param authentication Objeto de autenticación de Spring Security.
+     * @return {@link ResponseEntity} con código HTTP 204 No Content.
+     */
+    @DeleteMapping("/{id}/attachments/{attachmentId}")
+    public ResponseEntity<Void> deleteAttachment(
+            @PathVariable("id") UUID id,
+            @PathVariable("attachmentId") UUID attachmentId,
+            Authentication authentication
+    ) {
+        if (attachmentService == null) {
+            throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE, "Servicio de archivos no disponible");
+        }
+        String userEmail = authentication != null ? authentication.getName() : null;
+        attachmentService.deleteAttachmentByPublicId(id, attachmentId, userEmail);
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/{incidentId}/assets/{assetId}/confirm")
     @PreAuthorize("hasAnyRole('OPERATOR', 'ADMIN')")
     public ResponseEntity<IncidentAssetResponseV2> confirmAsset(

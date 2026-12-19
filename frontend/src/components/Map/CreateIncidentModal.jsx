@@ -56,6 +56,9 @@ export default function CreateIncidentModal({
   const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [serverError, setServerError] = useState(null);
+  const [pendingIncident, setPendingIncident] = useState(null);
+  const [attachmentWarning, setAttachmentWarning] = useState(null);
+  const [isRetryingAttachment, setIsRetryingAttachment] = useState(false);
 
   /**
    * Coordenadas obtenidas por GPS. Cuando tiene valor, reemplaza a selectedLocation
@@ -475,6 +478,13 @@ export default function CreateIncidentModal({
             fileName: selectedFile.name,
             error: uploadErr,
           });
+          setPendingIncident(createdIncident);
+          setAttachmentWarning(
+            uploadErr?.response?.data?.message ||
+              'La incidencia se ha registrado correctamente, pero no se pudo subir la imagen. Puedes reintentar la subida o cerrar.'
+          );
+          setIsSubmitting(false);
+          return;
         }
       }
 
@@ -499,6 +509,8 @@ export default function CreateIncidentModal({
       });
       setIsLoadingLocation(false);
       setErrors({});
+      setPendingIncident(null);
+      setAttachmentWarning(null);
 
       if (onCreated) {
         onCreated(createdIncident);
@@ -845,21 +857,99 @@ export default function CreateIncidentModal({
           </div>
 
           <div className="modal-footer">
-            <button
-              type="button"
-              className="btn-secondary"
-              onClick={handleDismiss}
-              disabled={isSubmitting}
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              className="btn-primary"
-              disabled={isSubmitting || isLocating}
-            >
-              {isSubmitting ? 'Guardando...' : 'Guardar incidencia'}
-            </button>
+            {pendingIncident && attachmentWarning ? (
+              <>
+                <span className="input-error-msg" role="alert" style={{ marginRight: 'auto' }}>
+                  {attachmentWarning}
+                </span>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => {
+                    const created = pendingIncident;
+                    setPendingIncident(null);
+                    setAttachmentWarning(null);
+                    if (previewUrl) {
+                      URL.revokeObjectURL(previewUrl);
+                    }
+                    setSelectedFile(null);
+                    setPreviewUrl(null);
+                    if (fileInputRef.current) {
+                      fileInputRef.current.value = '';
+                    }
+                    if (onCreated) {
+                      onCreated(created);
+                    }
+                  }}
+                  disabled={isRetryingAttachment}
+                >
+                  Cerrar
+                </button>
+                <button
+                  type="button"
+                  className="btn-primary"
+                  disabled={isRetryingAttachment}
+                  onClick={async () => {
+                    if (!selectedFile || !pendingIncident?.id) return;
+                    setIsRetryingAttachment(true);
+                    try {
+                      await incidentService.uploadIncidentAttachment(
+                        pendingIncident.id,
+                        selectedFile,
+                        pendingIncident.citizenReportId ?? null
+                      );
+                      const created = pendingIncident;
+                      setPendingIncident(null);
+                      setAttachmentWarning(null);
+                      if (previewUrl) {
+                        URL.revokeObjectURL(previewUrl);
+                      }
+                      setSelectedFile(null);
+                      setPreviewUrl(null);
+                      if (fileInputRef.current) {
+                        fileInputRef.current.value = '';
+                      }
+                      if (onCreated) {
+                        onCreated(created);
+                      }
+                    } catch (retryErr) {
+                      logger.error('Error al reintentar subir la imagen adjunta', {
+                        operation: 'uploadIncidentAttachment',
+                        incidentId: pendingIncident.id,
+                        fileName: selectedFile.name,
+                        error: retryErr,
+                      });
+                      setAttachmentWarning(
+                        retryErr?.response?.data?.message ||
+                          'No se pudo subir la imagen todavía. Inténtalo de nuevo o cierra conservando la incidencia.'
+                      );
+                    } finally {
+                      setIsRetryingAttachment(false);
+                    }
+                  }}
+                >
+                  {isRetryingAttachment ? 'Reintentando...' : 'Reintentar subida'}
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={handleDismiss}
+                  disabled={isSubmitting}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="btn-primary"
+                  disabled={isSubmitting || isLocating}
+                >
+                  {isSubmitting ? 'Guardando...' : 'Guardar incidencia'}
+                </button>
+              </>
+            )}
           </div>
         </form>
       </div>
