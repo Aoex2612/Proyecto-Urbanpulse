@@ -2,7 +2,8 @@
  * @fileoverview Componente principal de la aplicación UrbanPulse.
  * Configura el enrutamiento con React Router, estableciendo las rutas públicas de autenticación
  * (/login, /register), la ruta protegida del portal ciudadano (/), la ruta protegida del mapa
- * interactivo (/map), la ruta de triaje operativo (/operator-panel) protegida con RBAC
+ * interactivo (/map), la ruta de triaje operativo (/operator-panel), el Dashboard Operativo
+ * (/operational-dashboard) protegidos con RBAC, analítica (/analytics)
  * y el redireccionamiento para rutas desconocidas.
  */
 
@@ -14,6 +15,7 @@ const LoginPage = lazy(() => import('./pages/LoginPage'));
 const RegisterPage = lazy(() => import('./pages/RegisterPage'));
 const HomePage = lazy(() => import('./pages/HomePage'));
 const OperatorPanelPage = lazy(() => import('./pages/OperatorPanelPage'));
+const OperationalDashboardPage = lazy(() => import('./pages/OperationalDashboardPage'));
 const MapPage = lazy(() => import('./pages/MapPage'));
 const MyIncidentsPage = lazy(() => import('./pages/MyIncidentsPage'));
 const AnalyticsPage = lazy(() => import('./pages/AnalyticsPage'));
@@ -57,6 +59,17 @@ function App() {
             element={
               <ProtectedRoute allowedRoles={['OPERATOR', 'ADMIN', 'TECHNICIAN']}>
                 <OperatorPanelPage />
+              </ProtectedRoute>
+            }
+          />
+          <Route
+            path="/operational-dashboard"
+            element={
+              <ProtectedRoute
+                allowedRoles={['OPERATOR', 'ADMIN', 'TECHNICIAN']}
+                deniedMessage="Acceso denegado: no dispones de permisos de operador, técnico o administrador"
+              >
+                <OperationalDashboardPage />
               </ProtectedRoute>
             }
           />

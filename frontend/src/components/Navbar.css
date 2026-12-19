@@ -11,19 +11,23 @@
 }
 
 .navbar-container {
-  max-width: 1280px;
+  max-width: 1400px;
   margin: 0 auto;
-  padding: 0 24px;
-  height: 64px;
+  padding: 8px 20px;
+  min-height: 64px;
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  box-sizing: border-box;
 }
 
 .navbar-brand {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+  flex-shrink: 0;
 }
 
 .navbar-logo {
@@ -55,16 +59,18 @@
 .navbar-links {
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 
 .navbar-link {
   text-decoration: none;
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 500;
   color: var(--text, #4b5563);
-  padding: 8px 14px;
+  padding: 6px 10px;
   border-radius: 8px;
+  white-space: nowrap;
   transition: all 0.15s ease;
 }
 
@@ -95,14 +101,15 @@
 }
 
 .navbar-logout-btn {
-  margin-left: 8px;
-  padding: 7px 14px;
+  margin-left: 4px;
+  padding: 6px 12px;
   font-size: 13px;
   font-weight: 500;
   color: #dc2626;
   background-color: transparent;
   border: 1px solid #fecaca;
   border-radius: 8px;
+  white-space: nowrap;
   cursor: pointer;
   transition: all 0.15s ease;
 }
@@ -110,4 +117,54 @@
 .navbar-logout-btn:hover {
   background-color: #fee2e2;
   border-color: #fca5a5;
+}
+
+@media (prefers-color-scheme: dark) {
+  .navbar {
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35);
+  }
+
+  .navbar-logo-text {
+    background: linear-gradient(135deg, #38bdf8 0%, #0ea5e9 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+
+  .navbar-role-badge {
+    color: #7dd3fc;
+    background-color: rgba(2, 132, 199, 0.22);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+  }
+
+  .navbar-link.active {
+    color: #7dd3fc;
+    background-color: rgba(2, 132, 199, 0.22);
+    border: 1px solid rgba(56, 189, 248, 0.35);
+  }
+
+  .navbar-link.analytics-link {
+    color: #2dd4bf;
+  }
+
+  .navbar-link.analytics-link:hover {
+    background-color: rgba(20, 184, 166, 0.16);
+    color: #5eead4;
+  }
+
+  .navbar-link.analytics-link.active {
+    color: #5eead4;
+    background-color: rgba(20, 184, 166, 0.22);
+    border: 1px solid rgba(45, 212, 191, 0.35);
+  }
+
+  .navbar-logout-btn {
+    color: #fca5a5;
+    border-color: rgba(248, 113, 113, 0.45);
+  }
+
+  .navbar-logout-btn:hover {
+    background-color: rgba(220, 38, 38, 0.22);
+    border-color: #f87171;
+    color: #fecaca;
+  }
 }

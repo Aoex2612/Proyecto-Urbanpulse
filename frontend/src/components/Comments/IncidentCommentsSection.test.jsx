@@ -344,4 +344,30 @@ describe('IncidentCommentsSection', () => {
       expect(screen.getByText('Revisión inicial del aviso sobre el terreno completada.')).toBeInTheDocument();
     });
   });
+
+  it('en modo readOnly oculta el formulario de nuevo comentario y los botones de edición manteniendo visible el muro', async () => {
+    render(
+      <IncidentCommentsSection
+        incidentId={10}
+        incidentStatus="ASSIGNED"
+        currentUser={{ id: 99, email: 'admin@malaga.es', role: 'ADMIN' }}
+        readOnly={true}
+      />
+    );
+
+    await waitFor(() => {
+      expect(
+        screen.getByText('Revisión inicial del aviso sobre el terreno completada.')
+      ).toBeInTheDocument();
+    });
+    expect(
+      screen.getByText(
+        'Nota técnica interna: Se requiere reemplazo de cableado subterráneo de media tensión.'
+      )
+    ).toBeInTheDocument();
+
+    expect(screen.queryByLabelText(/Añadir Comentario o Nota Operativa/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Publicar comentario/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Editar/i })).not.toBeInTheDocument();
+  });
 });

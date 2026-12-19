@@ -1,7 +1,8 @@
 /**
- * @fileoverview Pruebas unitarias para el componente Navbar de UrbanPulse (RF-19).
- * Verifica la visualización del enlace "Analítica" (/analytics) exclusivamente para roles
- * ANALYST, ADMIN y OPERATOR, ocultándose para CITIZEN y TECHNICIAN.
+ * @fileoverview Pruebas unitarias para el componente Navbar de UrbanPulse (RF-19, Feature 016 RF-1, RF-4).
+ * Verifica la visualización del enlace "Dashboard Operativo" (/operational-dashboard) para OPERATOR, ADMIN
+ * y TECHNICIAN, y la del enlace "Analítica" (/analytics) exclusivamente para ANALYST, ADMIN y OPERATOR,
+ * ocultándose para CITIZEN y TECHNICIAN.
  */
 
 import { describe, it, expect, vi, beforeEach } from 'vitest';
@@ -43,7 +44,7 @@ describe('Navbar — Navegación Global y Enlace de Analítica (RF-19)', () => {
     expect(screen.getByRole('button', { name: /Cerrar sesión/i })).toBeInTheDocument();
   });
 
-  it('muestra el enlace "Analítica" hacia /analytics para rol ANALYST (RF-19)', () => {
+  it('muestra el enlace "Analítica" hacia /analytics y oculta "Dashboard Operativo" para rol ANALYST (RF-19, RF-1)', () => {
     authService.getUser.mockReturnValue({ id: 2, role: 'ANALYST' });
     authService.hasAnyRole.mockImplementation((roles) => roles.includes('ANALYST'));
 
@@ -52,9 +53,10 @@ describe('Navbar — Navegación Global y Enlace de Analítica (RF-19)', () => {
     const analyticsLink = screen.getByRole('link', { name: 'Analítica' });
     expect(analyticsLink).toBeInTheDocument();
     expect(analyticsLink).toHaveAttribute('href', '/analytics');
+    expect(screen.queryByRole('link', { name: 'Dashboard Operativo' })).not.toBeInTheDocument();
   });
 
-  it('muestra el enlace "Analítica" hacia /analytics para rol ADMIN (RF-19)', () => {
+  it('muestra los enlaces "Analítica" y "Dashboard Operativo" para rol ADMIN (RF-19, RF-1)', () => {
     authService.getUser.mockReturnValue({ id: 3, role: 'ADMIN' });
     authService.hasAnyRole.mockImplementation((roles) => roles.includes('ADMIN'));
 
@@ -63,10 +65,13 @@ describe('Navbar — Navegación Global y Enlace de Analítica (RF-19)', () => {
     const analyticsLink = screen.getByRole('link', { name: 'Analítica' });
     expect(analyticsLink).toBeInTheDocument();
     expect(analyticsLink).toHaveAttribute('href', '/analytics');
+    const opDashLink = screen.getByRole('link', { name: 'Dashboard Operativo' });
+    expect(opDashLink).toBeInTheDocument();
+    expect(opDashLink).toHaveAttribute('href', '/operational-dashboard');
     expect(screen.getByRole('link', { name: 'Panel de Operador' })).toBeInTheDocument();
   });
 
-  it('muestra el enlace "Analítica" hacia /analytics para rol OPERATOR (RF-19)', () => {
+  it('muestra los enlaces "Analítica" y "Dashboard Operativo" para rol OPERATOR (RF-19, RF-1)', () => {
     authService.getUser.mockReturnValue({ id: 4, role: 'OPERATOR' });
     authService.hasAnyRole.mockImplementation((roles) => roles.includes('OPERATOR'));
 
@@ -75,26 +80,33 @@ describe('Navbar — Navegación Global y Enlace de Analítica (RF-19)', () => {
     const analyticsLink = screen.getByRole('link', { name: 'Analítica' });
     expect(analyticsLink).toBeInTheDocument();
     expect(analyticsLink).toHaveAttribute('href', '/analytics');
+    const opDashLink = screen.getByRole('link', { name: 'Dashboard Operativo' });
+    expect(opDashLink).toBeInTheDocument();
+    expect(opDashLink).toHaveAttribute('href', '/operational-dashboard');
     expect(screen.getByRole('link', { name: 'Panel de Operador' })).toBeInTheDocument();
   });
 
-  it('oculta el enlace "Analítica" para rol CITIZEN (RF-19)', () => {
+  it('oculta los enlaces "Analítica" y "Dashboard Operativo" para rol CITIZEN (RF-19, RF-1)', () => {
     authService.getUser.mockReturnValue({ id: 5, role: 'CITIZEN' });
     authService.hasAnyRole.mockReturnValue(false);
 
     renderNavbar();
 
     expect(screen.queryByRole('link', { name: 'Analítica' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Dashboard Operativo' })).not.toBeInTheDocument();
     expect(screen.queryByRole('link', { name: 'Panel de Operador' })).not.toBeInTheDocument();
   });
 
-  it('oculta el enlace "Analítica" para rol TECHNICIAN y muestra "Mis Asignaciones" (RF-19)', () => {
+  it('oculta el enlace "Analítica" para rol TECHNICIAN y muestra "Dashboard Operativo" y "Mis Asignaciones" (RF-4, RF-1)', () => {
     authService.getUser.mockReturnValue({ id: 6, role: 'TECHNICIAN' });
     authService.hasAnyRole.mockImplementation((roles) => roles.includes('TECHNICIAN'));
 
     renderNavbar();
 
     expect(screen.queryByRole('link', { name: 'Analítica' })).not.toBeInTheDocument();
+    const opDashLink = screen.getByRole('link', { name: 'Dashboard Operativo' });
+    expect(opDashLink).toBeInTheDocument();
+    expect(opDashLink).toHaveAttribute('href', '/operational-dashboard');
     expect(screen.getByRole('link', { name: 'Mis Asignaciones' })).toBeInTheDocument();
   });
 

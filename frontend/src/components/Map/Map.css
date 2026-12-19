@@ -592,6 +592,12 @@
   filter: none;
 }
 
+.modal-management-link {
+  text-decoration: none;
+  display: inline-flex;
+  align-items: center;
+}
+
 /* ==========================================================================
    Modal de Detalle Exhaustivo de Incidencias
    ========================================================================== */
@@ -817,6 +823,42 @@
 
   .incident-detail-audit-section {
     border-top-color: #2e303a;
+  }
+
+  .status-badge.status-reported {
+    color: #fbbf24;
+  }
+
+  .status-badge.status-in_progress {
+    color: #60a5fa;
+  }
+
+  .status-badge.status-resolved {
+    color: #34d399;
+  }
+
+  .status-badge.status-closed {
+    color: #cbd5e1;
+  }
+
+  .status-badge.status-rejected {
+    color: #f87171;
+  }
+
+  .priority-badge.priority-low {
+    color: #34d399;
+  }
+
+  .priority-badge.priority-medium {
+    color: #60a5fa;
+  }
+
+  .priority-badge.priority-high {
+    color: #fb923c;
+  }
+
+  .priority-badge.priority-critical {
+    color: #f87171;
   }
 }
 
