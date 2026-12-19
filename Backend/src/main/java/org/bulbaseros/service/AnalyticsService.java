@@ -619,12 +619,16 @@ public class AnalyticsService {
 
     /**
      * Localiza la marca temporal del primer evento formal de resolución (transición a {@code RESOLVED} o {@code CLOSED}).
+     * <p>
+     * Si no existe transición registrada en {@code changes}, utiliza {@code updatedAt} de la incidencia
+     * y, en su defecto, {@code createdAt}.
+     * </p>
      *
      * @param incident Incidencia auditada.
      * @param changes  Lista ordenada de transiciones de estado asociadas a la incidencia.
      * @return Marca temporal de resolución de la incidencia, nunca {@code null}.
      */
-    private OffsetDateTime findResolutionTime(Incidencia incident, List<CambiosEstado> changes) {
+    public OffsetDateTime findResolutionTime(Incidencia incident, List<CambiosEstado> changes) {
         if (changes != null) {
             for (CambiosEstado change : changes) {
                 if ("RESOLVED".equalsIgnoreCase(change.getToStatus())) {
