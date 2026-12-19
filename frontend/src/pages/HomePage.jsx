@@ -91,13 +91,23 @@ export default function HomePage() {
             Mis Incidencias
           </Link>
           {hasOperatorAccess && (
-            <Link
-              to="/operator-panel"
-              className="operator-nav-link"
-              onClick={handleNavClick}
-            >
-              {operatorPanelLabel}
-            </Link>
+            <>
+              <Link
+                to="/operational-dashboard"
+                className="home-operational-dashboard-nav-link"
+                onClick={handleNavClick}
+                title="Ir al Dashboard Operativo"
+              >
+                Dashboard Operativo
+              </Link>
+              <Link
+                to="/operator-panel"
+                className="operator-nav-link"
+                onClick={handleNavClick}
+              >
+                {operatorPanelLabel}
+              </Link>
+            </>
           )}
           {hasAnalyticsAccess && (
             <Link

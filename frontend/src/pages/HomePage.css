@@ -68,6 +68,24 @@
   background-color: #0369a1;
 }
 
+.home-operational-dashboard-nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background-color: #1d4ed8;
+  color: #ffffff;
+  padding: 8px 14px;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 6px;
+  text-decoration: none;
+  transition: background-color 0.2s ease;
+}
+
+.home-operational-dashboard-nav-link:hover {
+  background-color: #1e40af;
+}
+
 .home-analytics-nav-link {
   display: inline-flex;
   align-items: center;

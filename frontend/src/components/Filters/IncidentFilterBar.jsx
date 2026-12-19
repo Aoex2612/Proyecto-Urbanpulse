@@ -30,6 +30,12 @@ const INCIDENT_PRIORITIES = ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'];
  * @param {boolean} [props.hasResults=true] - Indicador booleano para mostrar aviso de búsqueda sin resultados.
  * @param {boolean} [props.isLoading=false] - Indicador booleano de búsqueda o filtrado en progreso.
  * @param {Array<{id?: number|string, publicId?: string, name: string}>} [props.departments=[]] - Catálogo de departamentos municipales.
+ * @param {boolean} [props.showDepartmentFilter] - Controla si se muestra el selector de departamento (por defecto equivale a `canFilterInternal`).
+ * @param {boolean} [props.departmentDisabled=false] - Deshabilita el selector de departamento (por ejemplo si falla la carga del catálogo).
+ * @param {string} [props.departmentError=''] - Aviso local accesible junto al selector de departamento sin bloquear el resto de filtros.
+ * @param {boolean} [props.lockedAssignedScope=false] - Cuando es `true`, muestra el indicador activo no desactivable "Mis asignadas" que persiste al limpiar filtros.
+ * @param {string} [props.dateRangeError=''] - Aviso inline de error junto a los selectores de fecha cuando el rango es inválido.
+ * @param {boolean} [props.hideNoResultsNotice=false] - Oculta el aviso genérico interno de ausencia de resultados cuando lo gestiona la vista padre.
  * @returns {import('react').JSX.Element} Elemento JSX de la barra de filtros.
  */
 export default function IncidentFilterBar({
@@ -38,6 +44,12 @@ export default function IncidentFilterBar({
   hasResults = true,
   isLoading = false,
   departments = [],
+  showDepartmentFilter,
+  departmentDisabled = false,
+  departmentError = '',
+  lockedAssignedScope = false,
+  dateRangeError = '',
+  hideNoResultsNotice = false,
 }) {
   const [filters, setFilters] = useState({
     text: '',
@@ -51,6 +63,8 @@ export default function IncidentFilterBar({
   });
 
   const canFilterInternal = Boolean(userRole) && userRole !== 'CITIZEN';
+  const shouldShowDepartmentFilter =
+    typeof showDepartmentFilter === 'boolean' ? showDepartmentFilter : canFilterInternal;
   const departmentOptions = Array.isArray(departments) ? departments : [];
 
   /**
@@ -125,6 +139,7 @@ export default function IncidentFilterBar({
           type="date"
           className="filter-input-date"
           value={filters.startDate}
+          aria-invalid={Boolean(dateRangeError) || undefined}
           onChange={(e) => handleChange('startDate', e.target.value)}
         />
       </div>
@@ -136,9 +151,16 @@ export default function IncidentFilterBar({
           type="date"
           className="filter-input-date"
           value={filters.endDate}
+          aria-invalid={Boolean(dateRangeError) || undefined}
           onChange={(e) => handleChange('endDate', e.target.value)}
         />
       </div>
+
+      {dateRangeError && (
+        <span className="filter-date-error" role="alert">
+          {dateRangeError}
+        </span>
+      )}
 
       <div className="filter-group">
         <label htmlFor="filter-district" className="filter-label">Distrito:</label>
@@ -197,14 +219,16 @@ export default function IncidentFilterBar({
         </div>
       )}
 
-      {canFilterInternal && (
-        <div className="filter-group">
+      {shouldShowDepartmentFilter && (
+        <div className="filter-group filter-group-department">
           <label htmlFor="filter-department" className="filter-label">Departamento:</label>
           <select
             id="filter-department"
             className="filter-select"
             aria-label="Departamento"
+            aria-describedby={departmentError ? 'filter-department-error' : undefined}
             value={filters.department}
+            disabled={departmentDisabled}
             onChange={(e) => handleChange('department', e.target.value)}
           >
             <option value="">Todos los departamentos</option>
@@ -215,7 +239,28 @@ export default function IncidentFilterBar({
               </option>
             ))}
           </select>
+          {departmentError && (
+            <span
+              id="filter-department-error"
+              className="filter-department-error"
+              role="alert"
+            >
+              {departmentError}
+            </span>
+          )}
         </div>
+      )}
+
+      {lockedAssignedScope && (
+        <span
+          className="filter-locked-scope-badge"
+          role="status"
+          aria-disabled="true"
+          aria-label="Ámbito activo bloqueado: Mis asignadas"
+          title="Ámbito activo bloqueado: Mis asignadas"
+        >
+          Mis asignadas
+        </span>
       )}
 
       <button
@@ -233,7 +278,7 @@ export default function IncidentFilterBar({
         </span>
       )}
 
-      {!isLoading && !hasResults && (
+      {!isLoading && !hasResults && !hideNoResultsNotice && (
         <span className="filter-no-results" role="status">
           No se encontraron incidencias con los filtros aplicados.
         </span>

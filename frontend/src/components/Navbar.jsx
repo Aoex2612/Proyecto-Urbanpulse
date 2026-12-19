@@ -1,7 +1,8 @@
 /**
  * @fileoverview Barra de navegación principal y transversal para UrbanPulse (RF-19).
  * Proporciona acceso a las secciones clave de la plataforma según el rol del usuario autenticado (RBAC).
- * Incluye enlace a "Analítica" (/analytics) exclusivamente para ANALYST, ADMIN y OPERATOR.
+ * Incluye enlace a "Dashboard Operativo" (/operational-dashboard) para OPERATOR, ADMIN y TECHNICIAN,
+ * y enlace a "Analítica" (/analytics) exclusivamente para ANALYST, ADMIN y OPERATOR.
  */
 
 import { Link, useNavigate, useLocation } from 'react-router-dom';
@@ -81,15 +82,26 @@ export default function Navbar({ onNavClick }) {
           </Link>
 
           {hasOperatorAccess && (
-            <Link
-              to="/operator-panel"
-              className={`navbar-link operator-link ${
-                location.pathname === '/operator-panel' ? 'active' : ''
-              }`}
-              onClick={handleLinkClick}
-            >
-              {operatorPanelLabel}
-            </Link>
+            <>
+              <Link
+                to="/operational-dashboard"
+                className={`navbar-link operational-dashboard-link ${
+                  location.pathname === '/operational-dashboard' ? 'active' : ''
+                }`}
+                onClick={handleLinkClick}
+              >
+                Dashboard Operativo
+              </Link>
+              <Link
+                to="/operator-panel"
+                className={`navbar-link operator-link ${
+                  location.pathname === '/operator-panel' ? 'active' : ''
+                }`}
+                onClick={handleLinkClick}
+              >
+                {operatorPanelLabel}
+              </Link>
+            </>
           )}
 
           {hasAnalyticsAccess && (

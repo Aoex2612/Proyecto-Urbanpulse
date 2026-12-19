@@ -375,4 +375,28 @@ describe('IncidentsMap', () => {
     });
     expect(onFocusConsumed).toHaveBeenCalledTimes(1);
   });
+
+  it('permite personalizar el mensaje de estado vacío con emptyMessage manteniendo el valor por defecto', () => {
+    const { rerender } = render(
+      <IncidentsMap incidents={[]} clusters={[]} isSelectingLocation={false} />
+    );
+    expect(
+      screen.getByText('No hay incidencias para el rango de fechas seleccionado')
+    ).toBeInTheDocument();
+
+    rerender(
+      <IncidentsMap
+        incidents={[]}
+        clusters={[]}
+        isSelectingLocation={false}
+        emptyMessage="No hay incidencias en el área visible del mapa"
+      />
+    );
+    expect(
+      screen.getByText('No hay incidencias en el área visible del mapa')
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText('No hay incidencias para el rango de fechas seleccionado')
+    ).not.toBeInTheDocument();
+  });
 });

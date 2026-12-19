@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import IncidentDetailModal from './IncidentDetailModal'
 import incidentService from '../../services/incidentService'
 import authService from '../../services/authService'
@@ -332,5 +333,96 @@ describe('IncidentDetailModal', () => {
     })
     expect(screen.getByText('Otro Ciudadano')).toBeInTheDocument()
     expect(incidentService.getIncidentReports).toHaveBeenCalledWith(42, { page: 0, size: 5 })
+  })
+
+  it('en modo readOnly oculta acciones mutables de activos, reportes y comentarios preservando el contexto externo', async () => {
+    const incidentWithAssets = {
+      ...mockIncident,
+      urbanAssets: [
+        {
+          assetId: 100,
+          assetCode: 'LUM-100',
+          type: 'FAROLA',
+          name: 'Farola Larios',
+          distanceMeters: 12,
+          confidenceScore: 0.9,
+          isConfirmed: false,
+        },
+      ],
+    }
+
+    incidentService.getIncidentReports.mockResolvedValueOnce({
+      content: [
+        {
+          id: 'report-1',
+          reporterName: 'Ciudadano Uno',
+          reviewStatus: 'PENDING',
+          description: 'Reporte pendiente de revisión.',
+          latitude: 36.7213,
+          longitude: -4.4214,
+          createdAt: '2026-10-31T09:10:00Z',
+          attachments: [],
+        },
+      ],
+      totalElements: 1,
+      totalPages: 1,
+      page: 0,
+      size: 5,
+    })
+    triageService.getIncidentComments.mockResolvedValueOnce([
+      {
+        id: 1,
+        authorId: 99,
+        authorName: 'Carlos Operador',
+        authorRole: 'OPERATOR',
+        comment: 'Comentario de seguimiento',
+        isInternal: false,
+        createdAt: '2026-10-31T10:00:00Z',
+      },
+    ])
+    incidentService.getIncidentExternalContext.mockResolvedValueOnce({
+      weather: { temperature: 22.5, precipitation: 0, windSpeed: 8 },
+      emt: { stops: [] },
+      district: 'Centro',
+      neighborhood: 'La Alameda',
+    })
+
+    render(
+      <IncidentDetailModal
+        isOpen={true}
+        incident={incidentWithAssets}
+        currentUser={{ id: 99, role: 'OPERATOR' }}
+        readOnly={true}
+      />
+    )
+
+    expect(await screen.findByText('Farola Larios')).toBeInTheDocument()
+    expect(await screen.findByText('Ciudadano Uno')).toBeInTheDocument()
+    expect(await screen.findByText('Comentario de seguimiento')).toBeInTheDocument()
+    expect(await screen.findByText('22.5 °C')).toBeInTheDocument()
+
+    expect(screen.queryByRole('button', { name: /Confirmar/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Desvincular/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Publicar comentario/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Editar/i })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText(/Añadir Comentario o Nota Operativa/i)).not.toBeInTheDocument()
+  })
+
+  it('renderiza managementLink en el pie del modal cuando se proporciona', async () => {
+    render(
+      <MemoryRouter>
+        <IncidentDetailModal
+          isOpen={true}
+          incident={mockIncident}
+          currentUser={{ role: 'OPERATOR' }}
+          readOnly={true}
+          managementLink={{ to: '/operator-panel', label: 'Ir al Panel de Operador' }}
+        />
+      </MemoryRouter>
+    )
+
+    const link = await screen.findByRole('link', { name: 'Ir al Panel de Operador' })
+    expect(link).toHaveAttribute('href', '/operator-panel')
+    expect(screen.getByRole('button', { name: 'Cerrar' })).toBeInTheDocument()
   })
 })

@@ -177,4 +177,33 @@ describe('IncidentReportsSection', () => {
     });
     expect(await screen.findByText('Ciudadano Uno')).toBeInTheDocument();
   });
+
+  it('en modo readOnly oculta los botones de confirmar y desvincular manteniendo el listado paginado visible', async () => {
+    incidentService.getIncidentReports.mockResolvedValueOnce({
+      content: [
+        {
+          ...pendingReport,
+          attachments: [
+            { id: 'att-1', fileName: 'evidencia.jpg', fileUrl: '/files/evidencia.jpg' },
+          ],
+        },
+      ],
+      totalElements: 6,
+      totalPages: 2,
+      page: 0,
+      size: 5,
+    });
+
+    render(<IncidentReportsSection incidentId="incident-1" readOnly={true} />);
+
+    await waitFor(() => {
+      expect(screen.getByText('Ciudadano Uno')).toBeInTheDocument();
+    });
+
+    expect(screen.getByText('Contenedor desbordado junto al parque.')).toBeInTheDocument();
+    expect(screen.getByAltText('evidencia.jpg')).toBeInTheDocument();
+    expect(screen.getByText('Pagina 1 de 2')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Confirmar/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Desvincular/i })).not.toBeInTheDocument();
+  });
 });
