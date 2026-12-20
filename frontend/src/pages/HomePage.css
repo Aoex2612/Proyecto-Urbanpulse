@@ -231,6 +231,8 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
   gap: 20px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 400px;
 }
 
 .feature-card {

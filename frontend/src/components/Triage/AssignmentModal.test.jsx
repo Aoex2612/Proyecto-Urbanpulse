@@ -53,6 +53,16 @@ describe('AssignmentModal', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    if (!HTMLDialogElement.prototype.showModal) {
+      HTMLDialogElement.prototype.showModal = function showModal() {
+        this.open = true;
+      };
+    }
+    if (!HTMLDialogElement.prototype.close) {
+      HTMLDialogElement.prototype.close = function close() {
+        this.open = false;
+      };
+    }
     analyticsService.getDepartmentRecommendation.mockResolvedValue(null);
     triageService.getDepartments.mockResolvedValue(mockDepartments);
     triageService.getIncidentAssignments.mockResolvedValue(mockIncident.assignments);
@@ -207,7 +217,8 @@ describe('AssignmentModal', () => {
     fireEvent.click(cancelBtn);
     expect(onClose).toHaveBeenCalledTimes(1);
 
-    fireEvent.keyDown(window, { key: 'Escape' });
+    const dialog = screen.getByRole('dialog');
+    fireEvent(dialog, new Event('cancel', { bubbles: false, cancelable: true }));
     expect(onClose).toHaveBeenCalledTimes(2);
   });
 

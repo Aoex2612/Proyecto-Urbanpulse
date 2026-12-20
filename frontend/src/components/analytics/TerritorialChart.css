@@ -60,7 +60,6 @@
 
 .chart-bar-row {
   cursor: pointer;
-  outline: none;
   transition: opacity 0.15s ease;
 }
 

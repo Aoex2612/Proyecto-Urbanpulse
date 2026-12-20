@@ -194,8 +194,29 @@ describe('IncidentFilterBar', () => {
 
   it('muestra aviso si hasResults es false', () => {
     render(<IncidentFilterBar onFilterChange={vi.fn()} userRole="CITIZEN" hasResults={false} />);
-    expect(
-      screen.getByText(/No se encontraron incidencias con los filtros aplicados/i)
-    ).toBeInTheDocument();
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent(
+      /No se encontraron incidencias con los filtros aplicados/i
+    );
+  });
+
+  it('expone el grupo de filtros con fieldset y legend accesible', () => {
+    render(<IncidentFilterBar onFilterChange={vi.fn()} userRole="OPERATOR" />);
+    const group = screen.getByRole('group', { name: /Filtros de incidencias/i });
+    expect(group.tagName).toBe('FIELDSET');
+  });
+
+  it('no duplica aria-label en controles que ya tienen label htmlFor', () => {
+    render(
+      <IncidentFilterBar
+        onFilterChange={vi.fn()}
+        userRole="OPERATOR"
+        departments={DEPARTMENTS}
+      />
+    );
+
+    expect(screen.getByLabelText(/Distrito:/i)).not.toHaveAttribute('aria-label');
+    expect(screen.getByLabelText(/Prioridad:/i)).not.toHaveAttribute('aria-label');
+    expect(screen.getByLabelText(/Departamento:/i)).not.toHaveAttribute('aria-label');
   });
 });

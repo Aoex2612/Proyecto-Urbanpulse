@@ -28,6 +28,12 @@ describe('CreateIncidentModal', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    HTMLDialogElement.prototype.showModal = vi.fn(function () {
+      this.open = true
+    })
+    HTMLDialogElement.prototype.close = vi.fn(function () {
+      this.open = false
+    })
     globalThis.URL.createObjectURL = vi.fn(() => 'blob:http://localhost/fake-preview')
     globalThis.URL.revokeObjectURL = vi.fn()
     incidentService.reverseGeocode.mockResolvedValue({

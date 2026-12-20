@@ -28,6 +28,16 @@ describe('ResolveIncidentModal', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    if (!HTMLDialogElement.prototype.showModal) {
+      HTMLDialogElement.prototype.showModal = function showModal() {
+        this.open = true;
+      };
+    }
+    if (!HTMLDialogElement.prototype.close) {
+      HTMLDialogElement.prototype.close = function close() {
+        this.open = false;
+      };
+    }
   });
 
   it('no renderiza nada si isOpen es falso o la incidencia es nula', () => {
@@ -186,7 +196,8 @@ describe('ResolveIncidentModal', () => {
     fireEvent.click(cancelBtn);
     expect(handleClose).toHaveBeenCalledTimes(1);
 
-    fireEvent.keyDown(window, { key: 'Escape' });
+    const dialog = screen.getByRole('dialog');
+    fireEvent(dialog, new Event('cancel', { bubbles: false, cancelable: true }));
     expect(handleClose).toHaveBeenCalledTimes(2);
   });
 });
