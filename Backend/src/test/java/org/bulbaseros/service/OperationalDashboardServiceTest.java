@@ -231,7 +231,8 @@ class OperationalDashboardServiceTest {
             assertEquals(7L, result.getEvaluableSlaCount()); // excluye REJECTED
             // 6 cumplen (reported, validated, inProgress, reopened, resolvedRecent=8d<=15d, closedOld=10d<=15d), 1 incumple (assigned=170h>168h) -> 6/7 = 85.7
             assertEquals(85.7, result.getSlaComplianceRate());
-            assertEquals(8L, result.getTotalFilteredIncidents());
+            // Cuando status == null excluye CLOSED y REJECTED para cuadrar con listado y mapa
+            assertEquals(6L, result.getTotalFilteredIncidents());
             assertEquals(fixedNow, result.getGeneratedAt());
 
             ArgumentCaptor<List<Long>> idsCaptor = ArgumentCaptor.forClass(List.class);
@@ -322,7 +323,13 @@ class OperationalDashboardServiceTest {
                     null, null, null, null, null, null, null, null, false, "operator@urbanpulse.es");
             assertNull(onlyRejected.getSlaComplianceRate());
             assertEquals(0L, onlyRejected.getEvaluableSlaCount());
-            assertEquals(1L, onlyRejected.getTotalFilteredIncidents());
+            assertEquals(0L, onlyRejected.getTotalFilteredIncidents());
+
+            OperationalDashboardKpisResponseV2 explicitRejected = operationalDashboardService.getOperationalKpis(
+                    null, null, null, null, EstadoIncidencia.REJECTED, null, null, null, false, "operator@urbanpulse.es");
+            assertNull(explicitRejected.getSlaComplianceRate());
+            assertEquals(0L, explicitRejected.getEvaluableSlaCount());
+            assertEquals(1L, explicitRejected.getTotalFilteredIncidents());
 
             when(incidenciaRepository.findAll(any(Specification.class))).thenReturn(Collections.emptyList());
             OperationalDashboardKpisResponseV2 empty = operationalDashboardService.getOperationalKpis(
@@ -391,6 +398,19 @@ class OperationalDashboardServiceTest {
             ResponseStatusException notFound = assertThrows(ResponseStatusException.class,
                     () -> operationalDashboardService.getOperationalIncidentDetail(unknownId, "tech@urbanpulse.es"));
             assertEquals(HttpStatus.NOT_FOUND, notFound.getStatusCode());
+        }
+
+        @Test
+        @DisplayName("resolveCallerScope aplica fallo restrictivo (403) si el correo es vacío o no existe en BD")
+        void shouldFailClosedWhenCallerEmailCannotBeResolved() {
+            ResponseStatusException blankEmail = assertThrows(ResponseStatusException.class,
+                    () -> operationalDashboardService.resolveCallerScope("   "));
+            assertEquals(HttpStatus.FORBIDDEN, blankEmail.getStatusCode());
+
+            when(userRepository.findByEmail("desconocido@urbanpulse.es")).thenReturn(Optional.empty());
+            ResponseStatusException missingUser = assertThrows(ResponseStatusException.class,
+                    () -> operationalDashboardService.resolveCallerScope("desconocido@urbanpulse.es"));
+            assertEquals(HttpStatus.FORBIDDEN, missingUser.getStatusCode());
         }
     }
 

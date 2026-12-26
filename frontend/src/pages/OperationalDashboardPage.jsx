@@ -671,7 +671,11 @@ export default function OperationalDashboardPage() {
 
   const isAnyMainBlockLoading = loadingKpis || loadingMap || loadingList;
   const hasDateFilter = Boolean(activeFilters.startDate || activeFilters.endDate);
-  const totalFiltered = Number(listTotalElements ?? kpis?.totalFilteredIncidents ?? 0);
+  const totalFiltered = Number(
+    listTotalElements > 0
+      ? listTotalElements
+      : (kpis?.totalFilteredIncidents ?? listTotalElements ?? 0)
+  );
   const visibleMapCount = clusters.length + mapIncidents.length;
 
   const noResultsCityMessage = isTechnician

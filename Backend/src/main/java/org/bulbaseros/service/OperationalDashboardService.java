@@ -197,17 +197,26 @@ public class OperationalDashboardService {
      * Si el usuario posee rol {@link RolUsuario#TECHNICIAN}, fuerza el aislamiento obligatorio
      * a sus incidencias con asignación activa ({@code Tareas.isActive = true}) e ignora filtros
      * de departamento. Para {@link RolUsuario#OPERATOR} y {@link RolUsuario#ADMIN} aplica el ámbito global.
+     * Si el correo es vacío o no existe en base de datos, aplica un fallo restrictivo (HTTP 403)
+     * para evitar escalar por error a ámbito global.
      * </p>
      *
      * @param userEmail Correo electrónico del usuario autenticado.
      * @return Ámbito operativo {@link CallerScope} resuelto.
+     * @throws ResponseStatusException con HTTP 403 si no es posible resolver el usuario autenticado.
      */
     public CallerScope resolveCallerScope(String userEmail) {
         if (userEmail == null || userEmail.trim().isEmpty()) {
-            return new CallerScope(false, null);
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "No se pudo determinar el ámbito operativo del usuario autenticado");
         }
-        Optional<Usuario> userOpt = userRepository.findByEmail(userEmail);
-        if (userOpt.isPresent() && userOpt.get().getRole() == RolUsuario.TECHNICIAN) {
+        String normalizedEmail = userEmail.trim();
+        Optional<Usuario> userOpt = userRepository.findByEmail(normalizedEmail);
+        if (userOpt.isEmpty()) {
+            throw new ResponseStatusException(HttpStatus.FORBIDDEN,
+                    "No se pudo resolver el perfil operativo del usuario autenticado");
+        }
+        if (userOpt.get().getRole() == RolUsuario.TECHNICIAN) {
             return new CallerScope(true, userOpt.get().getId());
         }
         return new CallerScope(false, null);
@@ -293,6 +302,7 @@ public class OperationalDashboardService {
         long assignedOrInProgress = 0L;
         long criticalOrSlaAtRisk = 0L;
         long recentlyResolved = 0L;
+        long operationalFilteredCount = 0L;
 
         boolean hasDateFilter = (start != null || end != null);
         OffsetDateTime recentThreshold = now.minusDays(RECENTLY_RESOLVED_DAYS);
@@ -302,6 +312,9 @@ public class OperationalDashboardService {
                 continue;
             }
             EstadoIncidencia incidentStatus = incident.getStatus();
+            if (status != null || (incidentStatus != EstadoIncidencia.CLOSED && incidentStatus != EstadoIncidencia.REJECTED)) {
+                operationalFilteredCount++;
+            }
             if (incidentStatus != null && ACTIVE_STATUSES.contains(incidentStatus)) {
                 activeIncidents++;
                 if (incidentStatus == EstadoIncidencia.REPORTED) {
@@ -341,7 +354,7 @@ public class OperationalDashboardService {
                 recentlyResolved,
                 slaComplianceRate,
                 evaluableSlaCount,
-                filteredIncidents.size(),
+                operationalFilteredCount,
                 now
         );
     }
@@ -605,7 +618,8 @@ public class OperationalDashboardService {
         }
         double threshold = analyticsService.getSlaThresholdHours(incident.getPriority());
         double elapsedHours = Math.max(0.0, Duration.between(incident.getCreatedAt(), now).toSeconds() / 3600.0);
-        return elapsedHours > threshold || elapsedHours > (threshold * SLA_AT_RISK_CONSUMED_RATIO);
+        // Más del 80% consumido (< 20% restante) incluye también las ya vencidas (> 100%).
+        return elapsedHours > (threshold * SLA_AT_RISK_CONSUMED_RATIO);
     }
 
     private Map<Long, List<CambiosEstado>> loadStatusChangesByIncident(List<Long> resolvedIds) {
