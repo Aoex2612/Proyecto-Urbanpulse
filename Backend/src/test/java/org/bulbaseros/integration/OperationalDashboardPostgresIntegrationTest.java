@@ -84,16 +84,19 @@ class OperationalDashboardPostgresIntegrationTest {
         Incidencia inc1 = new Incidencia("PG Op 1", "Desc 1", category, 36.712, -4.412, citizen);
         inc1.setStatus(EstadoIncidencia.ASSIGNED);
         inc1.setPriority(PrioridadIncidencia.HIGH);
+        inc1.setDistrict("Distrito Ciudad Jardin");
         inc1 = incidenciaRepository.save(inc1);
 
         Incidencia inc2 = new Incidencia("PG Op 2", "Desc 2", category, 36.718, -4.418, citizen);
         inc2.setStatus(EstadoIncidencia.IN_PROGRESS);
         inc2.setPriority(PrioridadIncidencia.CRITICAL);
+        inc2.setDistrict("Distrito Centro");
         inc2 = incidenciaRepository.save(inc2);
 
         Incidencia inc3 = new Incidencia("PG Op Closed", "Desc 3", category, 36.820, -4.320, citizen);
         inc3.setStatus(EstadoIncidencia.CLOSED);
         inc3.setPriority(PrioridadIncidencia.LOW);
+        inc3.setDistrict("Distrito Centro");
         inc3 = incidenciaRepository.save(inc3);
 
         Tareas t1 = new Tareas(inc1, department, technician, operator);
@@ -130,5 +133,18 @@ class OperationalDashboardPostgresIntegrationTest {
 
         assertEquals(2L, page.getTotalElements());
         assertEquals(2, page.getContent().size());
+
+        // Verificar que hasDistrict normaliza prefijo "Distrito " y tildes en PostgreSQL real
+        Specification<Incidencia> districtSpec = Specification
+                .where(IncidentSpecifications.hasAssignedTechnician(technician.getId()))
+                .and(IncidentSpecifications.hasDistrict("Ciudad Jardín"))
+                .and(IncidentSpecifications.isActiveOperationalStatus());
+
+        Page<Incidencia> districtPage = incidenciaRepository.findAll(
+                districtSpec,
+                PageRequest.of(0, 10, Sort.by(Sort.Direction.DESC, "createdAt", "id"))
+        );
+        assertEquals(1L, districtPage.getTotalElements());
+        assertEquals(inc1.getId(), districtPage.getContent().get(0).getId());
     }
 }

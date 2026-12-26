@@ -1,5 +1,6 @@
 package org.bulbaseros.specification;
 
+import jakarta.persistence.criteria.Expression;
 import jakarta.persistence.criteria.Root;
 import jakarta.persistence.criteria.Subquery;
 import org.bulbaseros.dto.IncidentFilterCriteria;
@@ -9,8 +10,10 @@ import org.bulbaseros.entity.PrioridadIncidencia;
 import org.bulbaseros.entity.Tareas;
 import org.springframework.data.jpa.domain.Specification;
 
+import java.text.Normalizer;
 import java.time.OffsetDateTime;
 import java.util.List;
+import java.util.Locale;
 
 /**
  * Clase de especificaciones JPA Criteria API para la construcción dinámica de predicados
@@ -103,9 +106,18 @@ public class IncidentSpecifications {
         return (root, query, cb) -> cb.equal(root.get("status"), status);
     }
 
+    private static final String ACCENTED_CHARS = "áéíóúàèìòùäëïöüñ";
+    private static final String PLAIN_CHARS = "aeiouaeiouaeioun";
+
     /**
-     * Genera una especificación que filtra incidencias por distrito municipal exacto,
-     * ignorando mayúsculas/minúsculas y espacios exteriores.
+     * Genera una especificación que filtra incidencias por distrito municipal,
+     * normalizando mayúsculas/minúsculas, espacios exteriores, diacríticos (tildes)
+     * y el prefijo opcional {@code "Distrito "} presente en los datos semilla y de geocodificación.
+     * <p>
+     * Utiliza la función SQL estándar {@code TRANSLATE} (compatible con PostgreSQL y H2)
+     * combinada con una lista cerrada de variantes exactas ({@code "<nombre>"} y
+     * {@code "distrito <nombre>"}) para evitar falsos positivos entre distritos distintos.
+     * </p>
      *
      * @param district Nombre del distrito a filtrar.
      * @return Especificación de tipo {@link Specification} para el filtro de distrito, o {@code null} si es vacío.
@@ -114,8 +126,33 @@ public class IncidentSpecifications {
         if (district == null || district.trim().isEmpty()) {
             return null;
         }
-        String normalized = district.trim().toLowerCase();
-        return (root, query, cb) -> cb.equal(cb.lower(cb.trim(root.get("district"))), normalized);
+        String normalized = normalizeDistrictName(district);
+        String baseName = normalized.replaceFirst("^distrito\\s+", "");
+        List<String> candidates = List.of(baseName, "distrito " + baseName);
+
+        return (root, query, cb) -> {
+            Expression<String> normalizedColumn = cb.function(
+                    "translate",
+                    String.class,
+                    cb.lower(cb.trim(root.get("district"))),
+                    cb.literal(ACCENTED_CHARS),
+                    cb.literal(PLAIN_CHARS)
+            );
+            return normalizedColumn.in(candidates);
+        };
+    }
+
+    /**
+     * Normaliza un nombre de distrito eliminando espacios redundantes, convirtiendo a minúsculas
+     * y retirando marcas diacríticas (tildes) para comparación homogénea.
+     *
+     * @param raw Texto de distrito sin normalizar.
+     * @return Texto normalizado en minúsculas y sin diacríticos.
+     */
+    private static String normalizeDistrictName(String raw) {
+        String collapsed = raw.trim().replaceAll("\\s+", " ").toLowerCase(Locale.ROOT);
+        return Normalizer.normalize(collapsed, Normalizer.Form.NFD)
+                .replaceAll("\\p{M}+", "");
     }
 
     /**

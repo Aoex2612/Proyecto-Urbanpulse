@@ -120,6 +120,56 @@ class IncidentSpecificationsTest {
 
         assertEquals(expected, ids(findAll(IncidentSpecifications.hasDistrict("centro"))));
         assertEquals(expected, ids(findAll(IncidentSpecifications.hasDistrict("  CENTRO  "))));
+        assertEquals(expected, ids(findAll(IncidentSpecifications.hasDistrict("Distrito Centro"))));
+    }
+
+    @Test
+    @DisplayName("hasDistrict: normaliza prefijo 'Distrito ' y tildes sin provocar falsos positivos")
+    void shouldMatchDistrictWithPrefixAndDiacriticsWithoutFalsePositives() {
+        Usuario citizen = incCentro1.getCitizen();
+        Incidencia incDistritoCentro = persistIncident("Farola Distrito Centro", "Alumbrado", "Distrito Centro",
+                PrioridadIncidencia.MEDIUM, EstadoIncidencia.REPORTED, citizen);
+        Incidencia incCiudadJardinSinTilde = persistIncident("Bache Ciudad Jardin", "Vias Publicas", "Distrito Ciudad Jardin",
+                PrioridadIncidencia.HIGH, EstadoIncidencia.REPORTED, citizen);
+        Incidencia incCiudadJardinConTilde = persistIncident("Arbol Ciudad Jardín", "Parques", "Ciudad Jardín",
+                PrioridadIncidencia.LOW, EstadoIncidencia.REPORTED, citizen);
+        Incidencia incBailen = persistIncident("Semáforo Bailen", "Trafico", "Distrito Bailen-Miraflores",
+                PrioridadIncidencia.HIGH, EstadoIncidencia.REPORTED, citizen);
+        Incidencia incEste = persistIncident("Banco Este", "Mobiliario", "Distrito Este",
+                PrioridadIncidencia.LOW, EstadoIncidencia.REPORTED, citizen);
+        Incidencia incOeste = persistIncident("Banco Oeste", "Mobiliario", "Distrito Oeste",
+                PrioridadIncidencia.LOW, EstadoIncidencia.REPORTED, citizen);
+
+        // "Centro" debe encontrar tanto "Centro" / "  CENTRO  " como "Distrito Centro"
+        assertEquals(
+                Set.of(incCentro1.getId(), incCentro2.getId(), incDistritoCentro.getId()),
+                ids(findAll(IncidentSpecifications.hasDistrict("Centro")))
+        );
+
+        // Con tilde en filtro ("Ciudad Jardín") encuentra tanto con tilde como sin tilde y con prefijo "Distrito "
+        assertEquals(
+                Set.of(incCiudadJardinSinTilde.getId(), incCiudadJardinConTilde.getId()),
+                ids(findAll(IncidentSpecifications.hasDistrict("Ciudad Jardín")))
+        );
+
+        // Sin tilde en filtro ("Ciudad Jardin") también encuentra ambos
+        assertEquals(
+                Set.of(incCiudadJardinSinTilde.getId(), incCiudadJardinConTilde.getId()),
+                ids(findAll(IncidentSpecifications.hasDistrict("Ciudad Jardin")))
+        );
+
+        // "Bailén-Miraflores" encuentra "Distrito Bailen-Miraflores"
+        assertEquals(
+                Set.of(incBailen.getId()),
+                ids(findAll(IncidentSpecifications.hasDistrict("Bailén-Miraflores")))
+        );
+
+        // "Este" NO debe hacer falso positivo con "Distrito Oeste"
+        assertEquals(
+                Set.of(incEste.getId()),
+                ids(findAll(IncidentSpecifications.hasDistrict("Este")))
+        );
+        assertFalse(ids(findAll(IncidentSpecifications.hasDistrict("Este"))).contains(incOeste.getId()));
     }
 
     @Test
