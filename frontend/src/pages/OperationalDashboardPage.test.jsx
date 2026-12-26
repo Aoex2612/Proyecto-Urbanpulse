@@ -592,4 +592,33 @@ describe('OperationalDashboardPage — Integración de vista', () => {
     expect(setIntervalSpy).not.toHaveBeenCalled();
     expect(operationalDashboardService.getOperationalKpis).toHaveBeenCalledTimes(1);
   });
+
+  it('usa kpis.totalFilteredIncidents como fallback cuando listTotalElements es 0 al calcular el mensaje de mapa vacío', async () => {
+    operationalDashboardService.getOperationalKpis.mockResolvedValueOnce({
+      ...MOCK_KPIS,
+      totalFilteredIncidents: 7,
+    });
+    operationalDashboardService.getOperationalMapClusters.mockResolvedValueOnce({
+      mode: 'MARKERS',
+      totalElements: 0,
+      clusters: [],
+      incidents: [],
+      truncated: false,
+    });
+    operationalDashboardService.getOperationalIncidentsPage.mockResolvedValueOnce({
+      content: [],
+      page: 0,
+      size: 10,
+      totalElements: 0,
+      totalPages: 0,
+    });
+
+    renderPage();
+
+    await waitFor(() => {
+      expect(screen.getByTestId('map-empty-message')).toHaveTextContent(
+        'No hay incidencias en el área visible del mapa'
+      );
+    });
+  });
 });
