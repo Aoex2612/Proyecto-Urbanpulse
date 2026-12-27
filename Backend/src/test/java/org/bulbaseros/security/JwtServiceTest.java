@@ -180,4 +180,30 @@ class JwtServiceTest {
         assertThrows(IllegalArgumentException.class, () -> jwtService.generateToken((String) null, "CITIZEN"));
         assertThrows(IllegalArgumentException.class, () -> jwtService.generateToken("   ", "CITIZEN"));
     }
+
+    /**
+     * Verifica que el secreto compartido por defecto con audit-service firme y valide en UTF-8.
+     */
+    @Test
+    @DisplayName("Debería firmar y verificar con el secreto compartido por defecto en UTF-8")
+    void shouldSignAndVerifyWithSharedUtf8Secret() {
+        JwtService sharedJwtService = new JwtService("change-me-jwt-secret-min-32-chars", EXPIRATION_24H_MS);
+
+        String token = sharedJwtService.generateToken("auditor@urbanpulse.es", "AUDITOR");
+
+        assertTrue(sharedJwtService.isTokenValid(token, "auditor@urbanpulse.es"));
+        assertEquals("AUDITOR", sharedJwtService.extractRole(token));
+    }
+
+    /**
+     * Verifica que un secreto inferior a 32 bytes sea rechazado de forma explícita.
+     */
+    @Test
+    @DisplayName("Debería rechazar secretos inferiores a 32 bytes")
+    void shouldRejectTooShortSecret() {
+        JwtService weakJwtService = new JwtService("change-me-jwt-secret", EXPIRATION_24H_MS);
+
+        assertThrows(IllegalStateException.class,
+                () -> weakJwtService.generateToken("user@urbanpulse.es", "CITIZEN"));
+    }
 }

@@ -23,6 +23,7 @@ export default function Navbar({ onNavClick }) {
 
   const hasOperatorAccess = authService.hasAnyRole(['OPERATOR', 'ADMIN', 'TECHNICIAN']);
   const hasAnalyticsAccess = authService.hasAnyRole(['ANALYST', 'ADMIN', 'OPERATOR']);
+  const hasAuditAccess = authService.hasAnyRole(['AUDITOR', 'ADMIN']);
   const isTechnician = user?.role === 'TECHNICIAN';
   const operatorPanelLabel = isTechnician ? 'Mis Asignaciones' : 'Panel de Operador';
 
@@ -101,6 +102,16 @@ export default function Navbar({ onNavClick }) {
               onClick={handleLinkClick}
             >
               Analítica
+            </Link>
+          )}
+
+          {hasAuditAccess && (
+            <Link
+              to="/audit"
+              className={`navbar-link audit-link ${location.pathname === '/audit' ? 'active' : ''}`}
+              onClick={handleLinkClick}
+            >
+              Auditoría
             </Link>
           )}
 

@@ -94,6 +94,21 @@
   background-color: #ccfbf1;
 }
 
+.navbar-link.audit-link {
+  color: #7c3aed;
+  font-weight: 600;
+}
+
+.navbar-link.audit-link:hover {
+  background-color: #f5f3ff;
+  color: #6d28d9;
+}
+
+.navbar-link.audit-link.active {
+  color: #6d28d9;
+  background-color: #ede9fe;
+}
+
 .navbar-logout-btn {
   margin-left: 8px;
   padding: 7px 14px;

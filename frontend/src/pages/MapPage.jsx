@@ -218,6 +218,13 @@ export default function MapPage() {
   }, []);
 
   const hasOperatorAccess = authService.hasAnyRole(['OPERATOR', 'ADMIN']);
+  const canCreateIncident = authService.hasAnyRole([
+    'CITIZEN',
+    'OPERATOR',
+    'ADMIN',
+    'TECHNICIAN',
+    'ANALYST',
+  ]);
   const canFilterInternal = Boolean(currentUser?.role) && currentUser.role !== 'CITIZEN';
 
   // Carga del catalogo de departamentos para roles internos
@@ -354,6 +361,9 @@ export default function MapPage() {
    * @returns {void}
    */
   const handleToggleSelectionMode = () => {
+    if (!canCreateIncident) {
+      return;
+    }
     if (isSelectingLocation) {
       // Cancelar seleccion (RF-7)
       setIsSelectingLocation(false);
@@ -373,10 +383,13 @@ export default function MapPage() {
    * @returns {void}
    */
   const handleLocationSelected = useCallback((location) => {
+    if (!canCreateIncident) {
+      return;
+    }
     setSelectedLocation(location);
     setIsSelectingLocation(false);
     setIsCreateModalOpen(true);
-  }, []);
+  }, [canCreateIncident]);
 
   /**
    * Descarta la seleccion de coordenadas y cierra el modal de alta sin persistir datos (RF-9).
@@ -555,31 +568,33 @@ export default function MapPage() {
             <span className="refresh-label">{refreshing ? 'Cargando...' : 'Actualizar'}</span>
           </button>
 
-          {/* Boton toggle de creacion / cancelacion de seleccion (RF-6 y RF-7) */}
-          <button
-            type="button"
-            className={`map-btn-toggle-create ${
-              isSelectingLocation ? 'mode-active' : 'mode-inactive'
-            }`}
-            onClick={handleToggleSelectionMode}
-            aria-pressed={isSelectingLocation}
-          >
-            {isSelectingLocation ? (
-              <>
-                <span className="toggle-btn-icon" aria-hidden="true">
-                  ✖
-                </span>
-                <span>Cancelar seleccion</span>
-              </>
-            ) : (
-              <>
-                <span className="toggle-btn-icon" aria-hidden="true">
-                  ➕
-                </span>
-                <span>Crear incidencia</span>
-              </>
-            )}
-          </button>
+          {/* Boton toggle de creacion / cancelacion de seleccion (RF-6 y RF-7); oculto para AUDITOR */}
+          {canCreateIncident && (
+            <button
+              type="button"
+              className={`map-btn-toggle-create ${
+                isSelectingLocation ? 'mode-active' : 'mode-inactive'
+              }`}
+              onClick={handleToggleSelectionMode}
+              aria-pressed={isSelectingLocation}
+            >
+              {isSelectingLocation ? (
+                <>
+                  <span className="toggle-btn-icon" aria-hidden="true">
+                    ✖
+                  </span>
+                  <span>Cancelar seleccion</span>
+                </>
+              ) : (
+                <>
+                  <span className="toggle-btn-icon" aria-hidden="true">
+                    ➕
+                  </span>
+                  <span>Crear incidencia</span>
+                </>
+              )}
+            </button>
+          )}
         </div>
       </header>
 
@@ -708,8 +723,8 @@ export default function MapPage() {
         )}
       </main>
 
-      {/* Modal de alta asistida de incidencia (RF-8, RF-9, RF-10, RF-11, RF-12) */}
-      {isCreateModalOpen && (
+      {/* Modal de alta asistida de incidencia (RF-8, RF-9, RF-10, RF-11, RF-12); bloqueado para AUDITOR */}
+      {isCreateModalOpen && canCreateIncident && (
         <CreateIncidentModal
           isOpen={isCreateModalOpen}
           selectedLocation={selectedLocation}

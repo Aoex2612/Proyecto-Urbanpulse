@@ -28,6 +28,7 @@ describe('CreateIncidentModal', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    localStorage.clear()
     globalThis.URL.createObjectURL = vi.fn(() => 'blob:http://localhost/fake-preview')
     globalThis.URL.revokeObjectURL = vi.fn()
     incidentService.reverseGeocode.mockResolvedValue({
@@ -409,5 +410,21 @@ describe('CreateIncidentModal', () => {
     await waitFor(() => {
       expect(screen.getAllByText(/Resolviendo dirección.../i).length).toBeGreaterThanOrEqual(1)
     })
+  })
+
+  it('no renderiza nada para el rol AUDITOR (solo lectura)', () => {
+    localStorage.setItem('user', JSON.stringify({ id: 1, role: 'AUDITOR' }))
+
+    const { container } = render(
+      <CreateIncidentModal
+        isOpen={true}
+        selectedLocation={mockLocation}
+      />
+    )
+
+    expect(container).toBeEmptyDOMElement()
+    expect(incidentService.reverseGeocode).not.toHaveBeenCalled()
+
+    localStorage.removeItem('user')
   })
 })
