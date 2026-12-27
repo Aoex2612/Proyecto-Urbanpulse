@@ -3,7 +3,6 @@ package org.bulbaseros.security;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
-import io.jsonwebtoken.io.Decoders;
 import io.jsonwebtoken.security.Keys;
 import org.bulbaseros.entity.Usuario;
 import org.springframework.beans.factory.annotation.Value;
@@ -214,21 +213,18 @@ public class JwtService {
     /**
      * Obtiene la clave criptográfica {@link SecretKey} para firma y verificación HMAC-SHA256.
      * <p>
-     * Se intenta decodificar la clave desde Base64. Si la clave no es Base64 válida o su longitud
-     * resultante es inferior a 256 bits (32 bytes), se utilizan directamente sus bytes en codificación UTF-8.
+     * La clave se deriva directamente de los bytes UTF-8 del secreto configurado, con la misma
+     * convención que {@code audit-service}, y debe tener al menos 256 bits (32 bytes).
      * </p>
      *
      * @return Instancia de {@link SecretKey} válida para HMAC-SHA256.
+     * @throws IllegalStateException si el secreto configurado es nulo o inferior a 32 bytes.
      */
     private SecretKey getSigningKey() {
-        byte[] keyBytes;
-        try {
-            keyBytes = Decoders.BASE64.decode(secretKey);
-            if (keyBytes.length < 32) {
-                keyBytes = secretKey.getBytes(StandardCharsets.UTF_8);
-            }
-        } catch (Exception e) {
-            keyBytes = secretKey.getBytes(StandardCharsets.UTF_8);
+        byte[] keyBytes = secretKey != null ? secretKey.getBytes(StandardCharsets.UTF_8) : new byte[0];
+        if (keyBytes.length < 32) {
+            throw new IllegalStateException(
+                    "La propiedad jwt.secret debe tener al menos 32 bytes (256 bits) para HMAC-SHA256");
         }
         return Keys.hmacShaKeyFor(keyBytes);
     }
