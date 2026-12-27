@@ -98,6 +98,42 @@ describe('Navbar — Navegación Global y Enlace de Analítica (RF-19)', () => {
     expect(screen.getByRole('link', { name: 'Mis Asignaciones' })).toBeInTheDocument();
   });
 
+  it('muestra el enlace "Auditoría" hacia /audit para rol AUDITOR', () => {
+    authService.getUser.mockReturnValue({ id: 7, role: 'AUDITOR' });
+    authService.hasAnyRole.mockImplementation((roles) => roles.includes('AUDITOR'));
+
+    renderNavbar();
+
+    const auditLink = screen.getByRole('link', { name: 'Auditoría' });
+    expect(auditLink).toBeInTheDocument();
+    expect(auditLink).toHaveAttribute('href', '/audit');
+    expect(screen.queryByRole('link', { name: 'Analítica' })).not.toBeInTheDocument();
+  });
+
+  it('muestra el enlace "Auditoría" hacia /audit para rol ADMIN', () => {
+    authService.getUser.mockReturnValue({ id: 8, role: 'ADMIN' });
+    authService.hasAnyRole.mockImplementation((roles) => roles.includes('ADMIN'));
+
+    renderNavbar();
+
+    const auditLink = screen.getByRole('link', { name: 'Auditoría' });
+    expect(auditLink).toBeInTheDocument();
+    expect(auditLink).toHaveAttribute('href', '/audit');
+  });
+
+  it('oculta el enlace "Auditoría" para roles sin acceso (CITIZEN, OPERATOR, ANALYST, TECHNICIAN)', () => {
+    const rolesWithoutAuditAccess = ['CITIZEN', 'OPERATOR', 'ANALYST', 'TECHNICIAN'];
+
+    rolesWithoutAuditAccess.forEach((role) => {
+      authService.getUser.mockReturnValue({ id: 9, role });
+      authService.hasAnyRole.mockImplementation((required) => required.includes(role));
+
+      const { unmount } = renderNavbar();
+      expect(screen.queryByRole('link', { name: 'Auditoría' })).not.toBeInTheDocument();
+      unmount();
+    });
+  });
+
   it('invoca authService.logout al hacer clic en Cerrar sesión', () => {
     authService.getUser.mockReturnValue({ id: 1, role: 'CITIZEN' });
     authService.hasAnyRole.mockReturnValue(false);

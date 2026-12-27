@@ -28,7 +28,11 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     private final SecretKey secretKey;
 
     public JwtAuthenticationFilter(@Value("${app.jwt.secret}") String jwtSecret) {
-        byte[] keyBytes = jwtSecret.getBytes(StandardCharsets.UTF_8);
+        byte[] keyBytes = jwtSecret != null ? jwtSecret.getBytes(StandardCharsets.UTF_8) : new byte[0];
+        if (keyBytes.length < 32) {
+            throw new IllegalStateException(
+                    "La propiedad app.jwt.secret debe tener al menos 32 bytes (256 bits) para HMAC-SHA256");
+        }
         this.secretKey = Keys.hmacShaKeyFor(keyBytes);
     }
 

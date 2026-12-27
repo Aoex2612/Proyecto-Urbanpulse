@@ -10,6 +10,7 @@
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
+import authService from '../../services/authService';
 import incidentService from '../../services/incidentService';
 import { INCIDENT_CATEGORIES } from './mapConstants';
 import { isGeolocationSupported, getCurrentCoordinates } from '../../utils/geolocationUtils';
@@ -37,6 +38,12 @@ export default function CreateIncidentModal({
   onCreated,
   onSubmit,
 }) {
+  const userRole =
+    typeof authService.getUserRole === 'function'
+      ? authService.getUserRole()
+      : authService.getUser?.()?.role;
+  const isAuditor = typeof userRole === 'string' && userRole.trim().toUpperCase() === 'AUDITOR';
+
   const [formData, setFormData] = useState({
     title: '',
     description: '',
@@ -171,7 +178,7 @@ export default function CreateIncidentModal({
   useEffect(() => {
     let isMounted = true;
 
-    if (isOpen && internalLocation) {
+    if (!isAuditor && isOpen && internalLocation) {
       const lat = Number(internalLocation.latitude);
       const lng = Number(internalLocation.longitude);
 
@@ -228,11 +235,11 @@ export default function CreateIncidentModal({
     return () => {
       isMounted = false;
     };
-  }, [isOpen, internalLocation]);
+  }, [isAuditor, isOpen, internalLocation]);
 
   // Foco automático en el primer campo al abrirse el modal y escucha de tecla Escape
   useEffect(() => {
-    if (isOpen && internalLocation) {
+    if (!isAuditor && isOpen && internalLocation) {
       const timer = setTimeout(() => {
         titleInputRef.current?.focus();
       }, 50);
@@ -256,10 +263,10 @@ export default function CreateIncidentModal({
         window.removeEventListener('keydown', handleKeyDown);
       };
     }
-  }, [isOpen, internalLocation, handleDismiss]);
+  }, [isAuditor, isOpen, internalLocation, handleDismiss]);
 
-  // Si no está abierto o no existen coordenadas válidas, no renderizar nada
-  if (!isOpen || !internalLocation) {
+  // Si el usuario es AUDITOR (solo lectura), el modal no está abierto o no hay coordenadas válidas, no renderizar nada
+  if (isAuditor || !isOpen || !internalLocation) {
     return null;
   }
 
