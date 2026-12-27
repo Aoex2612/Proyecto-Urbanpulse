@@ -25,6 +25,9 @@ import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Set;
@@ -218,8 +221,37 @@ public class AttachmentService {
                 .uploadedAt(OffsetDateTime.now())
                 .build();
 
-        ArchivoAdjunto saved = archivoAdjuntoRepository.save(attachment);
+        ArchivoAdjunto saved;
+        try {
+            saved = archivoAdjuntoRepository.save(attachment);
+        } catch (RuntimeException ex) {
+            compensateCloudinaryUpload(uploadResult.publicId(), ex);
+            throw ex;
+        }
         return attachmentMapper.toDto(saved);
+    }
+
+    /**
+     * Intenta eliminar el recurso remoto en Cloudinary cuando falla la persistencia en base de datos
+     * tras una subida exitosa, evitando recursos huerfanos. Cualquier fallo secundario se registra
+     * en log sin ocultar la excepcion original.
+     *
+     * @param publicId         Identificador publico del recurso en Cloudinary.
+     * @param originalFailure  Excepcion original producida al persistir el adjunto.
+     */
+    private void compensateCloudinaryUpload(String publicId, RuntimeException originalFailure) {
+        if (publicId == null || publicId.isBlank() || cloudinaryStorageService == null) {
+            return;
+        }
+        try {
+            cloudinaryStorageService.deleteImage(publicId);
+            log.warn("Subida compensada en Cloudinary tras fallo de persistencia: publicId={}", publicId);
+        } catch (RuntimeException deleteEx) {
+            log.error(
+                    "No se pudo compensar la subida en Cloudinary (publicId={}) tras fallo de persistencia: {}. Causa original: {}",
+                    publicId, deleteEx.getMessage(), originalFailure.getMessage()
+            );
+        }
     }
 
     /**
@@ -361,9 +393,45 @@ public class AttachmentService {
                 );
             }
             cloudinaryStorageService.deleteImage(attachment.getCloudinaryPublicId());
+        } else if (attachment.getFileUrl() != null && attachment.getFileUrl().startsWith("/uploads/")) {
+            deleteLocalFileIfPresent(attachment.getFileUrl());
         }
         archivoAdjuntoRepository.delete(attachment);
         log.info("Adjunto eliminado correctamente: publicId={}", attachment.getPublicId());
+    }
+
+    /**
+     * Elimina de forma idempotente un archivo local historico almacenado bajo {@code /uploads/}.
+     * Valida que la ruta resuelta permanezca dentro de {@code uploadDir} para evitar path traversal.
+     *
+     * @param fileUrl URL relativa del archivo historico (debe comenzar por {@code /uploads/}).
+     */
+    private void deleteLocalFileIfPresent(String fileUrl) {
+        String relativePath = fileUrl.substring("/uploads/".length());
+        if (relativePath.isBlank() || relativePath.contains("..")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La ruta del archivo local no es válida.");
+        }
+        Path baseDir = Paths.get(uploadDir != null && !uploadDir.isBlank() ? uploadDir : "uploads")
+                .toAbsolutePath()
+                .normalize();
+        Path targetPath = baseDir.resolve(relativePath).normalize();
+        if (!targetPath.startsWith(baseDir)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La ruta del archivo local no es válida.");
+        }
+        try {
+            boolean deleted = Files.deleteIfExists(targetPath);
+            if (deleted) {
+                log.info("Archivo local histórico eliminado: {}", targetPath);
+            } else {
+                log.warn("Archivo local histórico no encontrado en disco (borrado idempotente): {}", targetPath);
+            }
+        } catch (IOException e) {
+            throw new ResponseStatusException(
+                    HttpStatus.INTERNAL_SERVER_ERROR,
+                    "No se pudo eliminar el archivo local asociado al adjunto.",
+                    e
+            );
+        }
     }
 
     private void validateDeletePermission(ArchivoAdjunto attachment, String userEmail) {
