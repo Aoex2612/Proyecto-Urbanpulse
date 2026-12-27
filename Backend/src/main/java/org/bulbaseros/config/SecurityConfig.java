@@ -129,7 +129,22 @@ public class SecurityConfig {
                         .requestMatchers("/api/analytics/**", "/api/v1/analytics/**", "/api/v2/analytics/**").hasAnyRole("ANALYST", "ADMIN", "OPERATOR")
                         .requestMatchers("/api/departments/**", "/api/v1/departments/**", "/api/v2/departments/**").authenticated()
                         .requestMatchers("/api/notifications/**", "/api/v1/notifications/**", "/api/v2/notifications/**").authenticated()
-                        .requestMatchers("/api/incidents/**", "/api/v1/incidents/**", "/api/v2/incidents/**").authenticated()
+                        .requestMatchers("/api/incidents/**", "/api/v1/incidents/**", "/api/v2/incidents/**")
+                                .access((authentication, context) -> {
+                                    var currentAuth = authentication.get();
+                                    boolean isAuthenticated = currentAuth != null && currentAuth.isAuthenticated()
+                                            && !(currentAuth instanceof org.springframework.security.authentication.AnonymousAuthenticationToken);
+                                    if (!isAuthenticated) {
+                                        return new org.springframework.security.authorization.AuthorizationDecision(false);
+                                    }
+                                    boolean isAuditor = currentAuth.getAuthorities().stream()
+                                            .anyMatch(a -> "ROLE_AUDITOR".equals(a.getAuthority()));
+                                    String method = context.getRequest().getMethod();
+                                    if (isAuditor && !HttpMethod.GET.matches(method) && !HttpMethod.HEAD.matches(method) && !HttpMethod.OPTIONS.matches(method)) {
+                                        return new org.springframework.security.authorization.AuthorizationDecision(false);
+                                    }
+                                    return new org.springframework.security.authorization.AuthorizationDecision(true);
+                                })
                         .anyRequest().authenticated()
                 )
                 .headers(headers -> headers.frameOptions(frame -> frame.sameOrigin()))

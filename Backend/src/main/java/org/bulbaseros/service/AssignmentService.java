@@ -57,6 +57,9 @@ public class AssignmentService {
     private final AssignmentMapper assignmentMapper;
     private final AssignmentMapperV2 assignmentMapperV2;
 
+    @Autowired(required = false)
+    private AuditOutboxService auditOutboxService;
+
     public AssignmentService(TareasRepository tareasRepository,
                              DepartamentoRepository departamentoRepository,
                              UserRepository userRepository,
@@ -196,6 +199,19 @@ public class AssignmentService {
         if (currentStatus == EstadoIncidencia.VALIDATED || currentStatus == EstadoIncidencia.REOPENED) {
             incident.setStatus(EstadoIncidencia.ASSIGNED);
             incidenciaRepository.save(incident);
+        }
+
+        if (auditOutboxService != null) {
+            auditOutboxService.recordEvent(
+                    incident.getPublicId(),
+                    AuditOutboxService.EVENT_ASSIGNMENT_CHANGED,
+                    assignedBy,
+                    java.util.Map.of(
+                            "departmentIds", request.getDepartmentIds(),
+                            "technicianIds", request.getTechnicianIds() != null ? request.getTechnicianIds() : java.util.List.of(),
+                            "status", incident.getStatus() != null ? incident.getStatus().name() : ""
+                    )
+            );
         }
 
         return getActiveAssignments(incidentId);

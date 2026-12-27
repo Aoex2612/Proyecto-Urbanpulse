@@ -26,7 +26,7 @@ CREATE TABLE "users" (
     "password_hash" varchar(255) NOT NULL,
     "full_name"     varchar(150) NOT NULL,
     "role"          varchar(30) NOT NULL
-                    CHECK ("role" IN ('CITIZEN','OPERATOR','TECHNICIAN','ADMIN','ANALYST')),
+                    CHECK ("role" IN ('CITIZEN','OPERATOR','TECHNICIAN','ADMIN','ANALYST','AUDITOR')),
     "department_id" bigint,
     "created_at"    timestamptz DEFAULT CURRENT_TIMESTAMP
 );
@@ -731,3 +731,20 @@ SELECT setval('incident_comments_id_seq', (SELECT COALESCE(MAX(id), 1) FROM "inc
 SELECT setval('urban_assets_id_seq', (SELECT COALESCE(MAX(id), 1) FROM "urban_assets"));
 SELECT setval('notifications_id_seq', (SELECT COALESCE(MAX(id), 1) FROM "notifications"));
 SELECT setval('citizen_reports_id_seq', (SELECT COALESCE(MAX(id), 1) FROM "citizen_reports"));
+
+-- ---------------------------------------------------------------------------
+-- 8. TABLA OUTBOX DE AUDITORIA (Feature 018 - RabbitMQ)
+-- ---------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS "audit_outbox" (
+    "id"                 BIGSERIAL PRIMARY KEY,
+    "event_id"           UUID UNIQUE NOT NULL,
+    "incident_public_id" UUID NOT NULL,
+    "event_type"         varchar(64) NOT NULL,
+    "payload_json"       text NOT NULL,
+    "status"             varchar(20) NOT NULL DEFAULT 'PENDING',
+    "created_at"         timestamptz NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "sent_at"            timestamptz
+);
+
+CREATE INDEX IF NOT EXISTS idx_audit_outbox_status_created
+    ON "audit_outbox" ("status", "created_at");

@@ -33,7 +33,9 @@ Proyecto-Urbanpulse/
 │   ├── init/
 │   │   └── diagramUrbanPulse.sql   # Tablas, restricciones CHECK, Foreign Keys, índices, triggers y seed
 │   ├── migrations/
-│   │   └── V017__unificacion_reportes_ciudadanos.sql   # Migración idempotente para bases existentes
+│   │   ├── V017__unificacion_reportes_ciudadanos.sql   # Migración idempotente para bases existentes
+│   │   ├── V018__auditoria_rabbitmq_rol_auditor.sql    # Rol AUDITOR y tabla audit_outbox (Feature 018)
+│   │   └── V020__cloudinary_attachments.sql            # Columna cloudinary_public_id (Feature 020)
 │   └── README.md                   # Esta documentación
 └── docker-compose.yml              # Orquestación del servicio PostgreSQL
 ```
@@ -46,6 +48,12 @@ Los scripts de `database/migrations/` son idempotentes y se aplican manualmente 
 
 ```bash
 docker exec -i db_postgres psql -U admin -d urban_pulse_db < database/migrations/V017__unificacion_reportes_ciudadanos.sql
+```
+
+Para aplicar la migración de la feature 018 (rol `AUDITOR` en `users.role`, tabla `audit_outbox` e índice de publicación):
+
+```bash
+docker exec -i db_postgres psql -U admin -d urban_pulse_db < database/migrations/V018__auditoria_rabbitmq_rol_auditor.sql
 ```
 
 
@@ -87,12 +95,12 @@ docker compose up -d         # Recrea todo desde cero (re-ejecutando diagramUrba
 
 ## Modelo de Datos
 
-El esquema define **11 tablas** adaptadas a Hibernate mediante restricciones `CHECK` en columnas `VARCHAR`:
+El esquema define **12 tablas** adaptadas a Hibernate mediante restricciones `CHECK` en columnas `VARCHAR`:
 
 | Tabla | Propósito |
 | :--- | :--- |
 | `departments` | Catálogo de áreas municipales |
-| `users` | Identidad y control de acceso (RBAC: `CITIZEN`, `OPERATOR`, `TECHNICIAN`, `ADMIN`, `ANALYST`) |
+| `users` | Identidad y control de acceso (RBAC: `CITIZEN`, `OPERATOR`, `TECHNICIAN`, `ADMIN`, `ANALYST`, `AUDITOR`) |
 | `incidents` | Núcleo: reportes ciudadanos geolocalizados con estados y prioridades |
 | `attachments` | Metadatos de archivos adjuntos a incidencias |
 | `status_changes` | Auditoría inmutable de transiciones de estado |
@@ -102,6 +110,7 @@ El esquema define **11 tablas** adaptadas a Hibernate mediante restricciones `CH
 | `incident_asset_associations` | Vínculo incidencia ↔ activo (N:M con distancia y confianza) |
 | `external_observations` | Mediciones externas (clima, tráfico) |
 | `incident_contexts` | Vínculo incidencia ↔ observación ambiental (N:M) |
+| `audit_outbox` | Bandeja de salida transaccional para eventos de auditoría enviados a RabbitMQ |
 
 ---
 
