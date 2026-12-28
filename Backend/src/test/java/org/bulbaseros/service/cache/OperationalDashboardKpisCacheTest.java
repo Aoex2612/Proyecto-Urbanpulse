@@ -1,0 +1,174 @@
+package org.bulbaseros.service.cache;
+
+import org.bulbaseros.config.OperationalDashboardCacheConfig;
+import org.bulbaseros.dto.v2.OperationalDashboardKpisResponseV2;
+import org.bulbaseros.service.OperationalDashboardService;
+import org.junit.jupiter.api.Test;
+import org.springframework.cache.Cache;
+import org.springframework.cache.CacheManager;
+import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+/**
+ * Pruebas unitarias para {@link OperationalDashboardKpisCache}.
+ */
+class OperationalDashboardKpisCacheTest {
+
+    private static OperationalDashboardKpisResponseV2 sampleResponse(long active) {
+        return OperationalDashboardKpisResponseV2.builder()
+                .activeIncidents(active)
+                .generatedAt(OffsetDateTime.of(2026, 5, 1, 10, 0, 0, 0, ZoneOffset.UTC))
+                .build();
+    }
+
+    private static OperationalDashboardKpisCacheKey sampleKey() {
+        return OperationalDashboardKpisCacheKey.from(
+                new OperationalDashboardService.CallerScope(false, null),
+                null, null, null, null, null, null, null, false
+        );
+    }
+
+    @Test
+    void getOrComputeCachesResultOnMissAndReturnsHitOnSecondCall() {
+        CacheManager cacheManager = new ConcurrentMapCacheManager(
+                OperationalDashboardCacheConfig.OPERATIONAL_DASHBOARD_KPIS_CACHE);
+        OperationalDashboardKpisCache kpisCache = new OperationalDashboardKpisCache(cacheManager);
+        OperationalDashboardKpisCacheKey key = sampleKey();
+        AtomicInteger calls = new AtomicInteger();
+
+        OperationalDashboardKpisResponseV2 first = kpisCache.getOrCompute(key, () -> sampleResponse(calls.incrementAndGet()));
+        OperationalDashboardKpisResponseV2 second = kpisCache.getOrCompute(key, () -> sampleResponse(calls.incrementAndGet()));
+
+        assertEquals(1, calls.get());
+        assertSame(first, second);
+        assertEquals(1L, second.getActiveIncidents());
+    }
+
+    @Test
+    void evictNowClearsCachedEntries() {
+        CacheManager cacheManager = new ConcurrentMapCacheManager(
+                OperationalDashboardCacheConfig.OPERATIONAL_DASHBOARD_KPIS_CACHE);
+        OperationalDashboardKpisCache kpisCache = new OperationalDashboardKpisCache(cacheManager);
+        OperationalDashboardKpisCacheKey key = sampleKey();
+        AtomicInteger calls = new AtomicInteger();
+
+        kpisCache.getOrCompute(key, () -> sampleResponse(calls.incrementAndGet()));
+        kpisCache.evictNow();
+        OperationalDashboardKpisResponseV2 afterEvict = kpisCache.getOrCompute(key, () -> sampleResponse(calls.incrementAndGet()));
+
+        assertEquals(2, calls.get());
+        assertEquals(2L, afterEvict.getActiveIncidents());
+    }
+
+    @Test
+    void evictAfterCommitExecutesImmediatelyWhenNoTransactionSynchronizationIsActive() {
+        CacheManager cacheManager = mock(CacheManager.class);
+        Cache cache = mock(Cache.class);
+        when(cacheManager.getCache(OperationalDashboardCacheConfig.OPERATIONAL_DASHBOARD_KPIS_CACHE))
+                .thenReturn(cache);
+
+        OperationalDashboardKpisCache kpisCache = new OperationalDashboardKpisCache(cacheManager);
+        kpisCache.evictAfterCommit();
+
+        verify(cache).clear();
+    }
+
+    @Test
+    void evictAfterCommitDefersClearUntilAfterCommitWhenSynchronizationIsActive() {
+        CacheManager cacheManager = mock(CacheManager.class);
+        Cache cache = mock(Cache.class);
+        when(cacheManager.getCache(OperationalDashboardCacheConfig.OPERATIONAL_DASHBOARD_KPIS_CACHE))
+                .thenReturn(cache);
+        OperationalDashboardKpisCache kpisCache = new OperationalDashboardKpisCache(cacheManager);
+
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            kpisCache.evictAfterCommit();
+            verify(cache, never()).clear();
+
+            for (TransactionSynchronization sync : TransactionSynchronizationManager.getSynchronizations()) {
+                sync.afterCommit();
+            }
+            verify(cache).clear();
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    void getOrComputeFallsBackToLoaderWhenCacheIsMissing() {
+        CacheManager cacheManager = mock(CacheManager.class);
+        when(cacheManager.getCache(OperationalDashboardCacheConfig.OPERATIONAL_DASHBOARD_KPIS_CACHE))
+                .thenReturn(null);
+        OperationalDashboardKpisCache kpisCache = new OperationalDashboardKpisCache(cacheManager);
+        OperationalDashboardKpisResponseV2 expected = sampleResponse(5L);
+
+        OperationalDashboardKpisResponseV2 result = kpisCache.getOrCompute(sampleKey(), () -> expected);
+
+        assertSame(expected, result);
+    }
+
+    @Test
+    void getOrComputeFallsBackTransparentlyWhenCacheGetThrows() {
+        CacheManager cacheManager = mock(CacheManager.class);
+        Cache cache = mock(Cache.class);
+        when(cacheManager.getCache(OperationalDashboardCacheConfig.OPERATIONAL_DASHBOARD_KPIS_CACHE))
+                .thenReturn(cache);
+        when(cache.get(any(), eq(OperationalDashboardKpisResponseV2.class)))
+                .thenThrow(new IllegalStateException("fallo de lectura"));
+
+        OperationalDashboardKpisCache kpisCache = new OperationalDashboardKpisCache(cacheManager);
+        OperationalDashboardKpisResponseV2 expected = sampleResponse(7L);
+
+        OperationalDashboardKpisResponseV2 result = kpisCache.getOrCompute(sampleKey(), () -> expected);
+
+        assertSame(expected, result);
+        verify(cache, never()).put(any(), any());
+    }
+
+    @Test
+    void getOrComputeReturnsComputedValueWhenCachePutThrows() {
+        CacheManager cacheManager = mock(CacheManager.class);
+        Cache cache = mock(Cache.class);
+        when(cacheManager.getCache(OperationalDashboardCacheConfig.OPERATIONAL_DASHBOARD_KPIS_CACHE))
+                .thenReturn(cache);
+        when(cache.get(any(), eq(OperationalDashboardKpisResponseV2.class))).thenReturn(null);
+        doThrow(new IllegalStateException("fallo de escritura")).when(cache).put(any(), any());
+
+        OperationalDashboardKpisCache kpisCache = new OperationalDashboardKpisCache(cacheManager);
+        OperationalDashboardKpisResponseV2 expected = sampleResponse(9L);
+
+        OperationalDashboardKpisResponseV2 result = kpisCache.getOrCompute(sampleKey(), () -> expected);
+
+        assertSame(expected, result);
+    }
+
+    @Test
+    void evictNowDoesNotPropagateWhenCacheClearThrows() {
+        CacheManager cacheManager = mock(CacheManager.class);
+        Cache cache = mock(Cache.class);
+        when(cacheManager.getCache(OperationalDashboardCacheConfig.OPERATIONAL_DASHBOARD_KPIS_CACHE))
+                .thenReturn(cache);
+        doThrow(new IllegalStateException("fallo de limpieza")).when(cache).clear();
+
+        OperationalDashboardKpisCache kpisCache = new OperationalDashboardKpisCache(cacheManager);
+        kpisCache.evictNow();
+
+        verify(cache).clear();
+    }
+}

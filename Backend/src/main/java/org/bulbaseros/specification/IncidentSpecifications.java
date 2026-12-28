@@ -123,11 +123,10 @@ public class IncidentSpecifications {
      * @return Especificación de tipo {@link Specification} para el filtro de distrito, o {@code null} si es vacío.
      */
     public static Specification<Incidencia> hasDistrict(String district) {
-        if (district == null || district.trim().isEmpty()) {
+        String baseName = canonicalDistrictKey(district);
+        if (baseName == null) {
             return null;
         }
-        String normalized = normalizeDistrictName(district);
-        String baseName = normalized.replaceFirst("^distrito\\s+", "");
         List<String> candidates = List.of(baseName, "distrito " + baseName);
 
         return (root, query, cb) -> {
@@ -140,6 +139,26 @@ public class IncidentSpecifications {
             );
             return normalizedColumn.in(candidates);
         };
+    }
+
+    /**
+     * Devuelve la forma canónica de un nombre de distrito para reutilizarla de forma coherente
+     * tanto en consultas SQL ({@link #hasDistrict(String)}) como en claves de caché.
+     * <p>
+     * Colapsa espacios redundantes, convierte a minúsculas, elimina marcas diacríticas (tildes)
+     * y retira el prefijo inicial {@code "distrito "} si está presente.
+     * </p>
+     *
+     * @param district Nombre de distrito sin normalizar (puede ser {@code null}).
+     * @return Nombre canónico del distrito, o {@code null} si el texto es nulo, vacío o solo contiene espacios.
+     */
+    public static String canonicalDistrictKey(String district) {
+        if (district == null || district.trim().isEmpty()) {
+            return null;
+        }
+        String normalized = normalizeDistrictName(district);
+        String baseName = normalized.replaceFirst("^distrito\\s+", "").trim();
+        return baseName.isEmpty() ? null : baseName;
     }
 
     /**
