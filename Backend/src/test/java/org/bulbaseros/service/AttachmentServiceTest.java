@@ -25,6 +25,8 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
@@ -430,6 +432,65 @@ class AttachmentServiceTest {
     }
 
     @Test
+    @DisplayName("Debería compensar en Cloudinary si la transacción hace rollback tras guardar")
+    void shouldCompensateCloudinaryUploadOnTransactionRollback() {
+        MockMultipartFile file = new MockMultipartFile("file", "foto.jpg", "image/jpeg", "bytes".getBytes());
+
+        when(incidenciaRepository.findById(100L)).thenReturn(Optional.of(testIncident));
+        when(cloudinaryStorageService.uploadImage(any(byte[].class), eq("foto.jpg"), eq("image/jpeg")))
+                .thenReturn(new CloudinaryStorageService.CloudinaryUploadResult(
+                        "https://res.cloudinary.com/demo/image/upload/v1/urbanpulse/incidents/rollback.jpg",
+                        "urbanpulse/incidents/rollback"
+                ));
+        when(archivoAdjuntoRepository.save(any(ArchivoAdjunto.class))).thenAnswer(invocation -> {
+            ArchivoAdjunto a = invocation.getArgument(0);
+            a.setId(15L);
+            return a;
+        });
+
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            attachmentService.uploadAttachment(100L, file);
+            verify(cloudinaryStorageService, never()).deleteImage(any());
+
+            for (TransactionSynchronization sync : TransactionSynchronizationManager.getSynchronizations()) {
+                sync.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK);
+            }
+            verify(cloudinaryStorageService).deleteImage("urbanpulse/incidents/rollback");
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    @DisplayName("No debería eliminar el recurso remoto si falla el borrado del registro en BBDD")
+    void shouldNotDeleteRemoteFileWhenRepositoryDeleteFails() {
+        Usuario operator = buildUser(7L, "operador@urbanpulse.es", RolUsuario.OPERATOR);
+        UUID incidentPublicId = UUID.randomUUID();
+        UUID attachmentPublicId = UUID.randomUUID();
+        testIncident.setPublicId(incidentPublicId);
+
+        ArchivoAdjunto attachment = ArchivoAdjunto.builder()
+                .id(14L)
+                .publicId(attachmentPublicId)
+                .incident(testIncident)
+                .fileName("remota-fallo.jpg")
+                .fileUrl("https://res.cloudinary.com/demo/image/upload/v1/urbanpulse/incidents/remota-fallo.jpg")
+                .cloudinaryPublicId("urbanpulse/incidents/remota-fallo")
+                .build();
+
+        when(archivoAdjuntoRepository.findByPublicId(attachmentPublicId)).thenReturn(Optional.of(attachment));
+        when(userRepository.findByEmail("operador@urbanpulse.es")).thenReturn(Optional.of(operator));
+        doThrow(new RuntimeException("Error al borrar en BBDD"))
+                .when(archivoAdjuntoRepository).delete(attachment);
+
+        assertThrows(RuntimeException.class,
+                () -> attachmentService.deleteAttachmentByPublicId(incidentPublicId, attachmentPublicId, "operador@urbanpulse.es"));
+
+        verify(cloudinaryStorageService, never()).deleteImage(any());
+    }
+
+    @Test
     @DisplayName("Debería eliminar de forma idempotente un adjunto local histórico cuyo archivo ya no existe")
     void shouldDeleteLocalHistoricalAttachmentIdempotentlyWhenMissing() {
         Usuario operator = buildUser(7L, "operador@urbanpulse.es", RolUsuario.OPERATOR);
@@ -453,6 +514,65 @@ class AttachmentServiceTest {
 
         verify(cloudinaryStorageService, never()).deleteImage(any());
         verify(archivoAdjuntoRepository).delete(attachment);
+    }
+
+    @Test
+    @DisplayName("Debería compensar en Cloudinary si la transacción hace rollback tras guardar")
+    void shouldCompensateCloudinaryUploadOnTransactionRollback() {
+        MockMultipartFile file = new MockMultipartFile("file", "foto.jpg", "image/jpeg", "bytes".getBytes());
+
+        when(incidenciaRepository.findById(100L)).thenReturn(Optional.of(testIncident));
+        when(cloudinaryStorageService.uploadImage(any(byte[].class), eq("foto.jpg"), eq("image/jpeg")))
+                .thenReturn(new CloudinaryStorageService.CloudinaryUploadResult(
+                        "https://res.cloudinary.com/demo/image/upload/v1/urbanpulse/incidents/rollback.jpg",
+                        "urbanpulse/incidents/rollback"
+                ));
+        when(archivoAdjuntoRepository.save(any(ArchivoAdjunto.class))).thenAnswer(invocation -> {
+            ArchivoAdjunto a = invocation.getArgument(0);
+            a.setId(15L);
+            return a;
+        });
+
+        TransactionSynchronizationManager.initSynchronization();
+        try {
+            attachmentService.uploadAttachment(100L, file);
+            verify(cloudinaryStorageService, never()).deleteImage(any());
+
+            for (TransactionSynchronization sync : TransactionSynchronizationManager.getSynchronizations()) {
+                sync.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK);
+            }
+            verify(cloudinaryStorageService).deleteImage("urbanpulse/incidents/rollback");
+        } finally {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
+    }
+
+    @Test
+    @DisplayName("No debería eliminar el recurso remoto si falla el borrado del registro en BBDD")
+    void shouldNotDeleteRemoteFileWhenRepositoryDeleteFails() {
+        Usuario operator = buildUser(7L, "operador@urbanpulse.es", RolUsuario.OPERATOR);
+        UUID incidentPublicId = UUID.randomUUID();
+        UUID attachmentPublicId = UUID.randomUUID();
+        testIncident.setPublicId(incidentPublicId);
+
+        ArchivoAdjunto attachment = ArchivoAdjunto.builder()
+                .id(14L)
+                .publicId(attachmentPublicId)
+                .incident(testIncident)
+                .fileName("remota-fallo.jpg")
+                .fileUrl("https://res.cloudinary.com/demo/image/upload/v1/urbanpulse/incidents/remota-fallo.jpg")
+                .cloudinaryPublicId("urbanpulse/incidents/remota-fallo")
+                .build();
+
+        when(archivoAdjuntoRepository.findByPublicId(attachmentPublicId)).thenReturn(Optional.of(attachment));
+        when(userRepository.findByEmail("operador@urbanpulse.es")).thenReturn(Optional.of(operator));
+        doThrow(new RuntimeException("Error al borrar en BBDD"))
+                .when(archivoAdjuntoRepository).delete(attachment);
+
+        assertThrows(RuntimeException.class,
+                () -> attachmentService.deleteAttachmentByPublicId(incidentPublicId, attachmentPublicId, "operador@urbanpulse.es"));
+
+        verify(cloudinaryStorageService, never()).deleteImage(any());
     }
 
     private Usuario buildUser(Long id, String email, RolUsuario role) {
