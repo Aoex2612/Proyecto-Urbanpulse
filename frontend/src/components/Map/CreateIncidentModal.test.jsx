@@ -489,6 +489,40 @@ describe('CreateIncidentModal', () => {
     expect(handleCreated).toHaveBeenCalledWith(createdIncident)
   })
 
+  it('conserva la incidencia creada al cerrar con la X tras fallo de subida del adjunto', async () => {
+    const handleCreated = vi.fn()
+    const createdIncident = { id: 203, title: 'Cerrada con X' }
+    const file = new File(['image'], 'falla-x.jpg', { type: 'image/jpeg' })
+
+    incidentService.createIncident.mockResolvedValueOnce(createdIncident)
+    incidentService.uploadIncidentAttachment.mockRejectedValueOnce(new Error('Fallo permanente'))
+
+    render(
+      <CreateIncidentModal
+        isOpen={true}
+        selectedLocation={mockLocation}
+        onCreated={handleCreated}
+      />
+    )
+
+    fireEvent.change(screen.getByLabelText(/Título/i), { target: { value: 'Cerrada con X' } })
+    fireEvent.change(screen.getByLabelText(/Categoría/i), { target: { value: 'Alumbrado' } })
+    fireEvent.change(screen.getByLabelText(/Descripción/i), {
+      target: { value: 'Descripción suficientemente extensa.' },
+    })
+    fireEvent.change(screen.getByLabelText(/Seleccionar imagen adjunta/i), {
+      target: { files: [file] },
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /Guardar incidencia/i }))
+
+    await screen.findByRole('button', { name: /^Cerrar$/i })
+    fireEvent.click(screen.getByLabelText(/Cerrar modal/i))
+
+    expect(incidentService.uploadIncidentAttachment).toHaveBeenCalledTimes(1)
+    expect(handleCreated).toHaveBeenCalledWith(createdIncident)
+  })
+
   it('no renderiza nada para el rol AUDITOR (solo lectura)', () => {
     localStorage.setItem('user', JSON.stringify({ id: 1, role: 'AUDITOR' }))
 
