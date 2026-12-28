@@ -157,7 +157,7 @@ public class IncidentSpecifications {
             return null;
         }
         String normalized = normalizeDistrictName(district);
-        String baseName = normalized.replaceFirst("^distrito\\s+", "").trim();
+        String baseName = normalized.replaceFirst("^distrito(?:\\s+|$)", "").trim();
         return baseName.isEmpty() ? null : baseName;
     }
 

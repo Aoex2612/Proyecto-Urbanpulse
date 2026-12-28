@@ -12,7 +12,9 @@ import org.bulbaseros.repository.IncidenciaRepository;
 import org.bulbaseros.repository.MapClusterCellProjection;
 import org.bulbaseros.repository.TareasRepository;
 import org.bulbaseros.repository.UserRepository;
+import org.bulbaseros.service.cache.OperationalDashboardKpisCache;
 import org.bulbaseros.specification.IncidentSpecifications;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -57,6 +59,16 @@ class OperationalDashboardPostgresIntegrationTest {
 
     @Autowired
     private TareasRepository tareasRepository;
+
+    @Autowired(required = false)
+    private OperationalDashboardKpisCache operationalDashboardKpisCache;
+
+    @BeforeEach
+    void clearDashboardKpisCache() {
+        if (operationalDashboardKpisCache != null) {
+            operationalDashboardKpisCache.evictNow();
+        }
+    }
 
     @Test
     @DisplayName("Debe ejecutar hasAssignedTechnician con findMapClusters FLOOR y listado paginado en PostgreSQL real")

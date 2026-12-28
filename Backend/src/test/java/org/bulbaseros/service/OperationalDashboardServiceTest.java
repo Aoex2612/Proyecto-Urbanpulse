@@ -588,5 +588,127 @@ class OperationalDashboardServiceTest {
             assertEquals(first, second);
             verify(incidenciaRepository, times(1)).findAll(any(Specification.class));
         }
+
+        @Test
+        @DisplayName("Omite la cache cuando hay texto libre no vacio y la usa si solo contiene espacios")
+        void shouldBypassCacheForNonBlankTextAndUseCacheForWhitespace() {
+            ConcurrentMapCacheManager cacheManager = new ConcurrentMapCacheManager(
+                    OperationalDashboardCacheConfig.OPERATIONAL_DASHBOARD_KPIS_CACHE);
+            operationalDashboardService.setOperationalDashboardKpisCache(
+                    new OperationalDashboardKpisCache(cacheManager));
+
+            when(userRepository.findByEmail("operator@urbanpulse.es")).thenReturn(Optional.of(operatorUser));
+            when(incidenciaRepository.findAll(any(Specification.class))).thenReturn(List.of());
+
+            // Dos llamadas con texto libre no vacío -> ambas invocan findAll
+            operationalDashboardService.getOperationalKpis(
+                    "farola", null, null, null, null, null, null, null, false, "operator@urbanpulse.es");
+            operationalDashboardService.getOperationalKpis(
+                    "farola", null, null, null, null, null, null, null, false, "operator@urbanpulse.es");
+            verify(incidenciaRepository, times(2)).findAll(any(Specification.class));
+
+            // Dos llamadas con texto libre solo espacios -> reutilizan caché (solo +1 invocación)
+            operationalDashboardService.getOperationalKpis(
+                    "   ", null, null, null, null, null, null, null, false, "operator@urbanpulse.es");
+            operationalDashboardService.getOperationalKpis(
+                    "\t ", null, null, null, null, null, null, null, false, "operator@urbanpulse.es");
+            verify(incidenciaRepository, times(3)).findAll(any(Specification.class));
+        }
+
+        @Test
+        @DisplayName("Comparte ambito global en cache entre OPERATOR y ADMIN")
+        void shouldShareGlobalCacheEntryBetweenOperatorAndAdmin() {
+            ConcurrentMapCacheManager cacheManager = new ConcurrentMapCacheManager(
+                    OperationalDashboardCacheConfig.OPERATIONAL_DASHBOARD_KPIS_CACHE);
+            operationalDashboardService.setOperationalDashboardKpisCache(
+                    new OperationalDashboardKpisCache(cacheManager));
+
+            Usuario adminUser = new Usuario();
+            adminUser.setId(99L);
+            adminUser.setPublicId(UUID.randomUUID());
+            adminUser.setEmail("admin@urbanpulse.es");
+            adminUser.setRole(RolUsuario.ADMIN);
+
+            when(userRepository.findByEmail("operator@urbanpulse.es")).thenReturn(Optional.of(operatorUser));
+            when(userRepository.findByEmail("admin@urbanpulse.es")).thenReturn(Optional.of(adminUser));
+            when(incidenciaRepository.findAll(any(Specification.class))).thenReturn(List.of());
+
+            OperationalDashboardKpisResponseV2 fromOperator = operationalDashboardService.getOperationalKpis(
+                    null, "Alumbrado", null, null, null, "Centro", null, null, false, "operator@urbanpulse.es");
+            OperationalDashboardKpisResponseV2 fromAdmin = operationalDashboardService.getOperationalKpis(
+                    null, "alumbrado", null, null, null, "Distrito Centro", null, null, false, "admin@urbanpulse.es");
+
+            assertSame(fromOperator, fromAdmin);
+            verify(incidenciaRepository, times(1)).findAll(any(Specification.class));
+        }
+
+        @Test
+        @DisplayName("Aisla cache entre dos TECHNICIAN distintos e ignora filtros de departamento")
+        void shouldIsolateCacheBetweenTechniciansAndIgnoreDepartmentFilters() {
+            ConcurrentMapCacheManager cacheManager = new ConcurrentMapCacheManager(
+                    OperationalDashboardCacheConfig.OPERATIONAL_DASHBOARD_KPIS_CACHE);
+            operationalDashboardService.setOperationalDashboardKpisCache(
+                    new OperationalDashboardKpisCache(cacheManager));
+
+            Usuario techA = new Usuario();
+            techA.setId(201L);
+            techA.setPublicId(UUID.randomUUID());
+            techA.setEmail("tech-a@urbanpulse.es");
+            techA.setRole(RolUsuario.TECHNICIAN);
+
+            Usuario techB = new Usuario();
+            techB.setId(202L);
+            techB.setPublicId(UUID.randomUUID());
+            techB.setEmail("tech-b@urbanpulse.es");
+            techB.setRole(RolUsuario.TECHNICIAN);
+
+            Incidencia incA = buildIncident(1L, EstadoIncidencia.ASSIGNED, PrioridadIncidencia.HIGH,
+                    fixedNow.minusHours(5), fixedNow.minusHours(5));
+
+            when(userRepository.findByEmail("tech-a@urbanpulse.es")).thenReturn(Optional.of(techA));
+            when(userRepository.findByEmail("tech-b@urbanpulse.es")).thenReturn(Optional.of(techB));
+            when(incidenciaRepository.findAll(any(Specification.class)))
+                    .thenReturn(List.of(incA))
+                    .thenReturn(List.of());
+
+            OperationalDashboardKpisResponseV2 firstTechA = operationalDashboardService.getOperationalKpis(
+                    null, null, null, null, null, null, null, null, false, "tech-a@urbanpulse.es");
+            OperationalDashboardKpisResponseV2 techAWithDept = operationalDashboardService.getOperationalKpis(
+                    null, null, null, null, null, null, null, UUID.randomUUID(), true, "tech-a@urbanpulse.es");
+            OperationalDashboardKpisResponseV2 firstTechB = operationalDashboardService.getOperationalKpis(
+                    null, null, null, null, null, null, null, null, false, "tech-b@urbanpulse.es");
+
+            assertSame(firstTechA, techAWithDept);
+            assertEquals(1L, firstTechA.getActiveIncidents());
+            assertEquals(0L, firstTechB.getActiveIncidents());
+            verify(incidenciaRepository, times(2)).findAll(any(Specification.class));
+        }
+
+        @Test
+        @DisplayName("No toca la cache ante rango de fechas invertido (400) o usuario invalido (403)")
+        void shouldNotTouchCacheOnBadRequestOrForbidden() {
+            OperationalDashboardKpisCache mockCache = mock(OperationalDashboardKpisCache.class);
+            operationalDashboardService.setOperationalDashboardKpisCache(mockCache);
+
+            OffsetDateTime start = fixedNow;
+            OffsetDateTime end = fixedNow.minusDays(1);
+            ResponseStatusException badDates = assertThrows(ResponseStatusException.class,
+                    () -> operationalDashboardService.getOperationalKpis(
+                            null, null, start, end, null, null, null, null, false, "operator@urbanpulse.es"));
+            assertEquals(HttpStatus.BAD_REQUEST, badDates.getStatusCode());
+
+            ResponseStatusException blankUser = assertThrows(ResponseStatusException.class,
+                    () -> operationalDashboardService.getOperationalKpis(
+                            null, null, null, null, null, null, null, null, false, "   "));
+            assertEquals(HttpStatus.FORBIDDEN, blankUser.getStatusCode());
+
+            when(userRepository.findByEmail("missing@urbanpulse.es")).thenReturn(Optional.empty());
+            ResponseStatusException missingUser = assertThrows(ResponseStatusException.class,
+                    () -> operationalDashboardService.getOperationalKpis(
+                            null, null, null, null, null, null, null, null, false, "missing@urbanpulse.es"));
+            assertEquals(HttpStatus.FORBIDDEN, missingUser.getStatusCode());
+
+            verifyNoInteractions(mockCache);
+        }
     }
 }

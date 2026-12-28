@@ -34,12 +34,12 @@ _Checklist accionable derivada de `plan.md` y `spec.md` (con decisión arquitect
 - [ ] Validar contra los criterios de aceptación de `spec.md` (`RF-12`, `RF-13`, `RF-14`, `RF-15`, `RF-16`, `RF-17`).
 
 ## [ ] Tarea 06: Crear pruebas automatizadas completas, aislar integración y verificar regresión - depende de Tarea 02, Tarea 03, Tarea 04, Tarea 05 - RF: 1-2-3-4-5-6-7-8-9-10-11-12-13-14-15-16-17-18-19-20-21 | RNF: Seguridad y confidencialidad por rol, Control de memoria, Coherencia temporal, Transparencia operativa, Verificabilidad
-- [ ] Crear `OperationalDashboardKpisCacheKeyTest` verificando normalización de categoría/distrito (tildes y prefijo `"distrito "`)/fechas en distintos husos horarios, ámbito global y aislamiento de `TECHNICIAN` ignorando departamento.
-- [ ] Crear `OperationalDashboardKpisCacheTest` verificando hits/misses, expiración determinista a 60 s con `Ticker` simulado, expulsión al superar `maxSize`, comportamiento desactivado (`NoOpCacheManager`), fallback seguro ante valores `<= 0` y fallback transparente ante excepciones en `get`/`put`/`clear`.
-- [ ] Ampliar `OperationalDashboardServiceTest` verificando aciertos/fallos de caché, exclusión de texto libre no vacío frente a texto de solo espacios, compartición `OPERATOR`/`ADMIN`, aislamiento entre dos `TECHNICIAN` y no uso de caché ante 400/403.
-- [ ] Crear `OperationalDashboardCacheInvalidationTest` verificando la invocación de invalidación en los cuatro servicios de escritura, el recálculo tras commit en contexto Spring/H2, la coherencia tras rollback de una transacción fallida y la presencia de métricas en `MeterRegistry` (Actuator) sin doble registro (`cache.gets`, `cache.evictions`, `cache.size`).
-- [ ] Revisar `Backend/src/test/resources/application.properties` y añadir limpieza de caché en `@BeforeEach` de `OperationalDashboardPostgresIntegrationTest` para evitar contaminación entre tests `@SpringBootTest` + `@Transactional`.
-- [ ] Ejecutar `cd Backend && mvn clean test` confirmando que toda la suite pasa en verde sin regresiones y revisar la cobertura JaCoCo.
+- [x] Crear `OperationalDashboardKpisCacheKeyTest` verificando normalización de categoría/distrito (tildes y prefijo `"distrito "`)/fechas en distintos husos horarios, ámbito global y aislamiento de `TECHNICIAN` ignorando departamento.
+- [x] Crear `OperationalDashboardKpisCacheTest` verificando hits/misses, expiración determinista a 60 s con `Ticker` simulado, expulsión al superar `maxSize`, comportamiento desactivado (`NoOpCacheManager`), fallback seguro ante valores `<= 0` y fallback transparente ante excepciones en `get`/`put`/`clear`.
+- [x] Ampliar `OperationalDashboardServiceTest` verificando aciertos/fallos de caché, exclusión de texto libre no vacío frente a texto de solo espacios, compartición `OPERATOR`/`ADMIN`, aislamiento entre dos `TECHNICIAN` y no uso de caché ante 400/403.
+- [x] Crear `OperationalDashboardCacheInvalidationTest` verificando la invocación de invalidación en los cuatro servicios de escritura, el recálculo tras commit en contexto Spring/H2, la coherencia tras rollback de una transacción fallida y la presencia de métricas en `MeterRegistry` (Actuator) sin doble registro (`cache.gets`, `cache.evictions`, `cache.size`).
+- [x] Revisar `Backend/src/test/resources/application.properties` y añadir limpieza de caché en `@BeforeEach` de `OperationalDashboardPostgresIntegrationTest` para evitar contaminación entre tests `@SpringBootTest` + `@Transactional`.
+- [x] Ejecutar `cd Backend && mvn clean test` confirmando que toda la suite pasa en verde sin regresiones y revisar la cobertura JaCoCo.
 - [ ] Validar contra todos los criterios de aceptación de `spec.md`.
 
 ---

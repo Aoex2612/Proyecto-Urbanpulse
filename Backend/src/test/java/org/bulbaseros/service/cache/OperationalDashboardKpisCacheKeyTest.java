@@ -31,6 +31,28 @@ class OperationalDashboardKpisCacheKeyTest {
         assertEquals("san blas-canillejas", IncidentSpecifications.canonicalDistrictKey("Distrito   San   Blas-Canillejas"));
         assertNull(IncidentSpecifications.canonicalDistrictKey(null));
         assertNull(IncidentSpecifications.canonicalDistrictKey("   "));
+        assertNull(IncidentSpecifications.canonicalDistrictKey("distrito "));
+        assertNull(IncidentSpecifications.canonicalDistrictKey("DISTRITO   "));
+    }
+
+    @Test
+    void categoryNormalizationTrimsLowercasesAndMapsBlankToNull() {
+        OperationalDashboardService.CallerScope global = new OperationalDashboardService.CallerScope(false, null);
+
+        OperationalDashboardKpisCacheKey trimmedLower = OperationalDashboardKpisCacheKey.from(
+                global, "  Alumbrado Público  ", null, null, null, null, null, null, false);
+        OperationalDashboardKpisCacheKey canonical = OperationalDashboardKpisCacheKey.from(
+                global, "alumbrado público", null, null, null, null, null, null, false);
+        OperationalDashboardKpisCacheKey empty = OperationalDashboardKpisCacheKey.from(
+                global, "", null, null, null, null, null, null, false);
+        OperationalDashboardKpisCacheKey spaces = OperationalDashboardKpisCacheKey.from(
+                global, "   ", null, null, null, null, null, null, false);
+
+        assertEquals("alumbrado público", trimmedLower.category());
+        assertEquals(trimmedLower, canonical);
+        assertNull(empty.category());
+        assertNull(spaces.category());
+        assertEquals(empty, spaces);
     }
 
     @Test
