@@ -137,7 +137,25 @@ export default function CreateIncidentModal({
 
   // Manejador unificado de cierre y cancelación memorizado
   const handleDismiss = useCallback(() => {
-    if (isSubmitting) return;
+    if (isSubmitting || isRetryingAttachment) return;
+
+    if (pendingIncident && attachmentWarning) {
+      const created = pendingIncident;
+      setPendingIncident(null);
+      setAttachmentWarning(null);
+      if (previewUrl) {
+        URL.revokeObjectURL(previewUrl);
+      }
+      setSelectedFile(null);
+      setPreviewUrl(null);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+      if (onCreated) {
+        onCreated(created);
+      }
+      return;
+    }
 
     setFormData({
       title: '',
@@ -172,7 +190,7 @@ export default function CreateIncidentModal({
     } else if (onCancel) {
       onCancel();
     }
-  }, [isSubmitting, onClose, onCancel, previewUrl]);
+  }, [isSubmitting, isRetryingAttachment, pendingIncident, attachmentWarning, onCreated, onClose, onCancel, previewUrl]);
 
   // Resolución territorial automática (geocodificación inversa) al recibir coordenadas
   useEffect(() => {
