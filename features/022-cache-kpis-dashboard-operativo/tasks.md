@@ -9,9 +9,9 @@ _Checklist accionable derivada de `plan.md` y `spec.md` (con decisión arquitect
 - [ ] Validar contra los criterios de aceptación de `spec.md` (`RF-5`, `RF-11`, `RF-19`, `RF-20`).
 
 ## [ ] Tarea 02: Configurar Spring Cache con Caffeine, resiliencia y métricas Micrometer - depende de Tarea 01 - RF: 5-11-18-19-20-21 | RNF: Control de memoria, Transparencia operativa
-- [ ] Crear `Backend/src/main/java/org/bulbaseros/config/OperationalDashboardCacheConfig.java` con Javadoc completo, `@EnableCaching`, constante `OPERATIONAL_DASHBOARD_KPIS_CACHE = "operationalDashboardKpis"` y bean `Ticker` inyectable (`Ticker.systemTicker()`).
-- [ ] Configurar `CacheManager`: `CaffeineCacheManager` con caché pre-registrada `operationalDashboardKpis`, `maximumSize`, `expireAfterWrite`, `recordStats()` y `ticker` cuando `enabled=true` (delegando el enlace único de métricas al `CacheMetricsRegistrar` de Spring Boot Actuator sin doble registro), o `NoOpCacheManager` cuando `enabled=false`.
-- [ ] Implementar `CachingConfigurer#errorHandler()` con un `CacheErrorHandler` tolerante a fallos que registre `WARN` sin propagar excepciones.
+- [x] Crear `Backend/src/main/java/org/bulbaseros/config/OperationalDashboardCacheConfig.java` con Javadoc completo, `@EnableCaching`, constante `OPERATIONAL_DASHBOARD_KPIS_CACHE = "operationalDashboardKpis"` y bean `Ticker` inyectable (`Ticker.systemTicker()`).
+- [x] Configurar `CacheManager`: `CaffeineCacheManager` con caché pre-registrada `operationalDashboardKpis`, `maximumSize`, `expireAfterWrite`, `recordStats()` y `ticker` cuando `enabled=true` (delegando el enlace único de métricas al `CacheMetricsRegistrar` de Spring Boot Actuator sin doble registro), o `NoOpCacheManager` cuando `enabled=false`.
+- [x] Implementar `CachingConfigurer#errorHandler()` con un `CacheErrorHandler` tolerante a fallos que registre `WARN` sin propagar excepciones.
 - [ ] Validar contra los criterios de aceptación de `spec.md` (`RF-5`, `RF-11`, `RF-18`, `RF-19`, `RF-20`, `RF-21`).
 
 ## [ ] Tarea 03: Implementar clave canónica normalizada y componente `OperationalDashboardKpisCache` - depende de Tarea 02 - RF: 1-2-3-5-7-8-9-11-17-18-19 | RNF: Seguridad y confidencialidad por rol, Control de memoria, Coherencia temporal
