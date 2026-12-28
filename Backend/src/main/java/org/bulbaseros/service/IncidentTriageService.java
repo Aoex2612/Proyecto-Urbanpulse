@@ -28,6 +28,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import java.util.List;
 import java.util.UUID;
 import org.bulbaseros.repository.UserRepository;
+import org.bulbaseros.service.cache.OperationalDashboardKpisCache;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -61,6 +62,7 @@ public class IncidentTriageService {
     private final IncidentMapper incidentMapper;
     private final IncidentMapperV2 incidentMapperV2;
     private final NotificationService notificationService;
+    private OperationalDashboardKpisCache operationalDashboardKpisCache;
 
     @Autowired(required = false)
     private AuditOutboxService auditOutboxService;
@@ -94,6 +96,27 @@ public class IncidentTriageService {
                                  PriorityService priorityService,
                                  IncidentMapper incidentMapper) {
         this(incidenciaRepository, userRepository, cambiosEstadoRepository, tareasRepository, assignmentService, priorityService, incidentMapper, null, null);
+    }
+
+    /**
+     * Inyecta de forma opcional la caché de KPIs del Dashboard Operativo para invalidarla
+     * tras confirmar cambios de estado o prioridad en las incidencias.
+     *
+     * @param operationalDashboardKpisCache Componente de gestión de caché de KPIs operativos.
+     */
+    @Autowired(required = false)
+    public void setOperationalDashboardKpisCache(OperationalDashboardKpisCache operationalDashboardKpisCache) {
+        this.operationalDashboardKpisCache = operationalDashboardKpisCache;
+    }
+
+    /**
+     * Programa la invalidación de la caché de KPIs operativos tras el commit transaccional
+     * si el componente de caché está disponible.
+     */
+    private void evictKpisCacheAfterCommit() {
+        if (operationalDashboardKpisCache != null) {
+            operationalDashboardKpisCache.evictAfterCommit();
+        }
     }
 
     /**
@@ -165,6 +188,7 @@ public class IncidentTriageService {
                     )
             );
         }
+        evictKpisCacheAfterCommit();
         return incidentMapper.toDto(savedIncident);
     }
 
@@ -206,6 +230,7 @@ public class IncidentTriageService {
         recordStatusChange(savedIncident, fromStatus, EstadoIncidencia.VALIDATED.name(), user, reason);
         sendStatusNotifications(savedIncident, fromStatus, EstadoIncidencia.VALIDATED.name());
 
+        evictKpisCacheAfterCommit();
         return incidentMapper.toDto(savedIncident);
     }
 
@@ -251,6 +276,7 @@ public class IncidentTriageService {
         recordStatusChange(savedIncident, fromStatus, EstadoIncidencia.REJECTED.name(), user, request.getReason().trim());
         sendStatusNotifications(savedIncident, fromStatus, EstadoIncidencia.REJECTED.name());
 
+        evictKpisCacheAfterCommit();
         return incidentMapper.toDto(savedIncident);
     }
 
@@ -298,6 +324,7 @@ public class IncidentTriageService {
         recordStatusChange(savedIncident, fromStatus, request.getTargetStatus().name(), user, request.getReason().trim());
         sendStatusNotifications(savedIncident, fromStatus, request.getTargetStatus().name());
 
+        evictKpisCacheAfterCommit();
         return incidentMapper.toDto(savedIncident);
     }
 
@@ -337,6 +364,7 @@ public class IncidentTriageService {
         recordStatusChange(savedIncident, fromStatus, EstadoIncidencia.IN_PROGRESS.name(), user, "Inicio de intervención operativa técnica");
         sendStatusNotifications(savedIncident, fromStatus, EstadoIncidencia.IN_PROGRESS.name());
 
+        evictKpisCacheAfterCommit();
         return incidentMapper.toDto(savedIncident);
     }
 
@@ -387,6 +415,7 @@ public class IncidentTriageService {
         recordStatusChange(savedIncident, fromStatus, EstadoIncidencia.RESOLVED.name(), user, reason);
         sendStatusNotifications(savedIncident, fromStatus, EstadoIncidencia.RESOLVED.name());
 
+        evictKpisCacheAfterCommit();
         return incidentMapper.toDto(savedIncident);
     }
 
@@ -426,6 +455,7 @@ public class IncidentTriageService {
         recordStatusChange(savedIncident, fromStatus, EstadoIncidencia.CLOSED.name(), user, "Cierre definitivo del expediente tras verificar resolución");
         sendStatusNotifications(savedIncident, fromStatus, EstadoIncidencia.CLOSED.name());
 
+        evictKpisCacheAfterCommit();
         return incidentMapper.toDto(savedIncident);
     }
 
@@ -469,6 +499,7 @@ public class IncidentTriageService {
         recordStatusChange(savedIncident, fromStatus, EstadoIncidencia.REOPENED.name(), user, request.getReason().trim());
         sendStatusNotifications(savedIncident, fromStatus, EstadoIncidencia.REOPENED.name());
 
+        evictKpisCacheAfterCommit();
         return incidentMapper.toDto(savedIncident);
     }
 

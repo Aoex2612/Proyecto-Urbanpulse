@@ -44,6 +44,7 @@ import org.bulbaseros.repository.TareasRepository;
 import org.bulbaseros.specification.IncidentSpecifications;
 import org.springframework.data.jpa.domain.Specification;
 import org.bulbaseros.repository.UserRepository;
+import org.bulbaseros.service.cache.OperationalDashboardKpisCache;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -154,6 +155,11 @@ public class IncidentService {
      * Repositorio opcional de departamentos municipales para la resolucion de identificadores publicos (UUID) en API v2.
      */
     private final DepartamentoRepository departamentoRepository;
+
+    /**
+     * Componente opcional de caché de KPIs del Dashboard Operativo para su invalidación tras commit.
+     */
+    private OperationalDashboardKpisCache operationalDashboardKpisCache;
 
     private static final int MAP_CLUSTER_THRESHOLD = 50;
     private static final int MAP_MAX_CLUSTER_ZOOM = 19;
@@ -274,6 +280,27 @@ public class IncidentService {
                            MalagaOpenDataService malagaOpenDataService) {
         this(incidenciaRepository, cambiosEstadoRepository, userRepository, incidentMapper, statusChangeMapper,
                 malagaOpenDataService, null, null, null, null, null, null, null, null, null, null, null, null);
+    }
+
+    /**
+     * Inyecta de forma opcional la caché de KPIs del Dashboard Operativo para invalidarla
+     * tras confirmar cambios relevantes en las incidencias.
+     *
+     * @param operationalDashboardKpisCache Componente de gestión de caché de KPIs operativos.
+     */
+    @Autowired(required = false)
+    public void setOperationalDashboardKpisCache(OperationalDashboardKpisCache operationalDashboardKpisCache) {
+        this.operationalDashboardKpisCache = operationalDashboardKpisCache;
+    }
+
+    /**
+     * Programa la invalidación de la caché de KPIs operativos tras el commit transaccional
+     * si el componente de caché está disponible.
+     */
+    private void evictKpisCacheAfterCommit() {
+        if (operationalDashboardKpisCache != null) {
+            operationalDashboardKpisCache.evictAfterCommit();
+        }
     }
 
     /**
@@ -545,6 +572,8 @@ public class IncidentService {
 
         response.setCitizenReportId(citizenReportId);
 
+        evictKpisCacheAfterCommit();
+
         return response;
     }
 
@@ -615,6 +644,8 @@ public class IncidentService {
         cambiosEstadoRepository.save(cambio);
 
         sendStatusNotificationsFromService(updatedIncident, fromStatus, toStatus.name());
+
+        evictKpisCacheAfterCommit();
 
         return new IncidentStatusResponse(
                 id,

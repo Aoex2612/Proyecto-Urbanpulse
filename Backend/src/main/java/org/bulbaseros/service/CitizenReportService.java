@@ -17,6 +17,7 @@ import org.bulbaseros.repository.CambiosEstadoRepository;
 import org.bulbaseros.repository.CitizenReportRepository;
 import org.bulbaseros.repository.IncidenciaRepository;
 import org.bulbaseros.repository.UserRepository;
+import org.bulbaseros.service.cache.OperationalDashboardKpisCache;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.data.domain.Page;
@@ -53,6 +54,7 @@ public class CitizenReportService {
     private final UserRepository userRepository;
     private final CitizenReportMapper citizenReportMapper;
     private final DuplicateDetectionService duplicateDetectionService;
+    private OperationalDashboardKpisCache operationalDashboardKpisCache;
 
     @Autowired(required = false)
     private AuditOutboxService auditOutboxService;
@@ -86,6 +88,27 @@ public class CitizenReportService {
         this.userRepository = userRepository;
         this.citizenReportMapper = citizenReportMapper != null ? citizenReportMapper : new CitizenReportMapper();
         this.duplicateDetectionService = duplicateDetectionService;
+    }
+
+    /**
+     * Inyecta de forma opcional la caché de KPIs del Dashboard Operativo para invalidarla
+     * tras desvincular un reporte ciudadano hacia una nueva incidencia o una incidencia distinta.
+     *
+     * @param operationalDashboardKpisCache Componente de gestión de caché de KPIs operativos.
+     */
+    @Autowired(required = false)
+    public void setOperationalDashboardKpisCache(OperationalDashboardKpisCache operationalDashboardKpisCache) {
+        this.operationalDashboardKpisCache = operationalDashboardKpisCache;
+    }
+
+    /**
+     * Programa la invalidación de la caché de KPIs operativos tras el commit transaccional
+     * si el componente de caché está disponible.
+     */
+    private void evictKpisCacheAfterCommit() {
+        if (operationalDashboardKpisCache != null) {
+            operationalDashboardKpisCache.evictAfterCommit();
+        }
     }
 
     /**
@@ -280,6 +303,8 @@ public class CitizenReportService {
                 "Reporte ciudadano %s desvinculado por operador", reportPublicId));
         recordAudit(destination, actor, String.format(
                 "Reporte ciudadano %s vinculado manualmente por operador", reportPublicId));
+
+        evictKpisCacheAfterCommit();
 
         return citizenReportMapper.toDto(saved);
     }

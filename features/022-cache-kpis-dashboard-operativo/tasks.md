@@ -27,10 +27,10 @@ _Checklist accionable derivada de `plan.md` y `spec.md` (con decisión arquitect
 - [ ] Validar contra los criterios de aceptación de `spec.md` (`RF-1`, `RF-2`, `RF-3`, `RF-4`, `RF-6`, `RF-7`, `RF-8`, `RF-9`, `RF-10`).
 
 ## [ ] Tarea 05: Integrar invalidación `afterCommit` en todos los flujos de escritura de incidencias - depende de Tarea 03 - RF: 12-13-14-15-16-17 | RNF: Coherencia temporal, Transparencia operativa
-- [ ] Inyectar `OperationalDashboardKpisCache` (`@Autowired(required = false)`) e invocar `evictAfterCommit()` en los métodos core de `IncidentService` (`createIncident` y `updateIncidentStatus`, cubriendo v1 y v2 sin duplicar sincronizaciones).
-- [ ] Inyectar e invocar `evictAfterCommit()` en los métodos core de `IncidentTriageService` (`updatePriority`, `validateIncident`, `rejectIncident` —que cubre también `markIncidentAsDuplicateV2`—, `reevaluateIncident`, `startIntervention` —que cubre `startWorkV2`—, `resolveIncident`, `closeIncident` y `reopenIncident`).
-- [ ] Inyectar e invocar `evictAfterCommit()` en los métodos core de `AssignmentService` (`assignDepartmentsAndTechnicians`, `deactivateAssignments` y `deactivateAllActiveAssignments`, cubriendo v1 y v2).
-- [ ] Inyectar e invocar `evictAfterCommit()` en `CitizenReportService.unlinkReport(...)` (sin invalidar en `confirmReport` al no alterar los KPIs).
+- [x] Inyectar `OperationalDashboardKpisCache` (`@Autowired(required = false)`) e invocar `evictAfterCommit()` en los métodos core de `IncidentService` (`createIncident` y `updateIncidentStatus`, cubriendo v1 y v2 sin duplicar sincronizaciones).
+- [x] Inyectar e invocar `evictAfterCommit()` en los métodos core de `IncidentTriageService` (`updatePriority`, `validateIncident`, `rejectIncident` —que cubre también `markIncidentAsDuplicateV2`—, `reevaluateIncident`, `startIntervention` —que cubre `startWorkV2`—, `resolveIncident`, `closeIncident` y `reopenIncident`).
+- [x] Inyectar e invocar `evictAfterCommit()` en los métodos core de `AssignmentService` (`assignDepartmentsAndTechnicians`, `deactivateAssignments` y `deactivateAllActiveAssignments`, cubriendo v1 y v2).
+- [x] Inyectar e invocar `evictAfterCommit()` en `CitizenReportService.unlinkReport(...)` (sin invalidar en `confirmReport` al no alterar los KPIs).
 - [ ] Validar contra los criterios de aceptación de `spec.md` (`RF-12`, `RF-13`, `RF-14`, `RF-15`, `RF-16`, `RF-17`).
 
 ## [ ] Tarea 06: Crear pruebas automatizadas completas, aislar integración y verificar regresión - depende de Tarea 02, Tarea 03, Tarea 04, Tarea 05 - RF: 1-2-3-4-5-6-7-8-9-10-11-12-13-14-15-16-17-18-19-20-21 | RNF: Seguridad y confidencialidad por rol, Control de memoria, Coherencia temporal, Transparencia operativa, Verificabilidad
