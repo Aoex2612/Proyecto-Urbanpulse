@@ -23,6 +23,8 @@ import org.bulbaseros.repository.IncidenciaRepository;
 import org.bulbaseros.repository.MapClusterCellProjection;
 import org.bulbaseros.repository.TareasRepository;
 import org.bulbaseros.repository.UserRepository;
+import org.bulbaseros.service.cache.OperationalDashboardKpisCache;
+import org.bulbaseros.service.cache.OperationalDashboardKpisCacheKey;
 import org.bulbaseros.specification.IncidentSpecifications;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
@@ -109,6 +111,7 @@ public class OperationalDashboardService {
     private final IncidentMapperV2 incidentMapperV2;
     private final IncidentMapClusterMapperV2 incidentMapClusterMapperV2;
     private final Clock clock;
+    private OperationalDashboardKpisCache operationalDashboardKpisCache;
 
     /**
      * Constructor principal con inyección de dependencias de Spring utilizando reloj UTC del sistema.
@@ -183,6 +186,20 @@ public class OperationalDashboardService {
     }
 
     /**
+     * Inyecta opcionalmente el componente de caché de KPIs del Dashboard Operativo.
+     * <p>
+     * Se configura como dependencia opcional mediante setter para mantener retrocompatibilidad
+     * total con los constructores públicos existentes usados en pruebas unitarias sin caché.
+     * </p>
+     *
+     * @param operationalDashboardKpisCache Componente de caché de KPIs operativos (puede ser {@code null}).
+     */
+    @Autowired(required = false)
+    public void setOperationalDashboardKpisCache(OperationalDashboardKpisCache operationalDashboardKpisCache) {
+        this.operationalDashboardKpisCache = operationalDashboardKpisCache;
+    }
+
+    /**
      * Representa el ámbito operativo resuelto para el usuario autenticado.
      *
      * @param technician   {@code true} si el usuario tiene rol {@link RolUsuario#TECHNICIAN}.
@@ -244,6 +261,14 @@ public class OperationalDashboardService {
      * Calcula los seis indicadores generales operativos (KPIs) para el conjunto de incidencias
      * coincidente con los filtros activos y el ámbito del usuario autenticado.
      * <p>
+     * Valida primero el rango de fechas y resuelve el ámbito operativo ({@link CallerScope})
+     * antes de consultar la caché, evitando accesos indebidos ante errores HTTP 400 o 403.
+     * Cuando existe {@link OperationalDashboardKpisCache} y no hay texto libre de búsqueda,
+     * delega la lectura/almacenamiento en caché mediante una clave canónica normalizada; si hay
+     * texto libre no vacío (tras {@code trim()}) o la caché no está disponible, calcula los KPIs
+     * directamente sobre el origen de datos.
+     * </p>
+     * <p>
      * Cuando {@code status == null}, incluye todos los estados en la consulta base para evaluar
      * con precisión {@code recentlyResolved} y {@code slaComplianceRate}. Si {@code status != null},
      * evalúa estrictamente ese estado.
@@ -260,7 +285,7 @@ public class OperationalDashboardService {
      * @param unassignedDepartment {@code true} para incidencias sin departamento activo (ignorado para {@code TECHNICIAN}).
      * @param userEmail            Correo del usuario autenticado.
      * @return DTO {@link OperationalDashboardKpisResponseV2} con los seis indicadores calculados.
-     * @throws ResponseStatusException con HTTP 400 si el rango de fechas es inválido.
+     * @throws ResponseStatusException con HTTP 400 si el rango de fechas es inválido o HTTP 403 si el usuario no es resoluble.
      */
     public OperationalDashboardKpisResponseV2 getOperationalKpis(
             String text,
@@ -274,8 +299,51 @@ public class OperationalDashboardService {
             boolean unassignedDepartment,
             String userEmail) {
         validateDateRange(start, end);
-        OffsetDateTime now = OffsetDateTime.now(clock);
         CallerScope scope = resolveCallerScope(userEmail);
+
+        boolean hasFreeText = text != null && !text.trim().isEmpty();
+        if (operationalDashboardKpisCache == null || hasFreeText) {
+            return computeOperationalKpis(
+                    text, category, start, end, status, district, priority,
+                    departmentPublicId, unassignedDepartment, scope);
+        }
+
+        OperationalDashboardKpisCacheKey key = OperationalDashboardKpisCacheKey.from(
+                scope, category, start, end, status, district, priority,
+                departmentPublicId, unassignedDepartment);
+        return operationalDashboardKpisCache.getOrCompute(key, () -> computeOperationalKpis(
+                text, category, start, end, status, district, priority,
+                departmentPublicId, unassignedDepartment, scope));
+    }
+
+    /**
+     * Ejecuta el cálculo efectivo de los seis KPIs operativos sobre el repositorio de incidencias
+     * y el historial de cambios de estado para el ámbito ya resuelto.
+     *
+     * @param text                 Texto libre de búsqueda (opcional).
+     * @param category             Categoría de incidencia (opcional).
+     * @param start                Inicio del rango de creación (opcional).
+     * @param end                  Fin del rango de creación (opcional).
+     * @param status               Estado explícito de filtrado (opcional).
+     * @param district             Distrito municipal (opcional).
+     * @param priority             Prioridad técnica (opcional).
+     * @param departmentPublicId   UUID público del departamento (opcional, ignorado para {@code TECHNICIAN}).
+     * @param unassignedDepartment {@code true} para incidencias sin departamento activo (ignorado para {@code TECHNICIAN}).
+     * @param scope                Ámbito operativo previamente resuelto del usuario autenticado.
+     * @return DTO {@link OperationalDashboardKpisResponseV2} con los indicadores calculados.
+     */
+    private OperationalDashboardKpisResponseV2 computeOperationalKpis(
+            String text,
+            String category,
+            OffsetDateTime start,
+            OffsetDateTime end,
+            EstadoIncidencia status,
+            String district,
+            PrioridadIncidencia priority,
+            UUID departmentPublicId,
+            boolean unassignedDepartment,
+            CallerScope scope) {
+        OffsetDateTime now = OffsetDateTime.now(clock);
 
         Optional<Specification<Incidencia>> specOpt = buildOperationalSpec(
                 text, category, start, end, status, district, priority,

@@ -1,5 +1,6 @@
 package org.bulbaseros.service;
 
+import org.bulbaseros.config.OperationalDashboardCacheConfig;
 import org.bulbaseros.dto.PageResponse;
 import org.bulbaseros.dto.v2.IncidentMapClustersResponseV2;
 import org.bulbaseros.dto.v2.IncidentResponseV2;
@@ -22,6 +23,7 @@ import org.bulbaseros.repository.IncidenciaRepository;
 import org.bulbaseros.repository.MapClusterCellProjection;
 import org.bulbaseros.repository.TareasRepository;
 import org.bulbaseros.repository.UserRepository;
+import org.bulbaseros.service.cache.OperationalDashboardKpisCache;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
@@ -31,6 +33,7 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.cache.concurrent.ConcurrentMapCacheManager;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.Pageable;
@@ -562,6 +565,28 @@ class OperationalDashboardServiceTest {
                             null, null, null, null, null, null, null, null, false,
                             "operator@urbanpulse.es", 0, 101));
             assertEquals(HttpStatus.BAD_REQUEST, badSize.getStatusCode());
+        }
+
+        @Test
+        @DisplayName("Reutiliza la cache de KPIs ante dos llamadas equivalentes sin texto libre")
+        void shouldReuseCachedKpisOnEquivalentCalls() {
+            ConcurrentMapCacheManager cacheManager = new ConcurrentMapCacheManager(
+                    OperationalDashboardCacheConfig.OPERATIONAL_DASHBOARD_KPIS_CACHE);
+            operationalDashboardService.setOperationalDashboardKpisCache(
+                    new OperationalDashboardKpisCache(cacheManager));
+
+            when(userRepository.findByEmail("operator@urbanpulse.es")).thenReturn(Optional.of(operatorUser));
+            when(incidenciaRepository.findAll(any(Specification.class))).thenReturn(List.of());
+
+            OperationalDashboardKpisResponseV2 first = operationalDashboardService.getOperationalKpis(
+                    null, " Alumbrado ", null, null, null, " Distrito Centro ", null, null, false,
+                    "operator@urbanpulse.es");
+            OperationalDashboardKpisResponseV2 second = operationalDashboardService.getOperationalKpis(
+                    "   ", "alumbrado", null, null, null, "centro", null, null, false,
+                    "operator@urbanpulse.es");
+
+            assertEquals(first, second);
+            verify(incidenciaRepository, times(1)).findAll(any(Specification.class));
         }
     }
 }

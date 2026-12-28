@@ -21,9 +21,9 @@ _Checklist accionable derivada de `plan.md` y `spec.md` (con decisión arquitect
 - [ ] Validar contra los criterios de aceptación de `spec.md` (`RF-1`, `RF-2`, `RF-3`, `RF-7`, `RF-8`, `RF-9`, `RF-17`, `RF-18`).
 
 ## [ ] Tarea 04: Integrar la lectura cacheada en `OperationalDashboardService` - depende de Tarea 03 - RF: 1-2-3-4-6-7-8-9-10 | RNF: Seguridad y confidencialidad por rol, Transparencia operativa
-- [ ] Inyectar `OperationalDashboardKpisCache` con `@Autowired(required = false)` en `Backend/src/main/java/org/bulbaseros/service/OperationalDashboardService.java` manteniendo compatibilidad total con los constructores existentes.
-- [ ] Extraer la lógica actual de cálculo a `computeOperationalKpis(...)` manteniendo intacto el contrato `OperationalDashboardKpisResponseV2`.
-- [ ] En `getOperationalKpis(...)`, ejecutar primero `validateDateRange(start, end)` y `resolveCallerScope(userEmail)`, omitir caché si `text` contiene caracteres distintos de espacio, y delegar el resto en `kpisCache.getOrCompute(...)`.
+- [x] Inyectar `OperationalDashboardKpisCache` con `@Autowired(required = false)` en `Backend/src/main/java/org/bulbaseros/service/OperationalDashboardService.java` manteniendo compatibilidad total con los constructores existentes.
+- [x] Extraer la lógica actual de cálculo a `computeOperationalKpis(...)` manteniendo intacto el contrato `OperationalDashboardKpisResponseV2`.
+- [x] En `getOperationalKpis(...)`, ejecutar primero `validateDateRange(start, end)` y `resolveCallerScope(userEmail)`, omitir caché si `text` contiene caracteres distintos de espacio, y delegar el resto en `kpisCache.getOrCompute(...)`.
 - [ ] Validar contra los criterios de aceptación de `spec.md` (`RF-1`, `RF-2`, `RF-3`, `RF-4`, `RF-6`, `RF-7`, `RF-8`, `RF-9`, `RF-10`).
 
 ## [ ] Tarea 05: Integrar invalidación `afterCommit` en todos los flujos de escritura de incidencias - depende de Tarea 03 - RF: 12-13-14-15-16-17 | RNF: Coherencia temporal, Transparencia operativa
