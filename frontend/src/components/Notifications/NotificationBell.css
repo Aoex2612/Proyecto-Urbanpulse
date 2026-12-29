@@ -63,10 +63,10 @@
   right: 0;
   width: 350px;
   max-height: 440px;
-  background: #ffffff;
-  border: 1px solid #e5e7eb;
+  background: var(--card-bg, #ffffff);
+  border: 1px solid var(--border, #e5e7eb);
   border-radius: 0.75rem;
-  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+  box-shadow: var(--shadow, 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1));
   z-index: 1050;
   overflow: hidden;
   display: flex;
@@ -88,8 +88,8 @@
 /* Cabecera del desplegable */
 .notification-dropdown-header {
   padding: 0.85rem 1rem 0.65rem;
-  border-bottom: 1px solid #f3f4f6;
-  background-color: #fafafa;
+  border-bottom: 1px solid var(--border, #f3f4f6);
+  background-color: var(--surface-subtle, #fafafa);
   flex-shrink: 0;
 }
 
@@ -97,7 +97,7 @@
   margin: 0;
   font-size: 0.95rem;
   font-weight: 600;
-  color: #111827;
+  color: var(--text-h, #111827);
 }
 
 /* Lista de notificaciones con scroll */
@@ -112,7 +112,7 @@
 .notification-empty {
   padding: 1.8rem 1rem;
   text-align: center;
-  color: #6b7280;
+  color: var(--text-muted, #6b7280);
   font-size: 0.875rem;
   margin: 0;
 }
@@ -120,12 +120,12 @@
 /* Fila individual de notificación */
 .notification-item {
   padding: 0.85rem 1rem;
-  border-bottom: 1px solid #f3f4f6;
+  border-bottom: 1px solid var(--border, #f3f4f6);
   transition: background-color 0.15s ease;
 }
 
 .notification-item:hover {
-  background-color: #f9fafb;
+  background-color: var(--hover-bg, #f9fafb);
 }
 
 .notification-item--unread {
@@ -160,7 +160,7 @@
   padding: 0;
   font-size: 0.875rem;
   font-weight: 600;
-  color: #111827;
+  color: var(--text-h, #111827);
   cursor: pointer;
   text-align: left;
   line-height: 1.35;
@@ -174,7 +174,7 @@
 /* Mensaje explicativo */
 .notification-item-message {
   font-size: 0.8rem;
-  color: #4b5563;
+  color: var(--text, #4b5563);
   margin: 0 0 0.45rem;
   line-height: 1.4;
   padding-left: 0.2rem;
@@ -191,7 +191,7 @@
 
 .notification-item-date {
   font-size: 0.72rem;
-  color: #9ca3af;
+  color: var(--text-muted, #9ca3af);
 }
 
 /* Botón de marcado individual */
@@ -211,4 +211,31 @@
   background-color: rgba(37, 99, 235, 0.1);
   color: #1d4ed8;
   text-decoration: underline;
+}
+
+@media (prefers-color-scheme: dark) {
+  .notification-item--unread {
+    background-color: rgba(37, 99, 235, 0.14);
+  }
+
+  .notification-item--unread:hover {
+    background-color: rgba(37, 99, 235, 0.22);
+  }
+
+  .notification-unread-dot {
+    background-color: #60a5fa;
+  }
+
+  .notification-item-title:hover {
+    color: #60a5fa;
+  }
+
+  .notification-mark-read-btn {
+    color: #60a5fa;
+  }
+
+  .notification-mark-read-btn:hover {
+    background-color: rgba(96, 165, 250, 0.15);
+    color: #93c5fd;
+  }
 }

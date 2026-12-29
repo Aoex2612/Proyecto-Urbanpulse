@@ -18,9 +18,10 @@ const PAGE_SIZE = 5;
  *
  * @param {Object} props - Propiedades del componente.
  * @param {number|string} props.incidentId - Identificador publico de la incidencia.
+ * @param {boolean} [props.readOnly=false] - Modo solo lectura: oculta los botones de confirmar y desvincular manteniendo el listado paginado visible.
  * @returns {import('react').JSX.Element} Seccion de reportes vinculados.
  */
-export default function IncidentReportsSection({ incidentId }) {
+export default function IncidentReportsSection({ incidentId, readOnly = false }) {
   const [reports, setReports] = useState([]);
   const [page, setPage] = useState(0);
   const [totalPages, setTotalPages] = useState(1);
@@ -176,26 +177,28 @@ export default function IncidentReportsSection({ incidentId }) {
                 </div>
               )}
 
-              <div className="incident-report-actions">
-                {report.reviewStatus !== 'CONFIRMED' && (
+              {!readOnly && (
+                <div className="incident-report-actions">
+                  {report.reviewStatus !== 'CONFIRMED' && (
+                    <button
+                      type="button"
+                      className="btn-report-confirm"
+                      onClick={() => handleConfirm(report)}
+                      disabled={busyReportId === report.id}
+                    >
+                      Confirmar
+                    </button>
+                  )}
                   <button
                     type="button"
-                    className="btn-report-confirm"
-                    onClick={() => handleConfirm(report)}
+                    className="btn-report-unlink"
+                    onClick={() => handleUnlink(report)}
                     disabled={busyReportId === report.id}
                   >
-                    Confirmar
+                    Desvincular
                   </button>
-                )}
-                <button
-                  type="button"
-                  className="btn-report-unlink"
-                  onClick={() => handleUnlink(report)}
-                  disabled={busyReportId === report.id}
-                >
-                  Desvincular
-                </button>
-              </div>
+                </div>
+              )}
             </li>
           ))}
         </ul>

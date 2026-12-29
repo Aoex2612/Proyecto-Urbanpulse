@@ -281,6 +281,7 @@ function MapResizeController() {
  * @param {string} [props.className=''] - Clases CSS adicionales para el contenedor.
  * @param {{lat: number, lng: number}|null} [props.focusCoords=null] - Coordenadas destino para centrado suave flyTo tras alta de incidencia (RF-34).
  * @param {Function} [props.onFocusConsumed] - Callback invocado tras ejecutar el flyTo para limpiar las coordenadas (RF-34).
+ * @param {string} [props.emptyMessage='No hay incidencias para el rango de fechas seleccionado'] - Mensaje mostrado cuando no hay incidencias ni agrupaciones visibles en el mapa.
  * @returns {import('react').JSX.Element} Vista del mapa interactivo con OpenStreetMap.
  */
 function IncidentsMap({
@@ -299,6 +300,7 @@ function IncidentsMap({
   className = '',
   focusCoords = null,
   onFocusConsumed,
+  emptyMessage = 'No hay incidencias para el rango de fechas seleccionado',
 }) {
   const [openPopupIncidentId, setOpenPopupIncidentId] = useState(null);
 
@@ -357,12 +359,15 @@ function IncidentsMap({
         </div>
       )}
 
-      {validIncidents.length === 0 && validClusters.length === 0 && !isSelectingLocation && (
+      {validIncidents.length === 0 &&
+        validClusters.length === 0 &&
+        !isSelectingLocation &&
+        Boolean(emptyMessage) && (
         <div className="map-empty-filter-banner" role="status" aria-live="polite">
           <span className="map-empty-filter-icon" aria-hidden="true">
             ℹ️
           </span>
-          <span>No hay incidencias para el rango de fechas seleccionado</span>
+          <span>{emptyMessage}</span>
         </div>
       )}
 

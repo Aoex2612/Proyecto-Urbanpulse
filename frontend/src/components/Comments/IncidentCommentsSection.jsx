@@ -26,6 +26,7 @@ const MUNICIPAL_ROLES = ['OPERATOR', 'TECHNICIAN', 'ADMIN'];
  * @param {boolean} [props.isClosedOrRejected] - Bandera explícita que marca si la incidencia está en estado terminal.
  * @param {Object|null} [props.currentUser=null] - Usuario autenticado (opcional, consulta authService por defecto).
  * @param {Function} [props.onCommentAdded] - Callback ejecutado tras publicar satisfactoriamente un comentario.
+ * @param {boolean} [props.readOnly=false] - Modo solo lectura: oculta el formulario de alta y los botones de edición manteniendo visible el muro cronológico.
  * @returns {import('react').JSX.Element} Sección interactiva de comentarios.
  */
 export default function IncidentCommentsSection({
@@ -34,6 +35,7 @@ export default function IncidentCommentsSection({
   isClosedOrRejected = false,
   currentUser = null,
   onCommentAdded,
+  readOnly = false,
 }) {
   const [comments, setComments] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -111,7 +113,7 @@ export default function IncidentCommentsSection({
    * @returns {boolean} True si es el autor o un administrador y la incidencia no está cerrada.
    */
   const canEditComment = (comment) => {
-    if (isTerminal) return false;
+    if (readOnly || isTerminal) return false;
     if (userRole === 'ADMIN') return true;
 
     const isAuthor = Boolean(
@@ -391,7 +393,8 @@ export default function IncidentCommentsSection({
       )}
 
       {/* Formulario de nuevo comentario o aviso de estado terminal */}
-      <div className="comments-form-container">
+      {!readOnly && (
+        <div className="comments-form-container">
         {isTerminal ? (
           <div
             className="comments-closed-banner"
@@ -465,7 +468,8 @@ export default function IncidentCommentsSection({
             </p>
           </div>
         )}
-      </div>
+        </div>
+      )}
     </section>
   );
 }

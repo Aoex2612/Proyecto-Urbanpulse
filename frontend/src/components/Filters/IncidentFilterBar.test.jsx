@@ -198,4 +198,96 @@ describe('IncidentFilterBar', () => {
       screen.getByText(/No se encontraron incidencias con los filtros aplicados/i)
     ).toBeInTheDocument();
   });
+
+  it('oculta el selector de departamento cuando showDepartmentFilter es false', () => {
+    render(
+      <IncidentFilterBar
+        onFilterChange={vi.fn()}
+        userRole="TECHNICIAN"
+        showDepartmentFilter={false}
+      />
+    );
+
+    expect(screen.getByLabelText(/Estado:/i)).toBeInTheDocument();
+    expect(screen.getByLabelText(/Prioridad:/i)).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Departamento:/i)).not.toBeInTheDocument();
+  });
+
+  it('deshabilita el selector de departamento y muestra aviso local sin bloquear el resto de filtros', () => {
+    const handleFilterChange = vi.fn();
+    render(
+      <IncidentFilterBar
+        onFilterChange={handleFilterChange}
+        userRole="OPERATOR"
+        departmentDisabled={true}
+        departmentError="No se pudo cargar el catálogo de departamentos."
+      />
+    );
+
+    const departmentSelect = screen.getByLabelText(/Departamento:/i);
+    expect(departmentSelect).toBeDisabled();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'No se pudo cargar el catálogo de departamentos.'
+    );
+
+    fireEvent.change(screen.getByLabelText(/Distrito:/i), { target: { value: 'Centro' } });
+    expect(handleFilterChange).toHaveBeenCalledWith(
+      expect.objectContaining({ district: 'Centro' })
+    );
+  });
+
+  it('muestra el indicador bloqueado "Mis asignadas" y lo conserva tras limpiar filtros', () => {
+    const handleFilterChange = vi.fn();
+    render(
+      <IncidentFilterBar
+        onFilterChange={handleFilterChange}
+        userRole="TECHNICIAN"
+        showDepartmentFilter={false}
+        lockedAssignedScope={true}
+      />
+    );
+
+    const scopeBadge = screen.getByText('Mis asignadas');
+    expect(scopeBadge).toBeInTheDocument();
+    expect(scopeBadge).toHaveAttribute('aria-disabled', 'true');
+
+    fireEvent.change(screen.getByPlaceholderText(/Título o descripción/i), {
+      target: { value: 'agua' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /Limpiar filtros/i }));
+
+    expect(handleFilterChange).toHaveBeenLastCalledWith(EMPTY_FILTERS);
+    expect(screen.getByText('Mis asignadas')).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('muestra aviso inline role="alert" cuando dateRangeError está presente', () => {
+    render(
+      <IncidentFilterBar
+        onFilterChange={vi.fn()}
+        userRole="OPERATOR"
+        dateRangeError="La fecha de inicio no puede ser posterior a la fecha de fin."
+      />
+    );
+
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'La fecha de inicio no puede ser posterior a la fecha de fin.'
+    );
+    expect(screen.getByLabelText(/Desde:/i)).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByLabelText(/Hasta:/i)).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('oculta el aviso interno de sin resultados cuando hideNoResultsNotice es true', () => {
+    render(
+      <IncidentFilterBar
+        onFilterChange={vi.fn()}
+        userRole="OPERATOR"
+        hasResults={false}
+        hideNoResultsNotice={true}
+      />
+    );
+
+    expect(
+      screen.queryByText(/No se encontraron incidencias con los filtros aplicados/i)
+    ).not.toBeInTheDocument();
+  });
 });
