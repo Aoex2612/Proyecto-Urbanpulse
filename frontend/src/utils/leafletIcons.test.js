@@ -39,18 +39,18 @@ describe('leafletIcons y mapConstants', () => {
     });
 
     it('limpia la caché al invocar clearColoredMarkerIconCache', () => {
-      const beforeClear = createColoredMarkerIcon('#aa3bff');
+      const beforeClear = createColoredMarkerIcon('#0284c7');
       clearColoredMarkerIconCache();
-      const afterClear = createColoredMarkerIcon('#aa3bff');
+      const afterClear = createColoredMarkerIcon('#0284c7');
 
       expect(beforeClear).not.toBe(afterClear);
     });
   });
 
   describe('mapConstants', () => {
-    it('exporta MAP_MAX_ZOOM = 19 y SELECTED_LOCATION_MARKER_COLOR = #aa3bff', () => {
+    it('exporta MAP_MAX_ZOOM = 19 y SELECTED_LOCATION_MARKER_COLOR = #0284c7', () => {
       expect(MAP_MAX_ZOOM).toBe(19);
-      expect(SELECTED_LOCATION_MARKER_COLOR).toBe('#aa3bff');
+      expect(SELECTED_LOCATION_MARKER_COLOR).toBe('#0284c7');
     });
 
     it('getIncidentMarkerIcon reutiliza la misma instancia por estado entre llamadas sucesivas', () => {

@@ -6,10 +6,10 @@
   margin-top: 1.5rem;
   padding: 1.25rem;
   border-radius: 10px;
-  background-color: var(--card-bg, #ffffff);
-  color: var(--text, #334155);
-  border: 1px solid var(--border, #e5e7eb);
-  box-shadow: var(--shadow-sm, 0 1px 2px 0 rgba(0, 0, 0, 0.05));
+  background-color: var(--surface-raised);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-sm);
 }
 
 .incident-asset-header {
@@ -35,7 +35,7 @@
 }
 
 .incident-asset-empty {
-  color: var(--text-muted, #6b7280);
+  color: var(--text-secondary);
   font-size: 0.9rem;
   font-style: italic;
   margin: 0.5rem 0 0;
@@ -74,8 +74,8 @@
   align-items: center;
   justify-content: space-between;
   padding: 0.85rem 1rem;
-  background-color: var(--surface-subtle, #f9fafb);
-  border: 1px solid var(--border, #e5e7eb);
+  background-color: var(--surface-muted);
+  border: 1px solid var(--border-subtle);
   border-radius: 8px;
   transition: border-color 0.15s ease, background-color 0.15s ease;
 }
@@ -100,7 +100,7 @@
 }
 
 .asset-name {
-  color: var(--text-h, #111827);
+  color: var(--text-primary);
   font-size: 0.95rem;
 }
 
@@ -108,8 +108,8 @@
   font-family: monospace;
   font-size: 0.75rem;
   padding: 0.15rem 0.4rem;
-  background-color: var(--hover-bg, #e5e7eb);
-  color: var(--text-h, #374151);
+  background-color: var(--surface-muted);
+  color: var(--text-primary);
   border-radius: 4px;
 }
 
@@ -139,7 +139,7 @@
   flex-wrap: wrap;
   gap: 0.5rem;
   font-size: 0.8rem;
-  color: var(--text-muted, #4b5563);
+  color: var(--text-secondary);
 }
 
 .asset-type-badge,
@@ -148,9 +148,9 @@
   display: inline-flex;
   align-items: center;
   padding: 0.1rem 0.45rem;
-  background-color: var(--card-bg, #ffffff);
-  color: var(--text, #4b5563);
-  border: 1px solid var(--border, #d1d5db);
+  background-color: var(--surface-raised);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-subtle);
   border-radius: 4px;
 }
 

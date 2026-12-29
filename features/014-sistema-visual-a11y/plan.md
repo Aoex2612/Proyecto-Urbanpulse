@@ -24,7 +24,7 @@ No se rediseña la identidad visual ni se sustituyen los emojis por un set propi
 - `frontend/src/index.css`:
   - Eliminar `#social`, `.button-icon`, `code`, `.counter` y cualquier selector sin uso.
   - Quitar `text-align: center`, `max-width: 1540px` y `border-inline` de `#root`; cada vista gestiona su propio ancho.
-  - Revisar `--accent` violeta: sustituirlo por el token de acento real y actualizar el marcador temporal de selección del mapa si lo usa.
+  - Revisar `--accent` violeta: sustituirlo por el token de acento principal azul (`--accent-primary: #0284c7`) y actualizar el marcador temporal de selección del mapa para usar ese mismo token.
 - `frontend/src/App.css`:
   - Eliminar el fichero (no se importa en ningún punto; verificado antes de borrar que ningún test lo referencia).
 
@@ -38,10 +38,13 @@ No se rediseña la identidad visual ni se sustituyen los emojis por un set propi
   - `frontend/src/components/Navbar.css`
   - `frontend/src/pages/MyIncidentsPage.css`
   - `frontend/src/pages/OperatorPanelPage.css`
+  - `frontend/src/pages/Auth.css`
   - `frontend/src/components/Filters/IncidentFilterBar.css`
   - `frontend/src/components/Notifications/NotificationBell.css`
   - `frontend/src/components/Comments/IncidentCommentsSection.css`
-  - `frontend/src/components/Map/Map.css` (unificar el bloque oscuro duplicado)
+  - `frontend/src/components/Map/Map.css` (unificar el bloque oscuro duplicado).
+  - Unificación de tokens en vistas que ya tienen modo oscuro: `frontend/src/pages/HomePage.css`, `frontend/src/pages/MapPage.css` y `frontend/src/pages/AnalyticsPage.css`.
+  - Ficheros CSS de modales existentes (heredar tokens de superficie, texto y bordes): `frontend/src/components/Triage/AssignmentModal.css`, `frontend/src/components/Triage/PriorityAssistantModal.css`, `frontend/src/components/Triage/ReasonModal.css` y `frontend/src/components/Triage/ResolveIncidentModal.css` (y estilos de modal en `Map.css` y `OperatorPanelPage.css`).
 - Verificar contraste 4,5:1 en texto normal y 3:1 en texto grande/componentes, en estados normal, hover, foco, activo y deshabilitado.
 
 ### 3. Foco visible y teclado
@@ -54,7 +57,7 @@ No se rediseña la identidad visual ni se sustituyen los emojis por un set propi
   - `frontend/src/pages/MyIncidentsPage.css` (`.status-filter-select:focus`).
   - `frontend/src/pages/OperatorPanelPage.css` (`.status-select:focus`).
   - Resto: `IncidentCommentsSection.css`, `IncidentFilterBar.css`, `Map.css`, `MapDateFilter.css`, `NotificationBell.css`, `PriorityAssistantModal.css`, `ReasonModal.css`, `ResolveIncidentModal.css`, `AnalyticsDateFilter.css`, `SlaComplianceChart.css` y `TerritorialChart.css`.
-- Revisar que los controles personalizados (selects, botones de icono, enlaces del navbar) conservan el anillo de foco.
+- Revisar que los controles personalizados (selects, botones de icono, enlaces del navbar) conservan el anillo de foco y que los `box-shadow`/`border-color` de `:focus` existentes no colisionan ni duplican el `:focus-visible` global.
 
 ### 4. Navegación responsive
 
@@ -64,8 +67,9 @@ No se rediseña la identidad visual ni se sustituyen los emojis por un set propi
   - Exponer el estado expandido/contraído a tecnologías de asistencia.
   - Mantener `aria-label="Navegación principal"` en el contenedor.
 - `frontend/src/components/Navbar.css`:
-  - Breakpoint único compartido (propuesta: 768 px; pendiente de aprobación).
+  - Breakpoint único compartido en `768 px`.
   - Menú colapsable por debajo del breakpoint, sin desbordamiento horizontal a 320 px.
+  - Al redimensionar a ≥ 768 px, pulsar `Escape` o navegar desde un enlace del menú móvil, cerrar automáticamente el menú y actualizar `aria-expanded="false"` (con `Escape`, devolver el foco al botón de menú).
   - Distinguir la sección activa por al menos dos medios visuales (color + subrayado o borde), no solo por color.
 - Verificar que la campana de notificaciones y «Cerrar sesión» siguen accesibles dentro del menú colapsado.
 
@@ -82,7 +86,7 @@ No se rediseña la identidad visual ni se sustituyen los emojis por un set propi
 - Patrón:
   - Usar `<dialog>` con `showModal()` y `close()`.
   - Eliminar el foco atrapado manual, el listener de `keydown` para Escape y el `role="dialog"`/`aria-modal` duplicados.
-  - Escuchar `cancel` para cerrar y devolver el foco al elemento que abrió el modal.
+  - Escuchar `cancel` para cerrar (bloqueando el cierre si hay una operación de guardado en curso) y devolver el foco al elemento que abrió el modal sin desplazar la página; si ese elemento ya no existe en el DOM, enfocar `<main>` o `document.body` sin lanzar error.
   - Mantener el bloqueo de fondo que aporta el top-layer nativo.
 - Mantener la API de props y el comportamiento observable de cada modal para no romper los tests existentes.
 
@@ -100,15 +104,15 @@ No se rediseña la identidad visual ni se sustituyen los emojis por un set propi
   - Añadir `@media (prefers-reduced-motion: reduce)` para desactivar `animation: spin`, transiciones no esenciales y desplazamientos.
   - Mantener el estado de carga visible sin animación.
 - `frontend/src/pages/HomePage.css` y `frontend/src/pages/AnalyticsPage.css`:
-  - Aplicar `content-visibility: auto` y `contain-intrinsic-size` a las secciones bajo el pliegue.
-  - Verificar que el contenido se muestra al hacer scroll y al imprimir.
+  - Aplicar `content-visibility: auto` y `contain-intrinsic-size` a las secciones secundarias bajo el pliegue (posteriores al hero en Inicio y posteriores a las tarjetas KPI en Analítica).
+  - Añadir `@media print` en `frontend/src/index.css` para forzar `content-visibility: visible`, fondos claros y texto legible al imprimir.
 
 ## Decisiones
 
 - **Tokens semánticos en `index.css`** — Una única fuente de verdad evita duplicar la paleta y permite completar el modo oscuro con un solo bloque. Se descarta crear un fichero de tema separado en esta entrega para no fragmentar la carga inicial.
 - **`<dialog>` nativo** — Aporta semántica, top-layer, Escape y foco atrapado sin código propio. Se descarta mantener los overlays manuales y se evita duplicar `role="dialog"`/`aria-modal`.
 - **Migración modal a modal** — Reduce el riesgo de regresión y permite revisar cada uno; no se hace un cambio masivo en un único commit.
-- **Breakpoint único** — Se propone 768 px para navbar y vistas; se mantienen los breakpoints existentes de 640 px solo donde ya estén justificados (pendiente de aprobación en la spec).
+- **Breakpoint único** — Se adopta `768 px` como breakpoint compartido para `Navbar` y ajustes de layout móvil.
 - **No sustituir emojis por iconos propios** — Se pospone; solo se exige que los decorativos queden ocultos a tecnologías de asistencia.
 - **Sin ADR nuevo** — No hay decisión arquitectónica: se usan estándares web y el stack existente.
 
@@ -141,16 +145,18 @@ Inspección estática y medición local del 2026-11-26. No se pudo ejecutar una 
 - **Riesgo: el modo oscuro herede controles nativos ilegibles.** Mitigación: definir `color-scheme` y probar inputs, selects, scrollbars y botones del navegador.
 - **Riesgo: `<dialog>` cambie el comportamiento de foco o el cierre en tests.** Mitigación: migrar primero los dos modales del mapa y adaptar los tests con `showModal`/`close` simulados en jsdom.
 - **Riesgo: el menú móvil rompa la navegación existente.** Mitigación: mantener los enlaces y el `aria-label`, probar a 320, 390 y 768 px.
-- **Riesgo: `content-visibility` retrase la impresión o el scroll.** Mitigación: verificar impresión y búsqueda del navegador; limitarlo a secciones bajo el pliegue.
+- **Riesgo: `top-layer` de `<dialog>` y `::backdrop` afecten a Leaflet, `NotificationBell`, toasts o scroll del `body`.** Mitigación: verificar superposición de toasts/alertas y aplicar `overflow: hidden` en `body` mientras haya un `<dialog>` abierto (restaurándolo al cerrar).
+- **Riesgo: salto de layout con `content-visibility: auto`.** Mitigación: ajustar `contain-intrinsic-size` a un alto aproximado real de cada sección en *Inicio* y *Analítica*.
 - **Riesgo: la auditoría automática no esté disponible en CI.** Mitigación: documentar la herramienta y el umbral, y complementar con revisión manual de teclado y árbol de accesibilidad.
 
 ## Estrategia de tests
 
-- **Componentes:** `Navbar` (aria-current, aria-expanded, menú móvil), `IncidentFilterBar` (fieldset/legend, sin doble anuncio), modales migrados (Escape, foco atrapado, retorno de foco).
-- **Accesibilidad:** pruebas con `@testing-library/jest-dom` para roles y nombres accesibles; revisión manual del árbol de accesibilidad.
+- **Línea base previa:** Registrar capturas y comprobación de desbordamiento a 320 px antes de iniciar la Tarea 01.
+- **Componentes y documento:** `index.html` (verificación estática o de test de `lang="es"`, `<title>` y `<meta name="description">`), `Navbar` (`aria-current`, `aria-expanded`, menú móvil, cierre por resize/`Escape`/navegación), `IncidentFilterBar` (`fieldset`/`legend`, sin doble anuncio), modales migrados (lógica de apertura/cierre y retorno de foco en jsdom con `showModal`/`close` simulados).
+- **Accesibilidad manual y navegador real:** Como `jsdom` no implementa `top-layer`, foco atrapado ni `cancel` nativo de `<dialog>`, verificar `RF-15` a `RF-17`, `RF-21` (`prefers-reduced-motion`) y los contrastes 4,5:1 / 3:1 en navegador real (DevTools / emulación de preferencias).
 - **Visual:** capturas de referencia a 1440, 768 y 390 px en modo claro y oscuro; comprobar ausencia de desbordamiento a 320 px.
 - **Regresión:** mantener verdes los 303 tests actuales y añadir los nuevos casos de accesibilidad.
-- **Auditoría:** Lighthouse o axe sobre las cinco rutas principales; registrar la puntuación antes/después.
+- **Auditoría:** Lighthouse desde Chrome DevTools (sin añadir dependencias nuevas a `package.json`) sobre las cinco rutas principales; registrar la puntuación antes/después (objetivo ≥ 95).
 
 ## Referencias
 

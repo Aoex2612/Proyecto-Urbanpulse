@@ -8,7 +8,7 @@
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  background-color: var(--bg-subtle, #f8fafc);
+  background-color: var(--surface-muted);
 }
 
 .operational-dashboard-main {
@@ -32,11 +32,11 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 16px;
-  background-color: var(--card-bg, #ffffff);
-  border: 1px solid var(--border, #e5e4e7);
+  background-color: var(--surface-raised);
+  border: 1px solid var(--border-subtle);
   border-radius: 12px;
   padding: 16px 20px;
-  box-shadow: var(--shadow-sm, 0 1px 3px rgba(0, 0, 0, 0.05));
+  box-shadow: var(--shadow-sm);
 }
 
 .operational-header-titles {
@@ -50,14 +50,14 @@
   margin: 0;
   font-size: 22px;
   font-weight: 700;
-  color: var(--text-h, #08060d);
+  color: var(--text-primary);
   letter-spacing: -0.3px;
 }
 
 .operational-dashboard-subtitle {
   margin: 0;
   font-size: 14px;
-  color: var(--text, #475569);
+  color: var(--text-secondary);
 }
 
 .operational-header-actions {
@@ -96,16 +96,16 @@
   padding: 9px 16px;
   font-size: 13.5px;
   font-weight: 600;
-  color: var(--text-h, #08060d);
-  background-color: var(--surface-subtle, #ffffff);
-  border: 1px solid var(--input-border, #cbd5e1);
+  color: var(--text-primary);
+  background-color: var(--surface-muted);
+  border: 1px solid var(--border-subtle);
   border-radius: 8px;
   cursor: pointer;
   transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .operational-refresh-btn:hover:not(:disabled) {
-  background-color: var(--code-bg, #f4f3ec);
+  background-color: var(--surface-muted);
   border-color: #94a3b8;
 }
 
@@ -245,8 +245,8 @@
   min-height: 380px;
   border-radius: 12px;
   overflow: hidden;
-  border: 1px solid var(--border, #e5e4e7);
-  background-color: var(--card-bg, #ffffff);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--surface-raised);
 }
 
 .operational-map-view {

@@ -5,10 +5,10 @@
 .incident-reports-section {
   margin-top: 1.25rem;
   padding: 1rem;
-  border: 1px solid var(--border, #d7dde5);
+  border: 1px solid var(--border-subtle);
   border-radius: 10px;
-  background-color: var(--card-bg, #f8fafc);
-  color: var(--text, #0f172a);
+  background-color: var(--surface-raised);
+  color: var(--text-secondary);
 }
 
 .incident-reports-status,
@@ -18,7 +18,7 @@
 }
 
 .incident-reports-status {
-  color: var(--text-muted, #64748b);
+  color: var(--text-secondary);
 }
 
 .incident-reports-error {
@@ -36,9 +36,9 @@
 
 .incident-report-item {
   padding: 0.75rem;
-  border: 1px solid var(--border, #e2e8f0);
+  border: 1px solid var(--border-subtle);
   border-radius: 8px;
-  background-color: var(--surface-subtle, #ffffff);
+  background-color: var(--surface-muted);
 }
 
 .incident-report-header {
@@ -47,12 +47,12 @@
   align-items: center;
   gap: 0.5rem;
   font-size: 0.9rem;
-  color: var(--text-h, #0f172a);
+  color: var(--text-primary);
 }
 
 .incident-report-header time {
   margin-left: auto;
-  color: var(--text-muted, #475569);
+  color: var(--text-secondary);
   font-size: 0.8rem;
 }
 
@@ -76,7 +76,7 @@
 .incident-report-description {
   margin: 0.5rem 0;
   font-size: 0.9rem;
-  color: var(--text-h, #1e293b);
+  color: var(--text-primary);
 }
 
 .incident-report-meta {
@@ -84,7 +84,7 @@
   flex-wrap: wrap;
   gap: 0.75rem;
   font-size: 0.8rem;
-  color: var(--text-muted, #475569);
+  color: var(--text-secondary);
 }
 
 .incident-report-attachments {
@@ -99,7 +99,7 @@
   height: 72px;
   border-radius: 6px;
   object-fit: cover;
-  border: 1px solid var(--border, #cbd5e1);
+  border: 1px solid var(--border-subtle);
 }
 
 .incident-report-actions {
@@ -142,15 +142,15 @@
   gap: 0.75rem;
   margin-top: 0.75rem;
   font-size: 0.85rem;
-  color: var(--text-muted, #475569);
+  color: var(--text-secondary);
 }
 
 .incident-reports-pagination button {
   padding: 0.3rem 0.65rem;
   border-radius: 6px;
-  border: 1px solid var(--input-border, #cbd5e1);
-  background-color: var(--surface-subtle, #ffffff);
-  color: var(--text-h, #0f172a);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--surface-muted);
+  color: var(--text-primary);
   font-size: 0.8rem;
   font-weight: 600;
   cursor: pointer;

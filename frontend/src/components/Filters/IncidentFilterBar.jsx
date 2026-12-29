@@ -102,7 +102,8 @@ export default function IncidentFilterBar({
   };
 
   return (
-    <div className="incident-filter-bar" aria-label="Filtros de incidencias">
+    <fieldset className="incident-filter-bar">
+      <legend className="sr-only">Filtros de incidencias</legend>
       <div className="filter-group text-filter">
         <label htmlFor="filter-text" className="filter-label">Buscar:</label>
         <input
@@ -167,7 +168,6 @@ export default function IncidentFilterBar({
         <select
           id="filter-district"
           className="filter-select"
-          aria-label="Distrito"
           value={filters.district}
           onChange={(e) => handleChange('district', e.target.value)}
         >
@@ -205,7 +205,6 @@ export default function IncidentFilterBar({
           <select
             id="filter-priority"
             className="filter-select"
-            aria-label="Prioridad"
             value={filters.priority}
             onChange={(e) => handleChange('priority', e.target.value)}
           >
@@ -225,7 +224,6 @@ export default function IncidentFilterBar({
           <select
             id="filter-department"
             className="filter-select"
-            aria-label="Departamento"
             aria-describedby={departmentError ? 'filter-department-error' : undefined}
             value={filters.department}
             disabled={departmentDisabled}
@@ -283,6 +281,6 @@ export default function IncidentFilterBar({
           No se encontraron incidencias con los filtros aplicados.
         </span>
       )}
-    </div>
+    </fieldset>
   );
 }

@@ -196,7 +196,7 @@ describe('OperationalDashboardPage — Integración de vista', () => {
     });
 
     expect(triageService.getDepartments).toHaveBeenCalledTimes(1);
-    expect(screen.getByLabelText('Departamento')).toBeInTheDocument();
+    expect(screen.getByLabelText(/Departamento:/i)).toBeInTheDocument();
     expect(screen.queryByText('Mis asignadas')).not.toBeInTheDocument();
 
     // 6 tarjetas KPI informativas
@@ -240,7 +240,7 @@ describe('OperationalDashboardPage — Integración de vista', () => {
     await waitFor(() => {
       expect(triageService.getDepartments).toHaveBeenCalledTimes(1);
     });
-    expect(screen.getByLabelText('Departamento')).toBeInTheDocument();
+    expect(screen.getByLabelText(/Departamento:/i)).toBeInTheDocument();
     expect(screen.queryByText('Mis asignadas')).not.toBeInTheDocument();
   });
 
@@ -286,7 +286,7 @@ describe('OperationalDashboardPage — Integración de vista', () => {
     });
 
     expect(triageService.getDepartments).not.toHaveBeenCalled();
-    expect(screen.queryByLabelText('Departamento')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Departamento:/i)).not.toBeInTheDocument();
 
     const lockedScope = screen.getByText('Mis asignadas');
     expect(lockedScope).toHaveAttribute('aria-disabled', 'true');
@@ -540,7 +540,7 @@ describe('OperationalDashboardPage — Integración de vista', () => {
 
     const deptAlert = await screen.findByText('No se pudo cargar el catálogo de departamentos.');
     expect(deptAlert).toHaveAttribute('role', 'alert');
-    expect(screen.getByLabelText('Departamento')).toBeDisabled();
+    expect(screen.getByLabelText(/Departamento:/i)).toBeDisabled();
     expect(screen.queryByText('No se pudo cargar el Dashboard Operativo')).not.toBeInTheDocument();
   });
 

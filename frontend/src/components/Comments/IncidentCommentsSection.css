@@ -9,7 +9,7 @@
   gap: 1rem;
   margin-top: 1.5rem;
   padding-top: 1.25rem;
-  border-top: 1px solid var(--border, #e2e8f0);
+  border-top: 1px solid var(--border-subtle);
 }
 
 .comments-section-header {
@@ -24,7 +24,7 @@
   gap: 0.5rem;
   font-size: 1.1rem;
   font-weight: 600;
-  color: var(--text-h, #0f172a);
+  color: var(--text-primary);
   margin: 0;
 }
 
@@ -41,9 +41,8 @@
   padding: 0 0.4rem;
   font-size: 0.75rem;
   font-weight: 700;
-  background-color: var(--surface-subtle, #e2e8f0);
-  color: var(--text-h, #475569);
-  border: 1px solid var(--border, transparent);
+  background-color: var(--surface-muted);
+  color: var(--text-secondary);
   border-radius: 9999px;
   margin-left: 0.25rem;
 }
@@ -54,9 +53,9 @@
   align-items: center;
   gap: 0.75rem;
   padding: 1rem;
-  background-color: var(--surface-subtle, #f8fafc);
+  background-color: var(--surface-muted);
   border-radius: 8px;
-  color: var(--text-muted, #64748b);
+  color: var(--text-secondary);
   font-size: 0.9rem;
 }
 
@@ -91,11 +90,11 @@
 
 .comments-empty-message {
   padding: 1.25rem;
-  background-color: var(--surface-subtle, #f8fafc);
-  border: 1px dashed var(--border, #cbd5e1);
+  background-color: var(--surface-muted);
+  border: 1px dashed var(--border-subtle);
   border-radius: 8px;
   text-align: center;
-  color: var(--text-muted, #64748b);
+  color: var(--text-secondary);
   font-size: 0.9rem;
   margin: 0;
 }
@@ -116,13 +115,13 @@
   gap: 0.5rem;
   padding: 0.875rem 1rem;
   border-radius: 8px;
-  border: 1px solid var(--border, #e2e8f0);
-  background-color: var(--card-bg, #ffffff);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--surface);
   transition: box-shadow 0.2s ease, border-color 0.2s ease;
 }
 
 .comment-item:hover {
-  box-shadow: var(--shadow-sm, 0 2px 4px rgba(0, 0, 0, 0.04));
+  box-shadow: var(--shadow-sm);
 }
 
 /* Diferenciación visual entre Nota Interna y Aviso Público */
@@ -154,15 +153,15 @@
 .comment-author-name {
   font-weight: 600;
   font-size: 0.9rem;
-  color: var(--text-h, #1e293b);
+  color: var(--text-primary);
 }
 
 .comment-author-role-badge {
   font-size: 0.7rem;
   font-weight: 600;
   padding: 0.15rem 0.45rem;
-  background-color: var(--surface-subtle, #e2e8f0);
-  color: var(--text-h, #334155);
+  background-color: var(--surface-muted);
+  color: var(--text-secondary);
   border-radius: 4px;
   text-transform: uppercase;
 }
@@ -193,7 +192,7 @@
   align-items: center;
   gap: 0.5rem;
   font-size: 0.8rem;
-  color: var(--text-muted, #64748b);
+  color: var(--text-secondary);
 }
 
 .comment-created-time {
@@ -202,14 +201,14 @@
 
 .comment-edited-indicator {
   font-size: 0.75rem;
-  color: var(--text-muted, #94a3b8);
+  color: var(--text-secondary);
   font-style: italic;
 }
 
 /* Cuerpo del comentario */
 .comment-text-content {
   margin: 0;
-  color: var(--text-h, #334155);
+  color: var(--text-primary);
   font-size: 0.925rem;
   line-height: 1.5;
   white-space: pre-wrap;
@@ -228,19 +227,18 @@
   width: 100%;
   box-sizing: border-box;
   padding: 0.6rem 0.75rem;
-  border: 1px solid var(--input-border, #cbd5e1);
+  border: 1px solid var(--border-subtle);
   border-radius: 6px;
-  background-color: var(--input-bg, #ffffff);
-  color: var(--text-h, #0f172a);
+  background-color: var(--surface);
+  color: var(--text-primary);
   font-family: inherit;
   font-size: 0.9rem;
   resize: vertical;
 }
 
 .comment-edit-textarea:focus {
-  outline: none;
-  border-color: #0284c7;
-  box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.2);
+  border-color: var(--focus-ring);
+  box-shadow: 0 0 0 2px var(--accent-soft);
 }
 
 .comment-edit-actions {
@@ -251,8 +249,8 @@
 
 .btn-save-comment {
   padding: 0.35rem 0.75rem;
-  background-color: #0284c7;
-  color: #ffffff;
+  background-color: var(--accent-primary);
+  color: var(--text-inverse);
   border: none;
   border-radius: 4px;
   font-size: 0.85rem;
@@ -262,7 +260,7 @@
 }
 
 .btn-save-comment:hover:not(:disabled) {
-  background-color: #0369a1;
+  background-color: var(--accent-primary-hover);
 }
 
 .btn-save-comment:disabled {
@@ -272,9 +270,9 @@
 
 .btn-cancel-edit {
   padding: 0.35rem 0.75rem;
-  background-color: var(--surface-subtle, #f1f5f9);
-  color: var(--text-h, #475569);
-  border: 1px solid var(--input-border, #cbd5e1);
+  background-color: var(--surface-muted);
+  color: var(--text-secondary);
+  border: 1px solid var(--border-subtle);
   border-radius: 4px;
   font-size: 0.85rem;
   font-weight: 500;
@@ -283,7 +281,7 @@
 }
 
 .btn-cancel-edit:hover:not(:disabled) {
-  background-color: var(--hover-bg, #e2e8f0);
+  background-color: var(--border-subtle);
 }
 
 .comment-action-error {
@@ -300,7 +298,7 @@
 .btn-edit-comment {
   background: transparent;
   border: none;
-  color: var(--text-muted, #64748b);
+  color: var(--text-secondary);
   font-size: 0.8rem;
   cursor: pointer;
   padding: 0.2rem 0.4rem;
@@ -309,8 +307,8 @@
 }
 
 .btn-edit-comment:hover {
-  color: #0284c7;
-  background-color: var(--hover-bg, #f1f5f9);
+  color: var(--accent-primary);
+  background-color: var(--surface-muted);
 }
 
 /* Banner de incidencia cerrada / rechazada */
@@ -319,10 +317,10 @@
   align-items: center;
   gap: 0.6rem;
   padding: 0.75rem 1rem;
-  background-color: var(--surface-subtle, #f1f5f9);
-  border: 1px solid var(--border, #cbd5e1);
+  background-color: var(--surface-muted);
+  border: 1px solid var(--border-subtle);
   border-radius: 8px;
-  color: var(--text-muted, #475569);
+  color: var(--text-secondary);
 }
 
 .closed-banner-icon {
@@ -345,8 +343,8 @@
   flex-direction: column;
   gap: 0.75rem;
   padding: 1rem;
-  background-color: var(--card-bg, #f8fafc);
-  border: 1px solid var(--border, #e2e8f0);
+  background-color: var(--surface-muted);
+  border: 1px solid var(--border-subtle);
   border-radius: 8px;
 }
 
@@ -354,23 +352,18 @@
   width: 100%;
   box-sizing: border-box;
   padding: 0.65rem 0.75rem;
-  border: 1px solid var(--input-border, #cbd5e1);
+  border: 1px solid var(--border-subtle);
   border-radius: 6px;
   font-family: inherit;
   font-size: 0.9rem;
   resize: vertical;
-  background-color: var(--input-bg, #ffffff);
-  color: var(--text-h, #0f172a);
-}
-
-.comment-input-textarea::placeholder {
-  color: var(--text-muted, #64748b);
+  background-color: var(--surface);
+  color: var(--text-primary);
 }
 
 .comment-input-textarea:focus {
-  outline: none;
-  border-color: #0284c7;
-  box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.2);
+  border-color: var(--focus-ring);
+  box-shadow: 0 0 0 2px var(--accent-soft);
 }
 
 .comment-visibility-row {
@@ -383,7 +376,7 @@
   align-items: center;
   gap: 0.5rem;
   font-size: 0.875rem;
-  color: var(--text-h, #334155);
+  color: var(--text-primary);
   cursor: pointer;
   user-select: none;
 }
@@ -392,7 +385,7 @@
   width: 1rem;
   height: 1rem;
   cursor: pointer;
-  accent-color: #0284c7;
+  accent-color: var(--accent-primary);
 }
 
 .visibility-switch-text {
@@ -412,8 +405,8 @@
 
 .btn-submit-comment {
   padding: 0.5rem 1rem;
-  background-color: #0284c7;
-  color: #ffffff;
+  background-color: var(--accent-primary);
+  color: var(--text-inverse);
   border: none;
   border-radius: 6px;
   font-size: 0.9rem;
@@ -423,7 +416,7 @@
 }
 
 .btn-submit-comment:hover:not(:disabled) {
-  background-color: #0369a1;
+  background-color: var(--accent-primary-hover);
 }
 
 .btn-submit-comment:disabled {
@@ -442,7 +435,7 @@
 .citizen-notice-text {
   margin: 0;
   font-size: 0.85rem;
-  color: #0369a1;
+  color: var(--accent-primary);
 }
 
 @media (prefers-color-scheme: dark) {
@@ -512,4 +505,29 @@
   clip: rect(0, 0, 0, 0);
   white-space: nowrap;
   border: 0;
+}
+
+@media (prefers-color-scheme: dark) {
+  .comment-item-internal {
+    background-color: rgba(245, 158, 11, 0.12);
+  }
+
+  .comment-item-public {
+    background-color: rgba(16, 185, 129, 0.12);
+  }
+
+  .comments-error-banner {
+    background-color: rgba(239, 68, 68, 0.14);
+    border-color: rgba(248, 113, 113, 0.4);
+    color: var(--status-rejected);
+  }
+
+  .comments-citizen-notice {
+    background-color: var(--accent-soft);
+    border-color: rgba(56, 189, 248, 0.35);
+  }
+
+  .citizen-notice-text {
+    color: var(--accent-primary);
+  }
 }

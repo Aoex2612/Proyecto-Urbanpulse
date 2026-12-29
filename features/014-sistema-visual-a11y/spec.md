@@ -1,6 +1,6 @@
 # Spec 014 — Sistema visual, navegación responsive y accesibilidad
 
-**Estado:** Propuesta (pendiente de aprobación)
+**Estado:** Aprobada
 
 **Origen:** Issue #60 ([Perf]: Mejora visual y de optimización del Frontend) y auditoría `docs/issue-refactor-frontend.md` (hallazgos C7, C8 y área 4).
 
@@ -29,14 +29,14 @@ La interfaz conserva restos de la plantilla inicial (idioma inglés, título gen
 ### Idioma, metadatos y limpieza de la plantilla (H1)
 
 - RF-1: EL SISTEMA declarará el español como idioma del documento.
-- RF-2: EL SISTEMA mostrará un título descriptivo de la aplicación y una descripción para motores de búsqueda y marcadores.
+- RF-2: EL SISTEMA mostrará el título `UrbanPulse — Gestión de incidencias urbanas` y una etiqueta `<meta name="description">` de entre 50 y 160 caracteres que describa el propósito de la plataforma.
 - RF-3: EL SISTEMA no aplicará estilos de plantilla no utilizados ni restricciones globales de ancho, alineación o borde que obliguen a cada vista a corregirlos.
 - RF-4: EL SISTEMA no mostrará controles ni secciones de la plantilla original que no formen parte de la aplicación.
 
 ### Color y contraste (H4)
 
-- RF-5: EL SISTEMA usará los mismos valores de color para el mismo significado en todas las vistas, sin duplicar la paleta con valores literales dispersos.
-- RF-6: MIENTRAS el sistema operativo esté configurado en modo oscuro, EL SISTEMA adaptará fondos, textos, bordes y controles en todas las vistas, incluidos el menú, los listados, el panel de operador, los filtros, las notificaciones y los comentarios.
+- RF-5: EL SISTEMA usará tokens semánticos (`var(--token)`) definidos en `frontend/src/index.css` para el mismo significado de color en todos los ficheros CSS migrados de `frontend/src/`, sin duplicar la paleta con valores hexadecimales literales fuera de `:root` y `@media (prefers-color-scheme: dark)` (salvo colores de estado de librerías externas o SVG inline no tematizables).
+- RF-6: MIENTRAS el sistema operativo esté configurado en modo oscuro, EL SISTEMA adaptará fondos, textos, bordes y controles en todas las vistas y componentes sin soporte previo (`Navbar`, `MyIncidentsPage`, `OperatorPanelPage`, `IncidentFilterBar`, `NotificationBell`, `IncidentCommentsSection`, `Auth` y todos los modales), y unificará los tokens en las vistas que ya cuentan con modo oscuro (`HomePage`, `MapPage`, `Map` y `AnalyticsPage`).
 - RF-7: EL SISTEMA garantizará un contraste mínimo de 4,5:1 para texto normal y de 3:1 para texto grande y componentes de interfaz, tanto en modo claro como oscuro.
 - RF-8: EL SISTEMA conservará el contraste en los estados normal, hover, foco, activo y deshabilitado.
 
@@ -66,17 +66,17 @@ La interfaz conserva restos de la plantilla inicial (idioma inglés, título gen
 
 ### Movimiento y renderizado (H5)
 
-- RF-21: MIENTRAS la preferencia de movimiento reducido esté activa, EL SISTEMA desactivará las animaciones y transiciones no esenciales.
-- RF-22: EL SISTEMA aplazará el renderizado de las secciones bajo el pliegue en Inicio y Analítica sin cambiar su apariencia final.
+- RF-21: MIENTRAS la preferencia de movimiento reducido esté activa, EL SISTEMA desactivará las animaciones y transiciones decorativas (rotación de spinners, desplazamientos y transiciones > 0.01s), conservando únicamente cambios de estado instantáneos de color, borde o visibilidad necesarios para la comprensión.
+- RF-22: EL SISTEMA aplazará el renderizado mediante `content-visibility: auto` de las secciones secundarias bajo el pliegue en Inicio (bloques posteriores al hero) y Analítica (secciones y gráficos posteriores a las tarjetas KPI superiores), sin cambiar su apariencia final.
 
 ## Requisitos no funcionales
 
 - NFR-1: Las vistas principales cumplirán WCAG 2.1 nivel AA en idioma, foco visible, contraste, nombre, rol y valor.
 - NFR-2: A 320 píxeles de ancho, ninguna vista principal presentará desplazamiento horizontal de página.
 - NFR-3: Con zoom de navegador al 200 %, las vistas principales seguirán siendo operables sin pérdida de contenido.
-- NFR-4: La auditoría automática de accesibilidad de las cinco rutas principales no reportará incidencias críticas ni graves `[NECESITA ACLARACIÓN: definir herramienta y umbral, por ejemplo Lighthouse ≥ 95]`.
-- NFR-5: No habrá regresiones visuales en modo claro ni oscuro a 1440, 768 y 390 píxeles de ancho.
-- NFR-6: Los cambios de color no alterarán la identidad visual actual más allá de unificar la paleta y completar el modo oscuro.
+- NFR-4: La auditoría automática de accesibilidad (Lighthouse Accessibility ≥ 95 o revisión equivalente con axe sin incidencias críticas ni graves) sobre las cinco rutas principales (`/`, `/map`, `/my-incidents`, `/operator-panel`, `/analytics`) no reportará fallos bloqueantes.
+- NFR-5: No habrá regresiones visuales en modo claro ni oscuro a 1440, 768 y 390 píxeles de ancho, verificadas mediante inspección visual antes/después en las capturas guardadas durante la ejecución de la tarea de cierre.
+- NFR-6: Los cambios de color conservarán la gama principal azul/pizarra actual de la aplicación, unificando únicamente los tonos equivalentes en tokens y completando el modo oscuro.
 
 ## Casos límite
 
@@ -86,17 +86,23 @@ La interfaz conserva restos de la plantilla inicial (idioma inglés, título gen
 - SI el usuario reduce el ancho hasta 320 píxeles con el menú abierto, ENTONCES EL SISTEMA mantendrá el menú usable y sin desbordamiento.
 - SI el usuario tiene movimiento reducido y se muestra un indicador de carga, ENTONCES EL SISTEMA conservará el estado de carga sin animación.
 - SI un control nativo se muestra en modo oscuro, ENTONCES EL SISTEMA evitará combinaciones de fondo y texto ilegibles.
-- SI una sección bajo el pliegue se aplaza, ENTONCES EL SISTEMA la mostrará igualmente al hacer scroll o al imprimir.
+- SI una sección bajo el pliegue se aplaza, ENTONCES EL SISTEMA la mostrará igualmente al hacer scroll o al imprimir (`@media print` forzará `content-visibility: visible`).
+- SI el usuario redimensiona la ventana de móvil (< 768 px) a escritorio (≥ 768 px) con el menú móvil abierto, ENTONCES EL SISTEMA cerrará automáticamente el menú colapsable y actualizará `aria-expanded="false"`.
+- SI el usuario pulsa `Escape` o selecciona un enlace dentro del menú móvil abierto, ENTONCES EL SISTEMA cerrará el menú y, en el caso de `Escape`, devolverá el foco al botón que lo abrió.
+- SI el usuario pulsa `Escape` en un modal con una operación de guardado en curso, ENTONCES EL SISTEMA respetará el estado de carga y bloqueará el cierre hasta que finalice.
+- SI al cerrar un modal el elemento que lo abrió ya no existe en el DOM, ENTONCES EL SISTEMA no lanzará errores y dejará el foco en el contenedor principal (`<main>` o `document.body`).
+- SI se imprime la página con modo oscuro o `prefers-reduced-motion` activo, ENTONCES EL SISTEMA aplicará fondos claros y texto legible en `@media print` sin animaciones.
+- SI un control nativo (select, date input, scrollbar) se muestra en modo oscuro en navegadores distintos a Chromium, ENTONCES EL SISTEMA declarará `color-scheme: light dark` en `:root` para mantener el contraste del sistema operativo.
 
 ## Fuera de alcance
 
-- Rediseño de marca, logotipo, tipografía corporativa o nuevos componentes visuales no existentes.
-- Sustitución completa de los emojis por un set de iconos propio; solo se exige que los decorativos queden ocultos a tecnologías de asistencia.
+- Rediseño de marca, logotipo o tipografía corporativa (el menú móvil colapsable sí forma parte del alcance).
+- Sustitución completa de los emojis por un set de iconos propio; solo se exige que los decorativos queden ocultos a tecnologías de asistencia (`aria-hidden="true"`).
 - Internacionalización a idiomas distintos del español.
 - Cambios en backend, contratos de API o base de datos.
 - Rendimiento del DOM, agrupación de marcadores y carga inicial del mapa (Spec 012).
 - Paginación y contrato de listados (Spec 013).
-- Modo oscuro de vistas que ya lo tengan resuelto, salvo la unificación de tokens.
+- Cambios de diseño en vistas que ya tienen modo oscuro (solo se unifican sus tokens).
 - Aplicación móvil nativa.
 
 ## Criterios de aceptación
@@ -114,10 +120,10 @@ _Condiciones verificables que deben cumplirse para dar la funcionalidad por term
 - [ ] NFR-1 a NFR-6 verificados y registrados; sin regresiones visuales en las capturas de referencia.
 - [ ] `npm run lint` y `npm test` en verde, incluidas pruebas de accesibilidad de los componentes modificados.
 
-## Dudas abiertas
+## Decisiones aclaradas
 
-- `[NECESITA ACLARACIÓN]` ¿Qué herramienta y umbral se usan como puerta de accesibilidad (Lighthouse, axe, revisión manual) y a partir de qué puntuación se considera aceptada?
-- `[NECESITA ACLARACIÓN]` ¿Se adopta un único breakpoint compartido en 768 píxeles o se mantienen los breakpoints actuales de 640 y 768?
-- `[NECESITA ACLARACIÓN]` ¿Se pospone definitivamente la sustitución de emojis por iconos propios o se incluye en esta iteración?
-- `[NECESITA ACLARACIÓN]` ¿La limpieza del color de acento violeta implica cambiar también el marcador temporal de ubicación seleccionada, que hoy lo usa?
-- `[NECESITA ACLARACIÓN]` ¿El aplazamiento de renderizado debe aplicarse también a las tablas largas del panel de operador o solo a Inicio y Analítica?
+- **Puerta automática de accesibilidad:** Lighthouse Accessibility ≥ 95 (o axe sin incidencias críticas ni graves) en las cinco rutas principales, complementado con revisión manual de teclado y árbol de accesibilidad.
+- **Breakpoint responsive:** Único breakpoint compartido en `768 px` para `Navbar` y ajustes de layout móvil.
+- **Iconos y emojis:** Se pospone la sustitución por iconos propios; solo se garantiza `aria-hidden="true"` en emojis decorativos.
+- **Color `--accent` violeta:** Se sustituye por el token de acento principal azul de la aplicación, incluyendo el marcador temporal de ubicación seleccionada en el mapa.
+- **`content-visibility: auto`:** Se aplica exclusivamente a secciones secundarias bajo el pliegue en `HomePage` y `AnalyticsPage` (no en tablas del panel de operador).
