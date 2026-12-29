@@ -132,7 +132,7 @@
 }
 
 .notification-item--unread:hover {
-  background-color: rgba(2, 132, 199, 0.18);
+  background-color: var(--accent-border);
 }
 
 /* Cabecera de la fila con punto azul indicador */

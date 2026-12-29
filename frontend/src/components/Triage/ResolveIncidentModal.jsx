@@ -8,6 +8,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import triageService from '../../services/triageService';
 import { getPriorityLabel } from '../Map/mapConstants';
+import { restoreFocusOrFallback } from '../../utils/dialogFocus';
 import './ResolveIncidentModal.css';
 
 /**
@@ -62,16 +63,19 @@ export default function ResolveIncidentModal({
 
   // Ciclo de vida del <dialog> nativo: apertura, bloqueo de scroll, autofoco y restauración de foco
   useEffect(() => {
-    if (!isOpen || !incident) {
+    if (!isOpen) {
       return;
     }
 
     const dialog = dialogRef.current;
+    if (!dialog) {
+      return;
+    }
     previousFocusRef.current = document.activeElement;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
-    if (dialog && !dialog.open && typeof dialog.showModal === 'function') {
+    if (!dialog.open && typeof dialog.showModal === 'function') {
       dialog.showModal();
     }
 
@@ -81,22 +85,15 @@ export default function ResolveIncidentModal({
 
     return () => {
       clearTimeout(timer);
-      if (dialog && dialog.open && typeof dialog.close === 'function') {
+      if (dialog.open && typeof dialog.close === 'function') {
         dialog.close();
       }
       document.body.style.overflow = previousOverflow;
 
-      const previousElement = previousFocusRef.current;
-      if (previousElement && previousElement.isConnected && typeof previousElement.focus === 'function') {
-        previousElement.focus({ preventScroll: true });
-      } else {
-        const fallback = document.querySelector('main') || document.body;
-        if (fallback && typeof fallback.focus === 'function') {
-          fallback.focus({ preventScroll: true });
-        }
-      }
+      restoreFocusOrFallback(previousFocusRef.current);
+      previousFocusRef.current = null;
     };
-  }, [isOpen, incident]);
+  }, [isOpen]);
 
   // Manejo de pulsación en el fondo oscuro exterior (backdrop nativo de <dialog>) para descartar el modal
   const handleBackdropClick = (e) => {
@@ -161,7 +158,6 @@ export default function ResolveIncidentModal({
       onCancel={handleCancel}
       onClick={handleBackdropClick}
     >
-      <div>
         {/* Cabecera */}
         <header className="modal-header">
           <div className="modal-header-text">
@@ -285,7 +281,6 @@ export default function ResolveIncidentModal({
             </button>
           </footer>
         </form>
-      </div>
     </dialog>
   );
 }

@@ -12,12 +12,12 @@
   /* Bordes y foco */
   --border-subtle: #e2e8f0;
   --border-strong: #64748b;
-  --focus-ring: #0284c7;
+  --focus-ring: #0369a1;
 
   /* Acento */
-  --accent-primary: #0284c7;
-  --accent-primary-hover: #0369a1;
-  --accent-soft: rgba(2, 132, 199, 0.12);
+  --accent-primary: #0369a1;
+  --accent-primary-hover: #075985;
+  --accent-soft: rgba(3, 105, 161, 0.12);
 
   /* Estados de incidencia */
   --status-open: #0369a1;
@@ -39,7 +39,7 @@
   --code-bg: #f4f3ec;
   --accent: var(--accent-primary);
   --accent-bg: var(--accent-soft);
-  --accent-border: rgba(2, 132, 199, 0.45);
+  --accent-border: rgba(3, 105, 161, 0.45);
   --shadow: var(--shadow-lg);
 
   --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
@@ -119,6 +119,22 @@
     --text-inverse: #ffffff;
     --border-subtle: #cbd5e1;
     --border-strong: #475569;
+    --accent-primary: #0369a1;
+    --accent-primary-hover: #075985;
+    --accent-soft: rgba(3, 105, 161, 0.12);
+    --accent-border: rgba(3, 105, 161, 0.45);
+    --status-open: #0369a1;
+    --status-in-progress: #b45309;
+    --status-resolved: #15803d;
+    --status-closed: #475569;
+    --status-rejected: #b91c1c;
+    --focus-ring: #0369a1;
+    --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.08);
+    --shadow-md: 0 4px 10px -2px rgba(15, 23, 42, 0.1), 0 2px 4px -2px rgba(15, 23, 42, 0.06);
+    --shadow-lg: 0 10px 20px -4px rgba(15, 23, 42, 0.12), 0 4px 6px -2px rgba(15, 23, 42, 0.06);
+    --accent-bg: var(--accent-soft);
+    --shadow: var(--shadow-lg);
+    --code-bg: #f4f3ec;
   }
 
   body,
@@ -129,13 +145,29 @@
 
   section,
   article,
-  main {
+  main,
+  div {
     content-visibility: visible !important;
   }
 }
 
 body {
   margin: 0;
+}
+
+dialog {
+  padding: 0;
+  color: var(--text-primary);
+}
+
+dialog::backdrop {
+  background-color: rgba(8, 6, 13, 0.65);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+}
+
+dialog:not([open]) {
+  display: none;
 }
 
 #root {

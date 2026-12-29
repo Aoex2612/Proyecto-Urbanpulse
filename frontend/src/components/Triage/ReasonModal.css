@@ -147,10 +147,10 @@
 }
 
 .btn-reevaluate-confirm {
-  background-color: #0284c7 !important;
-  color: #ffffff !important;
+  background-color: var(--accent-primary) !important;
+  color: var(--text-inverse) !important;
 }
 
 .btn-reevaluate-confirm:hover:not(:disabled) {
-  background-color: #0369a1 !important;
+  background-color: var(--accent-primary-hover) !important;
 }

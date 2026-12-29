@@ -56,8 +56,8 @@
 }
 
 .icon-wrap-sparkle {
-  background-color: #f5f3ff;
-  color: #7c3aed;
+  background-color: var(--accent-soft);
+  color: var(--accent-primary);
 }
 
 .analytics-kpi-icon {
@@ -208,8 +208,8 @@
   }
 
   .icon-wrap-sparkle {
-    background-color: #2e1065;
-    color: #c084fc;
+    background-color: var(--accent-soft);
+    color: var(--accent-primary);
   }
 
   .analytics-kpi-value {

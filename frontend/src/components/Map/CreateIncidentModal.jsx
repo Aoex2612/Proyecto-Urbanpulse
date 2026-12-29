@@ -13,6 +13,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import incidentService from '../../services/incidentService';
 import { INCIDENT_CATEGORIES } from './mapConstants';
 import { isGeolocationSupported, getCurrentCoordinates } from '../../utils/geolocationUtils';
+import { restoreFocusOrFallback } from '../../utils/dialogFocus';
 import logger from '../../utils/logger';
 import './Map.css';
 
@@ -248,16 +249,19 @@ export default function CreateIncidentModal({
 
   // Ciclo de vida del <dialog> nativo: apertura, bloqueo de scroll, autofoco y restauración de foco
   useEffect(() => {
-    if (!isOpen || !internalLocation) {
+    if (!isOpen) {
       return;
     }
 
     const dialog = dialogRef.current;
+    if (!dialog) {
+      return;
+    }
     previousFocusRef.current = document.activeElement;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
-    if (dialog && !dialog.open && typeof dialog.showModal === 'function') {
+    if (!dialog.open && typeof dialog.showModal === 'function') {
       dialog.showModal();
     }
 
@@ -267,21 +271,15 @@ export default function CreateIncidentModal({
 
     return () => {
       clearTimeout(timer);
-      if (dialog && dialog.open && typeof dialog.close === 'function') {
+      if (dialog.open && typeof dialog.close === 'function') {
         dialog.close();
       }
       document.body.style.overflow = previousOverflow;
 
-      const previousElement = previousFocusRef.current;
-      if (previousElement && previousElement.isConnected && typeof previousElement.focus === 'function') {
-        previousElement.focus({ preventScroll: true });
-      } else {
-        const fallback = document.querySelector('main') || document.body;
-        fallback?.focus?.({ preventScroll: true });
-      }
+      restoreFocusOrFallback(previousFocusRef.current);
       previousFocusRef.current = null;
     };
-  }, [isOpen, internalLocation]);
+  }, [isOpen]);
 
   // Si no está abierto o no existen coordenadas válidas, no renderizar nada
   if (!isOpen || !internalLocation) {
@@ -550,8 +548,7 @@ export default function CreateIncidentModal({
       onCancel={handleCancel}
       onClick={handleBackdropClick}
     >
-      <div className="create-incident-dialog-content">
-        <div className="modal-header">
+      <div className="modal-header">
           <h2 id="create-incident-modal-title" className="modal-title">
             Nueva Incidencia Urbana
           </h2>
@@ -886,7 +883,6 @@ export default function CreateIncidentModal({
             </button>
           </div>
         </form>
-      </div>
     </dialog>
   );
 }

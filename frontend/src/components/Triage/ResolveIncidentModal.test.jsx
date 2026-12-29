@@ -200,4 +200,23 @@ describe('ResolveIncidentModal', () => {
     fireEvent(dialog, new Event('cancel', { bubbles: false, cancelable: true }));
     expect(handleClose).toHaveBeenCalledTimes(2);
   });
+
+  it('cierra el modal al hacer clic en el backdrop y no al pulsar dentro del contenido', () => {
+    const handleClose = vi.fn();
+
+    render(
+      <ResolveIncidentModal
+        isOpen={true}
+        incident={mockMediumIncident}
+        onClose={handleClose}
+      />
+    );
+
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(dialog.querySelector('.modal-header'));
+    expect(handleClose).not.toHaveBeenCalled();
+
+    fireEvent.click(dialog);
+    expect(handleClose).toHaveBeenCalledTimes(1);
+  });
 });

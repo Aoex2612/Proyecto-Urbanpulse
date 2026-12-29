@@ -335,4 +335,20 @@ describe('AssignmentModal', () => {
     // Como ya está en asignaciones activas actuales, no debe preseleccionarse en las nuevas
     expect(alumbradoCheckbox).not.toBeChecked();
   });
+
+  it('cierra el modal al hacer clic en el backdrop y no al pulsar dentro del contenido', async () => {
+    const onClose = vi.fn();
+    render(
+      <AssignmentModal isOpen={true} incident={mockIncident} onClose={onClose} />
+    );
+
+    await screen.findByText('Vías Públicas');
+
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(dialog.querySelector('.assignment-modal-header'));
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.click(dialog);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });

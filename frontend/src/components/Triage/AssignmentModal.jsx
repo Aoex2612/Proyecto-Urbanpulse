@@ -8,6 +8,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import triageService from '../../services/triageService';
 import analyticsService from '../../services/analyticsService';
+import { restoreFocusOrFallback } from '../../utils/dialogFocus';
 import './AssignmentModal.css';
 
 /**
@@ -193,16 +194,19 @@ export default function AssignmentModal({
 
   // Ciclo de vida del <dialog> nativo: apertura, bloqueo de scroll, autofoco y restauración de foco
   useEffect(() => {
-    if (!isOpen || !incident) {
+    if (!isOpen) {
       return;
     }
 
     const dialog = dialogRef.current;
+    if (!dialog) {
+      return;
+    }
     previousFocusRef.current = document.activeElement;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
-    if (dialog && !dialog.open && typeof dialog.showModal === 'function') {
+    if (!dialog.open && typeof dialog.showModal === 'function') {
       dialog.showModal();
     }
 
@@ -212,22 +216,15 @@ export default function AssignmentModal({
 
     return () => {
       clearTimeout(timer);
-      if (dialog && dialog.open && typeof dialog.close === 'function') {
+      if (dialog.open && typeof dialog.close === 'function') {
         dialog.close();
       }
       document.body.style.overflow = previousOverflow;
 
-      const previousElement = previousFocusRef.current;
-      if (previousElement && previousElement.isConnected && typeof previousElement.focus === 'function') {
-        previousElement.focus({ preventScroll: true });
-      } else {
-        const fallback = document.querySelector('main') || document.body;
-        if (fallback && typeof fallback.focus === 'function') {
-          fallback.focus({ preventScroll: true });
-        }
-      }
+      restoreFocusOrFallback(previousFocusRef.current);
+      previousFocusRef.current = null;
     };
-  }, [isOpen, incident]);
+  }, [isOpen]);
 
   if (!isOpen || !incident) {
     return null;
@@ -367,7 +364,6 @@ export default function AssignmentModal({
       onCancel={handleCancel}
       onClick={handleBackdropClick}
     >
-      <div>
         {/* Cabecera */}
         <header className="assignment-modal-header">
           <div>
@@ -605,7 +601,6 @@ export default function AssignmentModal({
             </button>
           </footer>
         </form>
-      </div>
     </dialog>
   );
 }

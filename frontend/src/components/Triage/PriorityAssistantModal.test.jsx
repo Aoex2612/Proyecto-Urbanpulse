@@ -183,4 +183,18 @@ describe('PriorityAssistantModal', () => {
     fireEvent(dialog, new Event('cancel', { bubbles: false, cancelable: true }));
     expect(onClose).toHaveBeenCalledTimes(2);
   });
+
+  it('cierra el modal al hacer clic en el backdrop y no al pulsar dentro del contenido', () => {
+    const onClose = vi.fn();
+    render(
+      <PriorityAssistantModal isOpen={true} incident={mockIncident} onClose={onClose} />
+    );
+
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(dialog.querySelector('.priority-modal-header'));
+    expect(onClose).not.toHaveBeenCalled();
+
+    fireEvent.click(dialog);
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
 });

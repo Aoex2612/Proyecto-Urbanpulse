@@ -469,6 +469,41 @@ describe('OperatorPanelPage — Integración de Triaje Operativo', () => {
     expect(screen.getByText(/Muro de Comentarios — Incidencia #1/i)).toBeInTheDocument();
   });
 
+  it('renderiza cabecera y cuerpo como hijos directos del dialog de comentarios sin wrapper intermedio', async () => {
+    renderPanel();
+
+    const commentsBtn = await screen.findByRole('button', {
+      name: 'Ver y redactar comentarios de la incidencia #1',
+    });
+    fireEvent.click(commentsBtn);
+
+    const modalTitle = screen.getByText(/Muro de Comentarios — Incidencia #1/i);
+    const dialog = modalTitle.closest('dialog');
+
+    expect(dialog).not.toBeNull();
+    expect(dialog.children).toHaveLength(2);
+    expect(dialog.children[0]).toHaveClass('modal-header', 'comments-modal-header');
+    expect(dialog.children[1]).toHaveClass('comments-modal-body');
+    expect(dialog.querySelector(':scope > div')).toBe(dialog.children[1]);
+  });
+
+  it('cierra el modal de comentarios al pulsar el backdrop y no al hacer clic en la cabecera', async () => {
+    renderPanel();
+
+    const commentsBtn = await screen.findByRole('button', {
+      name: 'Ver y redactar comentarios de la incidencia #1',
+    });
+    fireEvent.click(commentsBtn);
+
+    const modalTitle = screen.getByText(/Muro de Comentarios — Incidencia #1/i);
+    const dialog = modalTitle.closest('dialog');
+    fireEvent.click(dialog.querySelector('.comments-modal-header'));
+    expect(screen.getByText(/Muro de Comentarios — Incidencia #1/i)).toBeInTheDocument();
+
+    fireEvent.click(dialog);
+    expect(screen.queryByText(/Muro de Comentarios — Incidencia #1/i)).not.toBeInTheDocument();
+  });
+
   it('para rol TECHNICIAN adapta el encabezado a Mis Asignaciones Técnicas y oculta acciones de triaje exclusivo', async () => {
     authService.getUser.mockReturnValue({
       id: 44,

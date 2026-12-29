@@ -1,8 +1,8 @@
 /* Estilos para el Gráfico Territorial SVG (TerritorialChart) */
 
 .territorial-chart-card {
-  background-color: var(--card-bg, #ffffff);
-  border: 1px solid var(--border, #e2e8f0);
+  background-color: var(--surface-raised);
+  border: 1px solid var(--border-subtle);
   border-radius: 10px;
   padding: 20px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
@@ -28,8 +28,8 @@
 
 .chart-card-meta {
   font-size: 12px;
-  color: var(--text, #64748b);
-  background-color: #f1f5f9;
+  color: var(--text-secondary);
+  background-color: var(--surface-muted);
   padding: 3px 8px;
   border-radius: 6px;
 }
@@ -48,12 +48,12 @@
 }
 
 .chart-axis-line {
-  stroke: #cbd5e1;
+  stroke: var(--border-subtle);
   stroke-width: 1;
 }
 
 .chart-grid-line {
-  stroke: #f1f5f9;
+  stroke: var(--border-subtle);
   stroke-width: 1;
   stroke-dasharray: 3 3;
 }
@@ -64,35 +64,35 @@
 }
 
 .chart-bar-row:focus-visible rect.chart-bar-track {
-  stroke: #0284c7;
+  stroke: var(--focus-ring);
   stroke-width: 1.5;
 }
 
 .chart-axis-label {
   font-size: 12px;
   font-weight: 500;
-  fill: #334155;
+  fill: var(--text-secondary);
   font-family: inherit;
 }
 
 .chart-bar-track {
-  fill: #f1f5f9;
+  fill: var(--surface-muted);
 }
 
 .chart-bar-fill {
-  fill: #0284c7;
+  fill: var(--accent-primary);
   transition: width 0.3s ease, fill 0.15s ease;
 }
 
 .chart-bar-row:hover .chart-bar-fill,
 .chart-bar-row.is-active .chart-bar-fill {
-  fill: #0369a1;
+  fill: var(--accent-primary-hover);
 }
 
 .chart-bar-value {
   font-size: 12px;
   font-weight: 600;
-  fill: #0f172a;
+  fill: var(--text-primary);
   font-family: inherit;
 }
 
@@ -145,46 +145,46 @@
 /* Modo oscuro */
 @media (prefers-color-scheme: dark) {
   .territorial-chart-card {
-    background-color: #1e2028;
-    border-color: #2e303a;
+    background-color: var(--surface-raised);
+    border-color: var(--border-subtle);
   }
 
   .chart-card-title {
-    color: #f8fafc;
+    color: var(--text-primary);
   }
 
   .chart-card-meta {
-    background-color: #2b2d39;
-    color: #94a3b8;
+    background-color: var(--surface-muted);
+    color: var(--text-secondary);
   }
 
   .chart-axis-line {
-    stroke: #3b3d4a;
+    stroke: var(--border-subtle);
   }
 
   .chart-grid-line {
-    stroke: #2e303a;
+    stroke: var(--border-subtle);
   }
 
   .chart-axis-label {
-    fill: #cbd5e1;
+    fill: var(--text-secondary);
   }
 
   .chart-bar-track {
-    fill: #272834;
+    fill: var(--surface-muted);
   }
 
   .chart-bar-fill {
-    fill: #38bdf8;
+    fill: var(--accent-primary);
   }
 
   .chart-bar-row:hover .chart-bar-fill,
   .chart-bar-row.is-active .chart-bar-fill {
-    fill: #7dd3fc;
+    fill: var(--accent-primary-hover);
   }
 
   .chart-bar-value {
-    fill: #f8fafc;
+    fill: var(--text-primary);
   }
 
   .chart-tooltip-panel {

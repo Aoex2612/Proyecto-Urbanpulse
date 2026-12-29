@@ -11,6 +11,7 @@ import authService from '../services/authService';
 import incidentService from '../services/incidentService';
 import triageService from '../services/triageService';
 import { formatDateTime } from '../utils/dateUtils';
+import { restoreFocusOrFallback } from '../utils/dialogFocus';
 import logger from '../utils/logger';
 import { getStatusLabel, getPriorityLabel } from '../components/Map/mapConstants';
 import {
@@ -507,18 +508,27 @@ export default function OperatorPanelPage() {
     return incident.assignments.filter((a) => a.isActive !== false);
   };
 
+  /**
+   * Indica si el dialogo de comentarios se encuentra abierto.
+   * @type {boolean}
+   */
+  const isCommentsModalOpen = Boolean(commentsModalIncident);
+
   // Ciclo de vida del <dialog> nativo de comentarios: apertura, bloqueo de scroll, autofoco y restauración de foco
   useEffect(() => {
-    if (!commentsModalIncident) {
+    if (!isCommentsModalOpen) {
       return;
     }
 
     const dialog = commentsDialogRef.current;
+    if (!dialog) {
+      return;
+    }
     commentsPreviousFocusRef.current = document.activeElement;
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
 
-    if (dialog && !dialog.open && typeof dialog.showModal === 'function') {
+    if (!dialog.open && typeof dialog.showModal === 'function') {
       dialog.showModal();
     }
 
@@ -528,22 +538,15 @@ export default function OperatorPanelPage() {
 
     return () => {
       clearTimeout(timer);
-      if (dialog && dialog.open && typeof dialog.close === 'function') {
+      if (dialog.open && typeof dialog.close === 'function') {
         dialog.close();
       }
       document.body.style.overflow = previousOverflow;
 
-      const previousElement = commentsPreviousFocusRef.current;
-      if (previousElement && previousElement.isConnected && typeof previousElement.focus === 'function') {
-        previousElement.focus({ preventScroll: true });
-      } else {
-        const fallback = document.querySelector('main') || document.body;
-        if (fallback && typeof fallback.focus === 'function') {
-          fallback.focus({ preventScroll: true });
-        }
-      }
+      restoreFocusOrFallback(commentsPreviousFocusRef.current);
+      commentsPreviousFocusRef.current = null;
     };
-  }, [commentsModalIncident]);
+  }, [isCommentsModalOpen]);
 
   // El servidor aplica los filtros y solo devuelve la pagina solicitada (RF-13 y RF-14).
 
@@ -724,7 +727,7 @@ export default function OperatorPanelPage() {
           ) : incidents.length === 0 ? (
             <div style={{ padding: '32px', textAlign: 'center', color: '#6b7280' }}>
               <p>{isTechnician ? 'No tienes incidencias asignadas en este momento.' : 'No hay incidencias registradas en la base de datos en este momento.'}</p>
-              <Link to="/map" style={{ color: '#0284c7', textDecoration: 'underline' }}>
+              <Link to="/map" style={{ color: 'var(--accent-primary)', textDecoration: 'underline' }}>
                 Ir al mapa para registrar una nueva incidencia
               </Link>
             </div>
@@ -1083,34 +1086,32 @@ export default function OperatorPanelPage() {
             }
           }}
         >
-          <div>
-            <header className="modal-header comments-modal-header">
-              <div>
-                <h3 id="comments-modal-title" className="modal-title">
-                  Muro de Comentarios — Incidencia #{commentsModalIncident.id}
-                </h3>
-                <p className="modal-subtitle">
-                  {commentsModalIncident.title} &bull; Estado: {getStatusLabel(commentsModalIncident.status)}
-                </p>
-              </div>
-              <button
-                ref={commentsCloseBtnRef}
-                type="button"
-                className="modal-close-btn"
-                onClick={() => setCommentsModalIncident(null)}
-                aria-label="Cerrar muro de comentarios"
-              >
-                &times;
-              </button>
-            </header>
-            <div className="comments-modal-body">
-              <IncidentCommentsSection
-                incidentId={commentsModalIncident.id}
-                incidentStatus={commentsModalIncident.status}
-                isClosedOrRejected={['CLOSED', 'REJECTED'].includes(commentsModalIncident.status)}
-                currentUser={user}
-              />
+          <header className="modal-header comments-modal-header">
+            <div>
+              <h3 id="comments-modal-title" className="modal-title">
+                Muro de Comentarios — Incidencia #{commentsModalIncident.id}
+              </h3>
+              <p className="modal-subtitle">
+                {commentsModalIncident.title} &bull; Estado: {getStatusLabel(commentsModalIncident.status)}
+              </p>
             </div>
+            <button
+              ref={commentsCloseBtnRef}
+              type="button"
+              className="modal-close-btn"
+              onClick={() => setCommentsModalIncident(null)}
+              aria-label="Cerrar muro de comentarios"
+            >
+              &times;
+            </button>
+          </header>
+          <div className="comments-modal-body">
+            <IncidentCommentsSection
+              incidentId={commentsModalIncident.id}
+              incidentStatus={commentsModalIncident.status}
+              isClosedOrRejected={['CLOSED', 'REJECTED'].includes(commentsModalIncident.status)}
+              currentUser={user}
+            />
           </div>
         </dialog>
       )}

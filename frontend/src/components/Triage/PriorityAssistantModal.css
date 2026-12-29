@@ -105,7 +105,7 @@
 .priority-checkbox {
   width: 18px;
   height: 18px;
-  accent-color: #0284c7;
+  accent-color: var(--accent-primary);
   cursor: pointer;
 }
 
@@ -125,8 +125,8 @@
 
 .priority-select:focus,
 .priority-textarea:focus {
-  border-color: #0284c7;
-  box-shadow: 0 0 0 3px rgba(2, 132, 199, 0.15);
+  border-color: var(--accent-primary);
+  box-shadow: 0 0 0 3px var(--accent-soft);
 }
 
 .priority-textarea {
@@ -140,8 +140,8 @@
   justify-content: center;
   gap: 8px;
   padding: 10px 16px;
-  background-color: #0284c7;
-  color: #ffffff;
+  background-color: var(--accent-primary);
+  color: var(--text-inverse);
   border: none;
   border-radius: 8px;
   font-size: 14px;
@@ -151,7 +151,7 @@
 }
 
 .priority-calc-btn:hover:not(:disabled) {
-  background-color: #0369a1;
+  background-color: var(--accent-primary-hover);
 }
 
 .priority-calc-btn:disabled {
@@ -162,8 +162,8 @@
 /* Caja de sugerencia */
 .priority-suggestion-card {
   padding: 16px;
-  background-color: rgba(2, 132, 199, 0.06);
-  border: 1px solid rgba(2, 132, 199, 0.25);
+  background-color: var(--accent-soft);
+  border: 1px solid var(--accent-border);
   border-radius: 10px;
   display: flex;
   flex-direction: column;
@@ -179,7 +179,7 @@
 .priority-suggestion-label {
   font-size: 13px;
   font-weight: 600;
-  color: #0369a1;
+  color: var(--accent-primary);
 }
 
 .priority-badge-lg {

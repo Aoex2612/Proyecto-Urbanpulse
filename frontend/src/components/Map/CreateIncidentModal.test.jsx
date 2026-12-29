@@ -416,4 +416,57 @@ describe('CreateIncidentModal', () => {
       expect(screen.getAllByText(/Resolviendo dirección.../i).length).toBeGreaterThanOrEqual(1)
     })
   })
+
+  it('cierra el modal al hacer clic en el backdrop y no al pulsar dentro del contenido', async () => {
+    const handleClose = vi.fn()
+
+    render(
+      <CreateIncidentModal
+        isOpen={true}
+        selectedLocation={mockLocation}
+        onClose={handleClose}
+      />
+    )
+
+    await waitFor(() => {
+      expect(incidentService.reverseGeocode).toHaveBeenCalled()
+    })
+
+    const dialog = screen.getByRole('dialog')
+    fireEvent.click(dialog.querySelector('.modal-header'))
+    expect(handleClose).not.toHaveBeenCalled()
+
+    fireEvent.click(dialog)
+    expect(handleClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('restaura el foco al elemento previo al cerrar el modal', async () => {
+    const trigger = document.createElement('button')
+    trigger.textContent = 'Abrir incidencia'
+    document.body.appendChild(trigger)
+    trigger.focus()
+
+    const { rerender } = render(
+      <CreateIncidentModal
+        isOpen={true}
+        selectedLocation={mockLocation}
+        onClose={vi.fn()}
+      />
+    )
+
+    await waitFor(() => {
+      expect(document.activeElement).toBe(document.getElementById('incident-title'))
+    })
+
+    rerender(
+      <CreateIncidentModal
+        isOpen={false}
+        selectedLocation={mockLocation}
+        onClose={vi.fn()}
+      />
+    )
+
+    expect(document.activeElement).toBe(trigger)
+    trigger.remove()
+  })
 })

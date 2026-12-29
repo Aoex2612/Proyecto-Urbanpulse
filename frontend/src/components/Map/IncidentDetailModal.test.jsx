@@ -340,4 +340,28 @@ describe('IncidentDetailModal', () => {
     expect(screen.getByText('Otro Ciudadano')).toBeInTheDocument()
     expect(incidentService.getIncidentReports).toHaveBeenCalledWith(42, { page: 0, size: 5 })
   })
+
+  it('cierra el modal al hacer clic en el backdrop y no al pulsar dentro del contenido', async () => {
+    const handleClose = vi.fn()
+
+    render(
+      <IncidentDetailModal
+        isOpen={true}
+        incident={mockIncident}
+        currentUser={{ role: 'CITIZEN' }}
+        onClose={handleClose}
+      />
+    )
+
+    await waitFor(() => {
+      expect(incidentService.getIncidentAttachments).toHaveBeenCalled()
+    })
+
+    const dialog = screen.getByRole('dialog')
+    fireEvent.click(dialog.querySelector('.modal-header'))
+    expect(handleClose).not.toHaveBeenCalled()
+
+    fireEvent.click(dialog)
+    expect(handleClose).toHaveBeenCalledTimes(1)
+  })
 })

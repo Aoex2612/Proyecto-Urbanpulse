@@ -148,20 +148,20 @@
 }
 
 .department-card-label:hover {
-  border-color: #0284c7;
-  background-color: rgba(2, 132, 199, 0.03);
+  border-color: var(--accent-primary);
+  background-color: var(--accent-soft);
 }
 
 .department-card-label.selected {
-  border-color: #0284c7;
-  background-color: rgba(2, 132, 199, 0.08);
+  border-color: var(--accent-primary);
+  background-color: var(--accent-soft);
 }
 
 .department-checkbox {
   margin-top: 3px;
   width: 18px;
   height: 18px;
-  accent-color: #0284c7;
+  accent-color: var(--accent-primary);
   cursor: pointer;
 }
 
@@ -203,7 +203,7 @@
 .department-tech-group-title {
   font-size: 13px;
   font-weight: 600;
-  color: #0369a1;
+  color: var(--accent-primary);
   text-transform: uppercase;
   letter-spacing: 0.04em;
   margin: 0;
@@ -230,24 +230,24 @@
 }
 
 .technician-chip-label:hover {
-  border-color: #0284c7;
+  border-color: var(--accent-primary);
 }
 
 .technician-chip-label.selected {
-  background-color: #0284c7;
-  color: #ffffff;
-  border-color: #0284c7;
+  background-color: var(--accent-primary);
+  color: var(--text-inverse);
+  border-color: var(--accent-primary);
 }
 
 .technician-checkbox {
   width: 14px;
   height: 14px;
-  accent-color: #0284c7;
+  accent-color: var(--accent-primary);
   cursor: pointer;
 }
 
 .technician-chip-label.selected .technician-checkbox {
-  accent-color: #ffffff;
+  accent-color: var(--text-inverse);
 }
 
 .technicians-loading,

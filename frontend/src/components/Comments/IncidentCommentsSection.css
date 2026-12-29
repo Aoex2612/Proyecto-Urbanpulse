@@ -249,8 +249,8 @@
 
 .btn-save-comment {
   padding: 0.35rem 0.75rem;
-  background-color: #0284c7;
-  color: #ffffff;
+  background-color: var(--accent-primary);
+  color: var(--text-inverse);
   border: none;
   border-radius: 4px;
   font-size: 0.85rem;
@@ -260,7 +260,7 @@
 }
 
 .btn-save-comment:hover:not(:disabled) {
-  background-color: #0369a1;
+  background-color: var(--accent-primary-hover);
 }
 
 .btn-save-comment:disabled {
@@ -307,8 +307,8 @@
 }
 
 .btn-edit-comment:hover {
-  color: #0284c7;
-  background-color: #f1f5f9;
+  color: var(--accent-primary);
+  background-color: var(--surface-muted);
 }
 
 /* Banner de incidencia cerrada / rechazada */
@@ -385,7 +385,7 @@
   width: 1rem;
   height: 1rem;
   cursor: pointer;
-  accent-color: #0284c7;
+  accent-color: var(--accent-primary);
 }
 
 .visibility-switch-text {
@@ -405,8 +405,8 @@
 
 .btn-submit-comment {
   padding: 0.5rem 1rem;
-  background-color: #0284c7;
-  color: #ffffff;
+  background-color: var(--accent-primary);
+  color: var(--text-inverse);
   border: none;
   border-radius: 6px;
   font-size: 0.9rem;
@@ -416,7 +416,7 @@
 }
 
 .btn-submit-comment:hover:not(:disabled) {
-  background-color: #0369a1;
+  background-color: var(--accent-primary-hover);
 }
 
 .btn-submit-comment:disabled {
@@ -435,7 +435,7 @@
 .citizen-notice-text {
   margin: 0;
   font-size: 0.85rem;
-  color: #0369a1;
+  color: var(--accent-primary);
 }
 
 .sr-only {

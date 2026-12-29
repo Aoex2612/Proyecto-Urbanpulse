@@ -136,4 +136,58 @@ describe('ReasonModal', () => {
     fireEvent(dialog, new Event('cancel', { bubbles: false, cancelable: true }));
     expect(handleClose).toHaveBeenCalled();
   });
+
+  it('cierra el modal al hacer clic en el backdrop y no al pulsar dentro del contenido', () => {
+    const handleClose = vi.fn();
+
+    render(
+      <ReasonModal
+        isOpen={true}
+        onClose={handleClose}
+        onSubmit={vi.fn()}
+        actionType="REJECT"
+        incident={dummyIncident}
+      />
+    );
+
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(dialog.querySelector('.reason-modal-header'));
+    expect(handleClose).not.toHaveBeenCalled();
+
+    fireEvent.click(dialog);
+    expect(handleClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('enfoca main como respaldo si el elemento previo ya no esta conectado al cerrar', () => {
+    const trigger = document.createElement('button');
+    const main = document.createElement('main');
+    document.body.append(main, trigger);
+    trigger.focus();
+
+    const { rerender } = render(
+      <ReasonModal
+        isOpen={true}
+        onClose={vi.fn()}
+        onSubmit={vi.fn()}
+        actionType="REJECT"
+        incident={dummyIncident}
+      />
+    );
+
+    trigger.remove();
+
+    rerender(
+      <ReasonModal
+        isOpen={false}
+        onClose={vi.fn()}
+        onSubmit={vi.fn()}
+        actionType="REJECT"
+        incident={dummyIncident}
+      />
+    );
+
+    expect(main).toHaveAttribute('tabindex', '-1');
+    expect(document.activeElement).toBe(main);
+    main.remove();
+  });
 });
