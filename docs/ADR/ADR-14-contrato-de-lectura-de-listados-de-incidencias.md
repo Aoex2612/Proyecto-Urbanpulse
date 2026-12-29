@@ -1,8 +1,8 @@
-# ADR-12: Contrato de lectura aditivo para listados de incidencias
+# ADR-14: Contrato de lectura aditivo para listados de incidencias
 
-* Estado: propuesto
+* Estado: aceptado
 * Fecha: 2026-11-26
-* Decisiones relacionadas: ADR-03 (desacoplamiento DTOs/mappers), ADR-10 (identificadores públicos UUID y versionado API v2), ADR-11 (agrupación de marcadores), Spec 013 (lectura paginada y respuesta ligera de incidencias)
+* Decisiones relacionadas: ADR-03 (desacoplamiento DTOs/mappers), ADR-12 (identificadores públicos UUID y versionado API v2), ADR-13 (agrupación de marcadores), Spec 013 (lectura paginada y respuesta ligera de incidencias)
 
 ## Contexto
 

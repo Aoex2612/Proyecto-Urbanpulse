@@ -1,6 +1,6 @@
 # ADR-12: Adopcion de Identificadores Publicos UUID v4 y Versionado de API v2
 
-* Estado: Propuesto
+* Estado: Aceptado
 * Fecha: 2026-11-09
 
 ## Contexto

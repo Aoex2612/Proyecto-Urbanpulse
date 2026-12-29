@@ -3,7 +3,7 @@
 ## 1. Resumen de la validación y veredicto
 **Veredicto:** **APROBADA ✅**
 
-La implementación de la Feature 019 cumple con todos los requisitos funcionales (`RF-1` a `RF-10`), requisitos no funcionales, casos límite y criterios de aceptación de [spec.md](../../features/019-microservicio-datos-externos-aemet-emt/spec.md), así como con la arquitectura definida en [ADR-15](../ADR/ADR-15-microservicio-datos-externos-aemet-emt.md) y el issue #103 (microservicio independiente con MongoDB y tareas programadas).
+La implementación de la Feature 019 cumple con todos los requisitos funcionales (`RF-1` a `RF-10`), requisitos no funcionales, casos límite y criterios de aceptación de [spec.md](../../features/019-microservicio-datos-externos-aemet-emt/spec.md), así como con la arquitectura definida en [ADR-17](../ADR/ADR-17-microservicio-datos-externos-aemet-emt.md) y el issue #103 (microservicio independiente con MongoDB y tareas programadas).
 
 - **`external-data-service`:** 48 tests ejecutados, 0 fallos, 0 errores, 0 omitidos (con MongoDB levantado).
 - **`Backend`:** 794 tests ejecutados, 0 fallos, 0 errores, 0 omitidos (con PostgreSQL levantado).

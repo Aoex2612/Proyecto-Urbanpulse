@@ -41,8 +41,8 @@ Separar en el backend (Spring Boot + PostgreSQL) y en el frontend (React) el **R
 
 ## Decisiones
 
-- **Separación en dos entidades (`Incident` y `CitizenReport`)** — Documentado en [ADR-020](../../docs/ADR/ADR-020-unificacion-reportes-ciudadanos.md). Se descartó usar autorreferencia en una sola tabla para no mezclar ciclo de vida operativo con evidencias individuales y facilitar el aislamiento de privacidad.
-- **Unificación automática optimista con revisión posterior del operador** — Reduce la fricción en el alta ciudadana y conserva todas las evidencias desde el primer momento, permitiendo al operador confirmar o corregir falsos positivos. La exclusión mutua en base de datos está documentada en [ADR-021](../../docs/ADR/ADR-021-exclusion-mutua-unificacion-reportes.md).
+- **Separación en dos entidades (`Incident` y `CitizenReport`)** — Documentado en [ADR-18](../../docs/ADR/ADR-18-unificacion-reportes-ciudadanos.md). Se descartó usar autorreferencia en una sola tabla para no mezclar ciclo de vida operativo con evidencias individuales y facilitar el aislamiento de privacidad.
+- **Unificación automática optimista con revisión posterior del operador** — Reduce la fricción en el alta ciudadana y conserva todas las evidencias desde el primer momento, permitiendo al operador confirmar o corregir falsos positivos. La exclusión mutua en base de datos está documentada en [ADR-19](../../docs/ADR/ADR-19-exclusion-mutua-unificacion-reportes.md).
 - **Exclusión de incidencias resueltas, cerradas o rechazadas en la unificación** — Garantiza que una reincidencia o un rechazo erróneo genere una nueva incidencia normalizada trazable.
 
 ## Riesgos

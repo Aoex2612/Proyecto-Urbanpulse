@@ -7,7 +7,7 @@
 
 ## Veredicto
 
-**Validación superada.** La implementación cumple los criterios funcionales y no funcionales de la especificación. El último bloqueo — RF-2/NFR-3 en la ruta filtrada del mapa — quedó resuelto ampliando `GET /api/v2/incidents/map` con los filtros de `/search` y devolviendo siempre el DTO ligero (ADR-14), sin modificar el contrato retrocompatible de ADR-12.
+**Validación superada.** La implementación cumple los criterios funcionales y no funcionales de la especificación. El último bloqueo — RF-2/NFR-3 en la ruta filtrada del mapa — quedó resuelto ampliando `GET /api/v2/incidents/map` con los filtros de `/search` y devolviendo siempre el DTO ligero (ADR-16), sin modificar el contrato retrocompatible de ADR-14.
 
 - **RF:** 17/18 verificados (94,4 %); RF-17 no aplica por decisión de la spec (`PAGE_SIZE = 10`, umbral de 50 filas no alcanzado). Cero requisitos fallidos.
 - **NFR:** 6/6 cumplidos.
@@ -95,8 +95,8 @@ Generado por `npm run test:coverage` en `frontend/coverage/index.html`.
 
 ## Referencias
 
-- `docs/013-listados-paginados/repare.md` — historial de validaciones y reparaciones (ADR-13 y ADR-14).
-- `docs/ADR/ADR-12-contrato-de-lectura-de-listados-de-incidencias.md`
-- `docs/ADR/ADR-13-representacion-compacta-del-mapa-y-carga-por-lote-de-ciudadanos.md`
-- `docs/ADR/ADR-14-filtrado-del-mapa-sobre-el-contrato-ligero.md`
+- `docs/013-listados-paginados/repare.md` — historial de validaciones y reparaciones (ADR-15 y ADR-16).
+- `docs/ADR/ADR-14-contrato-de-lectura-de-listados-de-incidencias.md`
+- `docs/ADR/ADR-15-representacion-compacta-del-mapa-y-carga-por-lote-de-ciudadanos.md`
+- `docs/ADR/ADR-16-filtrado-del-mapa-sobre-el-contrato-ligero.md`
 - `docs/rendimiento/experimento-4-baseline-frontend.md` §9.5 — medición final de payload, latencia y consultas SQL.

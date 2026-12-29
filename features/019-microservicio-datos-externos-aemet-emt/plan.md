@@ -1,6 +1,6 @@
 # 019 — Microservicio de Datos Externos (AEMET y EMT) — Plan
 
-_Cómo se implementa lo descrito en `spec.md`. Respeta la `constitution/` y se sustenta en [ADR-15](../../docs/ADR/ADR-15-microservicio-datos-externos-aemet-emt.md)._
+_Cómo se implementa lo descrito en `spec.md`. Respeta la `constitution/` y se sustenta en [ADR-17](../../docs/ADR/ADR-17-microservicio-datos-externos-aemet-emt.md)._
 
 ## Enfoque
 
@@ -101,7 +101,7 @@ Se crea un microservicio Spring Boot independiente (`external-data-service/`) co
 
 ## Decisiones
 
-- **Microservicio con base de datos propia en lugar de tablas en el Backend** — aísla fallos y despliegues; se descarta compartir el esquema de incidencias para no acoplar ciclos de vida. Registrado en ADR-15.
+- **Microservicio con base de datos propia en lugar de tablas en el Backend** — aísla fallos y despliegues; se descarta compartir el esquema de incidencias para no acoplar ciclos de vida. Registrado en ADR-17.
 - **REST/JSON con timeout y Circuit Breaker en lugar de mensajería** — encaja con el stack y evita introducir Kafka/RabbitMQ; se descarta el broker por complejidad operativa no justificada.
 - **`@Scheduled` en lugar de Quartz** — suficiente para una instancia y sin dependencias nuevas; se documenta el límite de escalado horizontal.
 - **Frescura evaluada en lectura en lugar de borrado programado** — conserva histórico reciente y garantiza que un fallo de ingesta nunca sirva EMT obsoleto; el borrado de llegadas antiguas solo limita el crecimiento.

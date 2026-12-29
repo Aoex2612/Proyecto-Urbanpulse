@@ -3,7 +3,7 @@
 - **Fecha de validación:** 2026-12-16
 - **Rama:** `feature/012-mapa-rendimiento`
 - **Issue / Tarjeta:** Issue #60 (`[Perf]: Mejora visual y de optimización del Frontend`) / Trello *Refactor 03: Mejora del frontEnd*
-- **Documentos de referencia:** `features/012-mapa-rendimiento/spec.md`, `plan.md`, `tasks.md`, `docs/ADR/ADR-11-agrupacion-de-marcadores-en-el-mapa.md`, `docs/rendimiento/experimento-4-baseline-frontend.md`
+- **Documentos de referencia:** `features/012-mapa-rendimiento/spec.md`, `plan.md`, `tasks.md`, `docs/ADR/ADR-13-agrupacion-de-marcadores-en-el-mapa.md`, `docs/rendimiento/experimento-4-baseline-frontend.md`
 
 ---
 
@@ -35,7 +35,7 @@ La feature `012-mapa-rendimiento` implementa agrupación geográfica en servidor
 | **RF-8** | Al pulsar una agrupación, amplía el mapa al área geográfica de sus incidencias (`fitBounds` / `flyTo` en área cero) | `IncidentsMap.test.jsx`, prueba navegador (`73 → 271`, `11 → 30`) | ✅ Cumplido |
 | **RF-9** | Envía filtros avanzados y filtro temporal rápido (intersección y rango invertido) al servidor respetando RBAC | `dateUtils.test.js`, `incidentService.test.js`, `MapPage.test.jsx`, `IncidentMapClustersServiceTest` | ✅ Cumplido |
 | **RF-10** | Cancela peticiones anteriores en vuelo al cambiar viewport, zoom o filtros sin mostrar error | `incidentService.test.js`, `MapPage.test.jsx` | ✅ Cumplido |
-| **RF-11** | Omite PII (`citizenEmail`) y colecciones pesadas en respuestas de agrupaciones y marcadores | `IncidentMapClusterMapperV2Test`, `IncidentControllerV2Test`, `MapPage.test.jsx` (ADR-14) | ✅ Cumplido |
+| **RF-11** | Omite PII (`citizenEmail`) y colecciones pesadas en respuestas de agrupaciones y marcadores | `IncidentMapClusterMapperV2Test`, `IncidentControllerV2Test`, `MapPage.test.jsx` (ADR-16) | ✅ Cumplido |
 | **RF-12** | Rechaza coordenadas faltantes/inválidas o `zoom` fuera de `[0, 22]` con HTTP 400 (y 401 sin sesión) | `IncidentMapClustersServiceTest`, `IncidentControllerV2Test` | ✅ Cumplido |
 | **RF-13** | Reutiliza una única instancia de icono `L.divIcon` por estado/color entre marcadores y renders | `leafletIcons.test.js` | ✅ Cumplido |
 | **RF-14** | Memoiza las colecciones representables de incidencias y agrupaciones si no cambian los datos | `mapClusterUtils.test.js`, `IncidentsMap.test.jsx` | ✅ Cumplido |

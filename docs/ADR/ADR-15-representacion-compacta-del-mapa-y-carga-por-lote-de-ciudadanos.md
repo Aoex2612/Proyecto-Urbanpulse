@@ -1,8 +1,8 @@
-# ADR-13: Representación compacta del mapa y carga por lote de ciudadanos
+# ADR-15: Representación compacta del mapa y carga por lote de ciudadanos
 
 * Estado: aceptado
 * Fecha: 2026-11-28
-* Decisiones relacionadas: ADR-03 (desacoplamiento DTOs/mappers), ADR-12 (contrato de lectura aditivo), Spec 013 (lectura paginada y respuesta ligera de incidencias)
+* Decisiones relacionadas: ADR-03 (desacoplamiento DTOs/mappers), ADR-14 (contrato de lectura aditivo), Spec 013 (lectura paginada y respuesta ligera de incidencias)
 
 ## Contexto
 

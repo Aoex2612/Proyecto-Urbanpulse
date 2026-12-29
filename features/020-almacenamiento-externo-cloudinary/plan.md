@@ -56,7 +56,7 @@ Se sustituye la escritura de archivos en disco local (`uploads/`) por un servici
 
 ## Decisiones
 
-- **ADR-022 — Externalizar el almacenamiento de imágenes en Cloudinary con resiliencia dedicada** ([ADR-022-almacenamiento-externo-cloudinary.md](file:///home/alejandro/Documentos/ETSII/4%20curso/Desarrollo%20Software%20en%20Plataformas%20en%20la%20Nube/Proyecto-Urbanpulse/docs/ADR/ADR-022-almacenamiento-externo-cloudinary.md)): se elige el SDK oficial de Cloudinary en el backend frente a AWS S3/MinIO (mayor complejidad de setup) y subida directa desde navegador (pierde centralización de validaciones y JWT).
+- **ADR-21 — Externalizar el almacenamiento de imágenes en Cloudinary con resiliencia dedicada** ([ADR-21-almacenamiento-externo-cloudinary.md](../../docs/ADR/ADR-21-almacenamiento-externo-cloudinary.md)): se elige el SDK oficial de Cloudinary en el backend frente a AWS S3/MinIO (mayor complejidad de setup) y subida directa desde navegador (pierde centralización de validaciones y JWT).
 - **Columna separada `cloudinary_public_id` en `attachments`:** se evita colisionar con `public_id` (UUID público de UrbanPulse definido en `ADR-12`).
 - **Instancia independiente de `CircuitBreaker`:** se reutiliza la clase `org.bulbaseros.service.resilience.CircuitBreaker` ya existente en el repo con su propio bean para aislar fallos de Cloudinary respecto a los servicios de contexto externo.
 - **Arranque sin credenciales con degradación `503`:** evita romper CI, tests unitarios y entornos locales sin `.env` de Cloudinary.

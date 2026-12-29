@@ -2,7 +2,7 @@
 
 ## Objetivo
 
-Permitir que el listado principal de incidencias devuelva una página acotada cuando se envían `page`/`size`, manteniendo el contrato histórico (lista completa sin límite) cuando no se envían parámetros (RF-6 a RF-9, RNF-4 y RNF-6, ADR-12).
+Permitir que el listado principal de incidencias devuelva una página acotada cuando se envían `page`/`size`, manteniendo el contrato histórico (lista completa sin límite) cuando no se envían parámetros (RF-6 a RF-9, RNF-4 y RNF-6, ADR-14).
 
 ## Archivos modificados
 
@@ -16,7 +16,7 @@ Permitir que el listado principal de incidencias devuelva una página acotada cu
 
 ## Decisiones
 
-- La paginación es **aditiva**: si no se envía ningún parámetro no se acota la respuesta, preservando la retrocompatibilidad estricta acordada en D1/ADR-12.
+- La paginación es **aditiva**: si no se envía ningún parámetro no se acota la respuesta, preservando la retrocompatibilidad estricta acordada en D1/ADR-14.
 - Si se envía solo `page`, `size` por defecto es 10; si se envía solo `size`, `page` por defecto es 0. Así se evita una página por defecto de tamaño descontrolado.
 - `size` se limita a 100 para impedir respuestas desproporcionadas; valores fuera de rango se rechazan con 400 antes de consultar la BD.
 - Se usa `ResponseStatusException` para que el `@ControllerAdvice` existente produzca el `ErrorResponse` estructurado (`status`, `error`, `message`, `path`).

@@ -2,7 +2,7 @@
 
 ## Objetivo
 
-Añadir `page`/`size` opcionales a la búsqueda multicriterio, devolviendo el mismo contrato de paginación que el listado principal sin romper el comportamiento histórico sin parámetros (RF-10, RF-11, RNF-4 y RNF-6, ADR-12).
+Añadir `page`/`size` opcionales a la búsqueda multicriterio, devolviendo el mismo contrato de paginación que el listado principal sin romper el comportamiento histórico sin parámetros (RF-10, RF-11, RNF-4 y RNF-6, ADR-14).
 
 ## Archivos modificados
 
@@ -15,7 +15,7 @@ Añadir `page`/`size` opcionales a la búsqueda multicriterio, devolviendo el mi
 
 ## Decisiones
 
-- La paginación es aditiva: si no se envían `page` ni `size`, la respuesta sigue siendo la lista completa, igual que en la tarea 04 (D1/ADR-12).
+- La paginación es aditiva: si no se envían `page` ni `size`, la respuesta sigue siendo la lista completa, igual que en la tarea 04 (D1/ADR-14).
 - Se reutiliza `buildStablePageable` en lugar de duplicar la validación, garantizando que `/incidents` y `/incidents/search` tengan exactamente los mismos límites y orden.
 - El caso C-4 (UUID de departamento inexistente) en modalidad paginada devuelve `content` vacío con los metadatos de la petición (`page`, `size`) en lugar de una lista vacía, manteniendo la forma del contrato.
 - La resolución de departamento se extrajo a un helper para que la búsqueda completa y la paginada no puedan divergir en las reglas de acceso.

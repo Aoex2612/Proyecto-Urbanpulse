@@ -1,204 +1,264 @@
-# DD-013 — Diseño preliminar de los requisitos de finalización de UrbanPulse
+# DD-013 — Evolución arquitectónica y requisitos de finalización de UrbanPulse (versión final)
 
 | Metadato | Valor |
 |---|---|
-| Estado | Borrador (versión preliminar para revisión) |
+| Estado | Final — documento de referencia de la arquitectura de la release `1.0.0` |
 | Autoría | Equipo UrbanPulse (Bulbaseros) |
-| Fecha / última revisión | 2026-12-02 |
-| Iteración | Requisitos de finalización |
+| Fecha / última revisión | 2026-12-29 |
+| Iteración | Cierre arquitectónico y requisitos de finalización |
 | Revisores | Cliente / Profesorado y equipo UrbanPulse |
-| Enlaces | [Arquitectura actual](../architecture.md), [ADR-12 (UUID v2)](../ADR/ADR-12-identificadores-publicos-uuid-y-versionado-api-v2.md), [PR #98 (Paginación y mapa ligero)](https://github.com/Aoex2612/Proyecto-Urbanpulse/pull/98) |
+| Enlaces | [Arquitectura](../architecture.md), [Índice de ADR](../ADR/README.md), [ADR-13](../ADR/ADR-13-agrupacion-de-marcadores-en-el-mapa.md), [ADR-17](../ADR/ADR-17-microservicio-datos-externos-aemet-emt.md), [ADR-20](../ADR/ADR-20-microservicio-auditoria-rabbitmq-mongodb.md), [ADR-21](../ADR/ADR-21-almacenamiento-externo-cloudinary.md), [ADR-22](../ADR/ADR-22-api-dedicada-dashboard-operativo-y-aislamiento-rbac.md), [ADR-23](../ADR/ADR-23-cache-kpis-dashboard-operativo-caffeine.md), [ADR-24](../ADR/ADR-24-documentacion-openapi-swagger.md), [ADR-25](../ADR/ADR-25-observabilidad-integral-y-resiliencia-aislada.md), [ADR-26](../ADR/ADR-26-despliegue-aws-capa-gratuita.md) |
 
 ## 1. Resumen ejecutivo
 
-Para abordar los requisitos de finalización, proponemos evolucionar el monolito actual de UrbanPulse (Spring Boot + PostgreSQL) hacia una arquitectura sencilla con **dos microservicios nuevos** (**Datos Externos** y **Auditoría**), desacoplados mediante **RabbitMQ** como broker de eventos, usando solo dos motores de base de datos que el equipo conoce (**PostgreSQL** en el Core y **MongoDB** en los dos nuevos microservicios) y **Cloudinary** para imágenes. En Datos Externos, **MongoDB actúa directamente como copia local/caché persistente** renovada por tareas periódicas (*cron*), evitando introducir Redis salvo que las pruebas de carga demuestren necesidad real. Además, se incorporan la **unificación de reportes ciudadanos** con trazabilidad, un **dashboard para operadores y técnicos**, **paginación** en todas las lecturas masivas (adaptando el mapa por área visible) y **logs estructurados** sobre el entorno actual de observabilidad (`k6`, `Micrometer`, `Prometheus`, `Grafana`).
+UrbanPulse evoluciona desde el backend monolítico Spring Boot + PostgreSQL hacia una **arquitectura de tres servicios Spring Boot** con responsabilidades separadas:
 
-## 2. Contexto y problema
+- **Backend Core (`Backend/`)**: API REST v2, autenticación JWT y RBAC, ciclo de vida de incidencias, analítica, dashboard operativo, caché local de KPIs con Caffeine, publicación de eventos de auditoría mediante Outbox y almacenamiento externo de imágenes en Cloudinary.
+- **`external-data-service`**: microservicio independiente con MongoDB propia que ingesta periódicamente datos de **AEMET** y **paradas/EMT** y los expone al Core mediante una API interna protegida con clave compartida.
+- **`audit-service`**: microservicio independiente con MongoDB propia que consume eventos de **RabbitMQ**, persiste auditoría inmutable e idempotente y expone la consulta para los roles `AUDITOR` y `ADMIN`.
 
-- **Situación actual:** Backend monolítico en Spring Boot con una única PostgreSQL, fotos guardadas en disco local (`uploads/`), auditoría limitada a una tabla `status_changes` dentro del monolito, contexto externo acoplado (Open-Meteo y barrios bajo demanda, sin AEMET ni paradas de autobús) y duplicados gestionados únicamente marcándolos como `REJECTED`. En `develop` ya existen el `UUID` público (`ADR-12`) y la base de observabilidad (`Prometheus`, `Grafana`, `Micrometer`, `k6`).
-- **Problema:** Los requisitos de finalización exigen aislar Datos Externos y Auditoría en microservicios con bases de datos independientes, subir imágenes a un servicio externo, unificar reportes repetidos sin perder trazabilidad, añadir el rol `AUDITOR` con su dashboard, paginar todas las lecturas masivas sin romper el mapa y garantizar resiliencia ante caídas.
-- **Motivación:** Plasmar en esta versión preliminar las decisiones de diseño de alto nivel para su revisión y validación por el cliente antes de consolidar la implementación definitiva.
+La comunicación asíncrona Core → Auditoría se apoya en **RabbitMQ** con colas duraderas, *Dead Letter Queue* y patrón **Outbox** en PostgreSQL. El almacenamiento de imágenes se externaliza en **Cloudinary**, se mantiene **PostgreSQL** como base relacional del Core y **MongoDB** como base documental de los dos microservicios. No se introduce Redis: la caché de KPIs del Dashboard Operativo es local en memoria con **Spring Cache + Caffeine** (`ADR-23`). La documentación de la API se estandariza con **OpenAPI 3 / Swagger UI** (`ADR-24`), la observabilidad y resiliencia se completan con **Prometheus, Grafana, logs JSON correlacionados y Circuit Breakers aislados por dependencia** (`ADR-25`), y el despliegue en **AWS capa gratuita** queda definido en el `ADR-26` con su crónica de ejecución pendiente en la Issue #128.
+
+Este documento sustituye la versión preliminar: recoge la arquitectura y las decisiones finales, distingue explícitamente lo ya implementado en `develop` de lo que queda en curso o pendiente de integración, y enlaza cada decisión con su ADR.
+
+## 2. Contexto y evolución arquitectónica
+
+- **Punto de partida:** backend monolítico Spring Boot con PostgreSQL, UUID público y API v2 (`ADR-12`), paginación y contrato ligero del mapa (`ADR-13` a `ADR-16`), trazabilidad relacional de estados (`ADR-05`) y observabilidad inicial con Actuator/Micrometer, Prometheus, Grafana, node-exporter y `k6`.
+- **Problemas abordados:** acoplamiento de integraciones externas (AEMET, EMT, Open Data, Open-Meteo), auditoría limitada a una tabla relacional dentro del monolito, almacenamiento de imágenes en disco local, ausencia de un dashboard operativo con KPIs, necesidad de paginación masiva y de resiliencia observable ante caídas de terceros.
+- **Resultado final:** microservicios de Datos Externos y Auditoría con bases de datos independientes, broker RabbitMQ, Cloudinary, Outbox, Dashboard Operativo con caché Caffeine, documentación OpenAPI, observabilidad/resiliencia completas y plan de despliegue en AWS. Las decisiones están registradas en los ADR `ADR-17` a `ADR-26`.
 
 ## 3. Objetivos, no objetivos y alcance
 
-**Objetivos**
-- **O1.** Integrar un **Dashboard operativo** (mapa + indicadores generales + filtros) para operadores y técnicos.
-- **O2.** Externalizar el almacenamiento de imágenes a **Cloudinary**.
-- **O3.** Unificar múltiples **reportes ciudadanos** en una única **incidencia normalizada** conservando su trazabilidad.
-- **O4.** Crear el **Microservicio de Datos Externos** (BD independiente en MongoDB) con **AEMET** y **paradas de autobús** actualizados periódicamente (*cron*).
-- **O5.** Crear el **Microservicio de Auditoría** (BD independiente en MongoDB) alimentado vía **RabbitMQ**, con nuevo rol **`AUDITOR`** y dashboard para `AUDITOR` y `ADMIN`.
-- **O6.** Aplicar **paginación** en todos los REST de lectura masiva (incluido el mapa), mantener el **UUID** entre microservicios, diseñar **resiliencia ante fallos** y completar la **observabilidad**.
+**Objetivos finales**
 
-**No objetivos (en esta versión preliminar)**
-- Detallar contratos JSON definitivos, migraciones SQL ni código de bajo nivel.
-- Incorporar una capa de caché adicional en memoria (Redis) desde el inicio; solo se añadirá si las pruebas con `k6` evidencian un cuello de botella real.
-- Migrar fuera de Docker Compose (no se contempla Kubernetes en esta fase).
+- **O1.** Ofrecer un **Dashboard Operativo** para operadores, técnicos y administradores con KPIs, mapa y listado filtrado, con aislamiento RBAC en servidor (`ADR-22`).
+- **O2.** Externalizar el almacenamiento de imágenes a **Cloudinary** manteniendo validaciones, propiedad y degradación controlada (`ADR-21`).
+- **O3.** Unificar múltiples **reportes ciudadanos** en una única incidencia normalizada conservando trazabilidad y evidencias (`ADR-18`, `ADR-19`).
+- **O4.** Operar un **Microservicio de Datos Externos** con MongoDB propia y actualización programada de AEMET y EMT (`ADR-17`).
+- **O5.** Operar un **Microservicio de Auditoría** con MongoDB propia, RabbitMQ, Outbox, DLQ y rol `AUDITOR` (`ADR-20`).
+- **O6.** Mantener paginación y contrato ligero en las lecturas masivas, UUID comunes entre servicios (`ADR-12` a `ADR-16`).
+- **O7.** Incorporar una **caché local de KPIs** con Spring Cache y Caffeine, aislada por ámbito RBAC (`ADR-23`).
+- **O8.** Documentar la API con **OpenAPI 3 / Swagger UI** y actualizar `docs/api.md` (`ADR-24`).
+- **O9.** Completar **observabilidad y resiliencia** con métricas de todos los servicios y RabbitMQ, logs JSON correlacionados y Circuit Breakers aislados por dependencia (`ADR-25`).
+- **O10.** Habilitar y documentar el **despliegue en AWS dentro de la capa gratuita** con evidencias reproducibles (`ADR-26`).
 
-**Dentro del alcance:** Core Backend, Microservicio Datos Externos, Microservicio Auditoría, RabbitMQ, Cloudinary, PostgreSQL, MongoDB, Frontend (dashboards y mapa) y stack de observabilidad.
-**Fuera del alcance:** Otros datasets municipales distintos a barrios (que siguen bajo demanda) y paradas de autobús; notificaciones SMS/Push nativas.
+**No objetivos**
+
+- Introducir Redis como caché distribuida: la decisión final es Caffeine local (`ADR-23`), dejando Redis como evolución solo si se escala horizontalmente.
+- Migrar a Kubernetes u orquestadores gestionados.
+- Incorporar OpenTelemetry/APM gestionado en esta fase.
+- Otros datasets municipales distintos de barrios, paradas EMT y AEMET; notificaciones SMS/Push nativas.
+
+**Dentro del alcance:** Backend Core, `external-data-service`, `audit-service`, RabbitMQ, Cloudinary, PostgreSQL, MongoDB (dos instancias), frontend React/Vite, stack Prometheus/Grafana/node-exporter, pruebas `k6`, documentación OpenAPI y despliegue en AWS capa gratuita.
 
 ## 4. Requisitos y drivers arquitectónicos
 
-| ID | Tipo | Necesidad | Evidencia esperada | Prioridad |
+| ID | Tipo | Necesidad final | Decisión / ADR | Estado en `develop` (2026-12-29) |
 |---|---|---|---|---|
-| RF-1 | Funcional | Dashboard para operadores y técnicos con mapa, indicadores generales y filtros | Vista unificada accesible a `OPERATOR` y `TECHNICIAN` | Alta |
-| RF-2 | Funcional | Servicio externo para subir imágenes de incidencias | Imágenes alojadas en Cloudinary y URL guardada en BD | Alta |
-| RF-3 | Funcional | Unificación de reportes de distintos ciudadanos en una incidencia normalizada con trazabilidad | Varios reportes vinculados a 1 incidencia manteniendo autor y evidencias | Alta |
-| RF-4 | Funcional | Microservicio de datos externos (AEMET + paradas de autobús) con BD propia y actualización periódica | Servicio independiente con MongoDB propia y *cron* de actualización | Alta |
-| RF-5 | Funcional | Microservicio de auditoría con BD propia, dashboard y nuevo rol `AUDITOR` | Servicio independiente con MongoDB propia; dashboard solo para `AUDITOR` y `ADMIN` | Alta |
-| RF-6 | Funcional | Paginación en todos los endpoints REST de lectura masiva | Respuesta paginada por defecto en listados y mapa por zona visible | Alta |
-| RF-7 | Funcional | UUID de incidencia para trazabilidad entre microservicios | Mismo `public_id` (UUID) en Core, broker, Auditoría y Datos Externos | Alta |
-| RQ-1 | Calidad | Fiabilidad y resiliencia ante caída de externos o microservicios | Caída de externos/microservicios no bloquea el alta de incidencias | Alta |
-| RQ-2 | Calidad | Observabilidad (`k6`, `Micrometer`, logs estructurados, `Prometheus`, `Grafana`) | Métricas de servicios, logs JSON y pruebas `k6` en entorno local | Alta |
-| RC-1 | Restricción | Uso de bases de datos conocidas por el equipo y arquitectura proporcional al problema | Stack PostgreSQL y MongoDB (Redis solo si se justifica tras medir) | Alta |
+| RF-1 | Funcional | Dashboard Operativo con KPIs, mapa, listado y filtros para `OPERATOR`, `TECHNICIAN` y `ADMIN` | [`ADR-22`](../ADR/ADR-22-api-dedicada-dashboard-operativo-y-aislamiento-rbac.md), [`ADR-23`](../ADR/ADR-23-cache-kpis-dashboard-operativo-caffeine.md) | En ramas `feature/016` y `feature/022`; pendiente de integración |
+| RF-2 | Funcional | Subida y borrado de imágenes en Cloudinary con URL persistida | [`ADR-21`](../ADR/ADR-21-almacenamiento-externo-cloudinary.md) | Implementado en `develop` |
+| RF-3 | Funcional | Unificación de reportes ciudadanos en incidencia normalizada con trazabilidad | [`ADR-18`](../ADR/ADR-18-unificacion-reportes-ciudadanos.md), [`ADR-19`](../ADR/ADR-19-exclusion-mutua-unificacion-reportes.md) | Implementado en `develop` |
+| RF-4 | Funcional | Microservicio de datos externos (AEMET + EMT) con MongoDB propia y cron | [`ADR-17`](../ADR/ADR-17-microservicio-datos-externos-aemet-emt.md) | Implementado en `develop` |
+| RF-5 | Funcional | Microservicio de auditoría con MongoDB, RabbitMQ, Outbox y rol `AUDITOR` | [`ADR-20`](../ADR/ADR-20-microservicio-auditoria-rabbitmq-mongodb.md) | Implementado en `develop` (perfil `audit`) |
+| RF-6 | Funcional | Paginación en lecturas masivas y mapa por área visible | [`ADR-12`](../ADR/ADR-12-identificadores-publicos-uuid-y-versionado-api-v2.md), [`ADR-13`](../ADR/ADR-13-agrupacion-de-marcadores-en-el-mapa.md), [`ADR-14`](../ADR/ADR-14-contrato-de-lectura-de-listados-de-incidencias.md), [`ADR-15`](../ADR/ADR-15-representacion-compacta-del-mapa-y-carga-por-lote-de-ciudadanos.md), [`ADR-16`](../ADR/ADR-16-filtrado-del-mapa-sobre-el-contrato-ligero.md) | Implementado en `develop` |
+| RF-7 | Funcional | UUID público común entre Core, broker y microservicios | [`ADR-12`](../ADR/ADR-12-identificadores-publicos-uuid-y-versionado-api-v2.md), [`ADR-20`](../ADR/ADR-20-microservicio-auditoria-rabbitmq-mongodb.md) | Implementado en `develop` |
+| RF-8 | Funcional | API documentada con OpenAPI/Swagger y `docs/api.md` actualizado | [`ADR-24`](../ADR/ADR-24-documentacion-openapi-swagger.md) | Propuesto; pendiente Issue #129 |
+| RQ-1 | Calidad | Resiliencia y degradación controlada ante fallos de dependencias | [`ADR-11`](../ADR/ADR-11-activos-urbanos-contexto-externo-y-resiliencia.md), [`ADR-17`](../ADR/ADR-17-microservicio-datos-externos-aemet-emt.md), [`ADR-20`](../ADR/ADR-20-microservicio-auditoria-rabbitmq-mongodb.md), [`ADR-21`](../ADR/ADR-21-almacenamiento-externo-cloudinary.md), [`ADR-25`](../ADR/ADR-25-observabilidad-integral-y-resiliencia-aislada.md) | Base implementada; aislamiento total y métricas de circuitos pendientes Issue #136 |
+| RQ-2 | Calidad | Observabilidad con métricas, dashboards y logs JSON correlacionados | [`ADR-25`](../ADR/ADR-25-observabilidad-integral-y-resiliencia-aislada.md) | Base implementada; targets RabbitMQ/microservicios, dashboards y logs JSON/MDC pendientes Issues #133 y #134 |
+| RQ-3 | Calidad | Caché de KPIs del Dashboard Operativo con aislamiento RBAC | [`ADR-23`](../ADR/ADR-23-cache-kpis-dashboard-operativo-caffeine.md) | Implementado en rama `feature/022`; pendiente integración |
+| RQ-4 | Calidad | Despliegue documentado en AWS capa gratuita | [`ADR-26`](../ADR/ADR-26-despliegue-aws-capa-gratuita.md) | Propuesto; pendiente Issue #128 |
+| RC-1 | Restricción | Motores de datos conocidos y arquitectura proporcional | PostgreSQL + dos MongoDB; Caffeine local, sin Redis | Implementado / decidido |
 
-## 5. Arquitectura actual y dependencias
-
-- **Arquitectura actual:** Monolito Spring Boot + PostgreSQL 16 + SPA React ([`docs/architecture.md`](../architecture.md)), con observabilidad inicial en `docker-compose.yml` (`Prometheus`, `Grafana`, `k6`).
-- **Dependencias:** OpenStreetMap/Leaflet, Málaga Open Data (barrios bajo demanda), y nuevas dependencias externas previstas: **Cloudinary**, **AEMET OpenData** y **Open Data de paradas de autobús (EMT Málaga)**.
-
-## 6. Alternativas consideradas
-
-### 6.1. Bases de datos por microservicio y estrategia de caché
-| Alternativa | Descripción | Ventajas | Inconvenientes |
-|---|---|---|---|
-| **A (Elegida)** | **PostgreSQL** (Core) + **MongoDB** (Datos Externos) + **MongoDB** (Auditoría), sin Redis inicial | Cada BD encaja con sus datos: SQL relacional para el negocio principal; **MongoDB** para documentos GeoJSON (paradas con consultas por proximidad), datos de AEMET (actuando ya como copia local/caché renovada por *cron*) y registros *append-only* de auditoría. Reduce componentes en Docker Compose y usa solo BDs conocidas por el equipo. | Si las consultas de contexto o KPIs bajo alta carga fuesen lentas, habría que añadir Redis más adelante. |
-| B | Añadir **Redis** desde el inicio como caché intermedia en Datos Externos | Menor latencia de lectura en memoria frente a disco. | Complejidad prematura: el *cron* ya evita llamadas en vivo a AEMET/Open Data y MongoDB resuelve las lecturas rápidas de forma nativa. Se deja como evolución solo si `k6` demuestra necesidad. |
-| C | Todo en 3 instancias separadas de PostgreSQL | Un único motor de BD. | Menos flexible para eventos de auditoría con estructura variable y consultas geoespaciales sin añadir PostGIS. |
-
-### 6.2. Broker de eventos (Core → Auditoría)
-| Alternativa | Descripción | Ventajas | Inconvenientes |
-|---|---|---|---|
-| **A (Elegida)** | **RabbitMQ** | Muy sencillo de integrar con Spring Boot (`spring-boot-starter-amqp`), colas duraderas y *Dead Letter Queue* de serie, y **panel web visual** muy útil al ser nuestra primera vez usando un broker. | Añade un contenedor más al despliegue. |
-| B | **Redis Streams** | Evitaría RabbitMQ si ya se usara Redis. | Al no incluir Redis inicialmente, obligaría a añadirlo igualmente y ofrece una gestión más manual de reintentos y cola de errores. |
-| C | Llamadas REST directas Core → Auditoría | Sin broker. | Si Auditoría cae o va lento, afecta directamente al Core o se pierden registros. |
-
-### 6.3. Servicio externo de imágenes
-| Alternativa | Descripción | Ventajas | Inconvenientes |
-|---|---|---|---|
-| **A (Elegida)** | **Cloudinary** | Muy fácil de configurar (SDK oficial y 3 variables de entorno), capa gratuita suficiente, URLs seguras con CDN y validaciones mantenidas en el backend. | Dependencia de un servicio externo y su cuota gratuita. |
-| B | AWS S3 / MinIO | Muy potente y estándar cloud. | Más complejo de configurar (buckets, permisos y políticas) para una primera integración. |
-| C | Disco local / BLOB en PostgreSQL | Sin externos. | No cumple el requisito y no escala en contenedores. |
-
-### 6.4. Paginación en el mapa
-| Alternativa | Descripción | Ventajas | Inconvenientes |
-|---|---|---|---|
-| **A (Elegida)** | **Filtro por zona visible (*Bounding Box*) + paginación** (más agrupación visual/*clustering*) | Cumple la paginación en lecturas masivas sin descargar toda la ciudad de golpe y **evita perder incidencias** de la zona que se está mirando. | Lanza nuevas consultas al mover/hacer zoom (controlado con *debounce*). |
-| B | Paginación plana global (página 1, 2, 3...) sin zona | Sencilla en backend. | Inviable en un mapa: cortaría pines arbitrariamente y ocultaría incidencias pasadas de la zona visible. |
-
-### 6.5. Unificación de reportes ciudadanos
-| Alternativa | Descripción | Ventajas | Inconvenientes |
-|---|---|---|---|
-| **A (Elegida)** | Separar **Reporte Ciudadano** (N) vinculado a **Incidencia Normalizada** (1) | Conserva trazabilidad de quién reportó, sus fotos y notifica a todos los afectados sin duplicar trabajo operativo. | Requiere evolucionar el modelo actual de duplicados. |
-| B | Mantener rechazo de duplicados (`REJECTED`) | Sin cambios. | No cumple el requisito de unificación ni trazabilidad. |
-
-**Elección global:** Se priorizan **simplicidad evolutiva** (introducir solo las piezas necesarias —como evitar Redis hasta medir con `k6`—), **facilidad de adopción** (primera experiencia con microservicios, Cloudinary y RabbitMQ) y **tecnologías conocidas** (PostgreSQL y MongoDB).
-
-## 7. Diseño propuesto
-
-### 7.1. Visión general (C4 Contenedores simplificado)
+## 5. Arquitectura final y dependencias
 
 ```mermaid
 flowchart LR
-    Frontend["Frontend React (Mapa, Dashboard Ops/Tec y Dashboard Auditoria)"]
-    Core["Core Backend (Spring Boot)"]
-    ExtMS["MS Datos Externos (AEMET + Paradas Bus + Cron)"]
-    AuditMS["MS Auditoria (Eventos + API Dashboard)"]
-    Broker["Broker (RabbitMQ)"]
+    Browser["Navegador (React 19 + Vite)"]
 
-    PG[("PostgreSQL (Core)")]
-    MongoExt[("MongoDB (Datos Externos)")]
-    MongoAudit[("MongoDB (Auditoria)")]
+    subgraph Core["Backend Core (Spring Boot)"]
+        API["API REST v2 + OpenAPI/Swagger"]
+        Cache["Caché Caffeine de KPIs (Spring Cache)"]
+        Outbox["Outbox de auditoría (PostgreSQL)"]
+    end
 
-    Cloudinary["Cloudinary (Imagenes)"]
-    AEMET["AEMET + OpenData Paradas"]
-    Barrios["OpenData Barrios (Bajo demanda)"]
+    ExtMS["external-data-service (Spring Boot)"]
+    AuditMS["audit-service (Spring Boot)"]
+    Broker["RabbitMQ (exchange + cola + DLQ)"]
 
-    Frontend --> Core
-    Frontend --> AuditMS
-    Core --> PG
-    Core --> Cloudinary
-    Core --> Barrios
-    Core -->|"Consulta contexto"| ExtMS
-    Core -->|"Publica eventos (UUID)"| Broker
-    Broker -->|"Consume eventos"| AuditMS
+    PG[("PostgreSQL 16")]
+    MongoExt[("MongoDB datos externos")]
+    MongoAudit[("MongoDB auditoría")]
+
+    Cloudinary["Cloudinary (imágenes)"]
+    AEMET["AEMET + Open Data EMT"]
+    Malaga["Málaga Open Data / Nominatim"]
+
+    Obs["Prometheus + Grafana + node-exporter"]
+
+    Browser -->|"HTTPS / JSON / Bearer JWT"| API
+    Browser -->|"HTTPS / JSON / Bearer JWT"| AuditMS
+    API --> Cache
+    API --> PG
+    API -->|"Outbox"| Outbox
+    Outbox -->|"Eventos con UUID"| Broker
+    Broker -->|"Consumo idempotente"| AuditMS
+    API -->|"X-Internal-Api-Key"| ExtMS
+    API -->|"Subida / borrado"| Cloudinary
+    API -->|"Bajo demanda"| Malaga
     ExtMS --> MongoExt
-    ExtMS -->|"Cron periodico"| AEMET
+    ExtMS -->|"Cron AEMET / EMT"| AEMET
     AuditMS --> MongoAudit
+
+    Obs -.->|"Scrape /actuator/prometheus"| API
+    Obs -.->|"Scrape /actuator/prometheus"| ExtMS
+    Obs -.->|"Scrape /actuator/prometheus"| AuditMS
+    Obs -.->|"Métricas broker"| Broker
 ```
 
-### 7.2. Qué se hace en cada bloque (alto nivel)
+**Dependencias externas:** OpenStreetMap/Leaflet, Málaga Open Data, Nominatim, Open-Meteo, AEMET OpenData, Open Data EMT Málaga y Cloudinary.
 
-- **Dashboard para operadores y técnicos:** Vista operativa con mapa interactivo, indicadores generales (activas, pendientes de validar, en progreso, críticas/SLA, resueltas) y filtros combinables (estado, prioridad, categoría, distrito, fechas y *"Mis asignadas"* para técnicos). Se habilitará acceso a los KPIs también para el rol `TECHNICIAN`.
-- **Imágenes en Cloudinary:** El backend recibe la foto, mantiene las validaciones actuales (JPEG/PNG, máx. 5 MB), la sube a Cloudinary y guarda solo la URL segura y metadatos en PostgreSQL.
-- **Unificación de reportes ciudadanos y trazabilidad:** Cada aviso ciudadano se registra como un **Reporte** (con autor, texto, fecha y fotos). Si ya existe una **Incidencia Normalizada** equivalente en la misma zona/tiempo/categoría, el reporte se vincula a ella en lugar de crearse o rechazarse aparte. Así se conoce cuántas personas reportan cada incidencia, se conservan todas las evidencias y cada ciudadano puede seguir su estado sin ver datos personales de otros vecinos.
-- **Microservicio de Datos Externos:** Servicio independiente con **MongoDB**. Mediante tareas programadas (*cron*), descarga y normaliza periódicamente el tiempo de **AEMET** y el catálogo de **paradas de autobús** (Open Data), guardándolos en MongoDB. De este modo, **MongoDB funciona a la vez como almacenamiento independiente y caché local renovada periódicamente**, respondiendo rápido y sin depender en vivo de las APIs externas. Los barrios/distritos siguen consultándose bajo demanda como hasta ahora.
-- **Microservicio de Auditoría y rol `AUDITOR`:** Servicio independiente con **MongoDB** que escucha eventos desde **RabbitMQ** (creación, cambios de estado, prioridad, asignaciones, unificaciones), guardando siempre el **UUID** de la incidencia, el cambio y el usuario actor. Se añade el rol **`AUDITOR`** y un dashboard de análisis accesible únicamente para **`AUDITOR`** y **`ADMIN`**.
-- **Paginación y UUID:** Todos los endpoints REST de lectura masiva pasarán a devolver respuesta paginada por defecto; el mapa consultará por **área visible (*Bounding Box*) + paginación** manteniendo el DTO ligero de la PR #98. El `public_id` (UUID) ya existente (`ADR-12`) sirve como identificador común entre todos los microservicios.
+**Despliegue:** Docker Compose para desarrollo/pruebas local; despliegue objetivo en una instancia EC2 de capa gratuita con Docker Compose según `ADR-26` (pendiente de ejecución y evidencias en la Issue #128).
 
-### 7.3. Fiabilidad y resiliencia (qué pasa si algo falla)
+## 6. Decisiones arquitectónicas finales
 
-- **Si cae AEMET o el portal Open Data de paradas:** Como la ingesta se hace por *cron*, si una actualización falla se reintenta en el siguiente ciclo y el microservicio sigue sirviendo el **último dato válido guardado en MongoDB** con su fecha de actualización.
-- **Si cae el Microservicio de Datos Externos:** Timeouts cortos y *Circuit Breaker* dedicado en el Core; la incidencia se crea y consulta igualmente sin contexto externo (*degradación controlada*), sin bloquear nunca al ciudadano.
-- **Si cae Cloudinary:** Timeout y *Circuit Breaker* propios; la incidencia se registra igualmente y se devuelve un aviso controlado para reintentar la foto.
-- **Si cae Auditoría:** **RabbitMQ** guarda los eventos de forma duradera en cola y los entrega cuando Auditoría vuelva a estar disponible (con *Dead Letter Queue* para mensajes erróneos). El Core sigue funcionando con normalidad.
-- **Si cae RabbitMQ:** El Core registra los eventos pendientes localmente en PostgreSQL (*Outbox* simple) para reenviarlos cuando vuelva la conexión, sin detener la operativa o si lo vemos un poco complicado el patrón Outbox buscaremos otro patrón que nos pueda servir.
+El índice completo está en [`docs/ADR/README.md`](../ADR/README.md). La serie normalizada va de `ADR-01` a `ADR-26` sin identificadores duplicados.
 
-### 7.4. Seguridad, operación y observabilidad (resumen)
-
-- **Seguridad:** Validación del mismo JWT *stateless* en todos los microservicios, control RBAC estricto (`AUDITOR` y `ADMIN` para auditoría) y claves de Cloudinary/AEMET/BDs en variables de entorno (`.env`).
-- **Observabilidad:** Sobre el entorno ya montado (`Prometheus`, `Grafana`, `Micrometer`, `k6`), se añadirán métricas de los nuevos microservicios y de RabbitMQ, nuevos paneles en Grafana y **logs estructurados en formato JSON** con el UUID de la incidencia.
-- **Despliegue:** Todo orquestado con Docker Compose y herramientas gratuitas / *open source*. *(Contratos exactos, diseño detallado de tablas/colecciones y posibles optimizaciones como Redis se concretarán en iteraciones posteriores según los resultados medidos).*
-
-## 8. Decisiones y trade-offs
-
-| Decisión | Beneficio | Coste | ¿Requiere ADR? |
-|---|---|---|---|
-| Dos nuevos microservicios (Datos Externos y Auditoría) con BD propia | Aislamiento de fallos y cumplimiento de requisitos | Más servicios que desplegar y mantener | Sí (en fase detallada) |
-| PostgreSQL + MongoDB (sin Redis inicial) | Ajuste a cada tipo de dato con solo 2 motores conocidos; MongoDB cubre el cacheo periódico | Si `k6` detecta lentitud bajo mucha carga, habrá que incorporar Redis después | Sí (en fase detallada) |
-| RabbitMQ como broker | Desacoplamiento, durabilidad y panel visual fácil para empezar | Un contenedor adicional | Sí (en fase detallada) |
-| Cloudinary para imágenes | Muy rápido de configurar y sin disco local | Dependencia de servicio externo | Sí (en fase detallada) |
-| Mapa por *Bounding Box* + paginación | Paginación real sin ocultar incidencias | Peticiones al mover el mapa (con *debounce*) | Sí (actualiza ADR-13/14) |
-
-## 9. Plan de implementación (tentativo)
-
-1. Revisión de esta versión preliminar y merge de la PR #98.
-2. Core: añadir rol `AUDITOR`, unificación de reportes, Cloudinary y paginación por defecto (incluido mapa por *Bounding Box*).
-3. Levantar Microservicio de Datos Externos (MongoDB + *cron* de AEMET y paradas de autobús).
-4. Levantar RabbitMQ y Microservicio de Auditoría (MongoDB + publicación/consumo de eventos con UUID).
-5. Frontend y observabilidad: Dashboard de operadores/técnicos, Dashboard de auditoría, logs JSON y pruebas `k6` + resiliencia (evaluando si hace falta añadir Redis).
-
-## 10. Estrategia de verificación (preliminar)
-
-| Área | Cómo se validará | Evidencia |
+| Área | Decisiones principales | ADR |
 |---|---|---|
-| Funcional y RBAC | Tests automáticos y pruebas de permisos (`AUDITOR`, `TECHNICIAN`, `OPERATOR`, `ADMIN`) | Tests CI en verde |
-| Resiliencia | Apagar contenedores de Auditoría, Datos Externos o simular fallo de Cloudinary/AEMET en Docker Compose | El Core sigue creando incidencias; al volver Auditoría no se pierden eventos |
-| Rendimiento y observabilidad | Pruebas `k6` sobre listados paginados, mapa y contexto + revisión en Grafana y logs JSON | Informes `k6`, paneles Grafana y trazas con UUID |
+| Persistencia y modelo | Enums con VARCHAR/CHECK, trazabilidad relacional, UUID público y v2, reporte ciudadano separado, exclusión mutua en BD | `ADR-01`, `ADR-05`, `ADR-12`, `ADR-18`, `ADR-19` |
+| Seguridad | JWT stateless, BCrypt, RBAC, rol `AUDITOR`, clave interna entre Core y external-data | `ADR-02`, `ADR-12`, `ADR-20` |
+| API y contratos | DTOs/mappers, paginación ligera, agrupación de marcadores, DTO compacto, filtrado del mapa, API dedicada de Dashboard, OpenAPI/Swagger | `ADR-03`, `ADR-12` a `ADR-16`, `ADR-22`, `ADR-24` |
+| Cartografía y UX | Leaflet/OpenStreetMap, geolocalización nativa | `ADR-04`, `ADR-07` |
+| Ciclo de vida y analítica | Asignación multidepartamental, analítica/SLA, notificaciones y duplicados | `ADR-08`, `ADR-09`, `ADR-10` |
+| Integraciones externas | Datos Abiertos Málaga y degradación controlada, activos/contexto con Circuit Breaker, microservicio AEMET/EMT, Cloudinary | `ADR-06`, `ADR-11`, `ADR-17`, `ADR-21` |
+| Mensajería y auditoría | RabbitMQ + MongoDB + Outbox + DLQ + `AUDITOR` | `ADR-20` |
+| Rendimiento y caché | Caché local Spring Cache + Caffeine para KPIs con aislamiento RBAC | `ADR-22`, `ADR-23` |
+| Observabilidad y resiliencia | Prometheus/Grafana/métricas de microservicios y RabbitMQ, logs JSON con MDC, Circuit Breakers aislados y métricas | `ADR-25` |
+| Despliegue | AWS capa gratuita con EC2 + Docker Compose, crónica versionada | `ADR-26` |
 
-*(Nota: la latencia real y cuotas de Cloudinary/AEMET en producción solo pueden medirse completamente en despliegue cloud real frente a pruebas locales).*
+## 7. Diseño final por bloques
 
-## 11. Riesgos y cuestiones abiertas para la revisión
+### 7.1. Backend Core
 
-| ID | Tipo | Descripción | Seguimiento |
-|---|---|---|---|
-| Q-1 | Pregunta | Confirmar si la unificación de reportes ciudadanos se prefiere **automática** o **confirmada por el operador** | A concretar en la revisión del cliente |
-| Q-2 | Pregunta | Confirmar los indicadores mínimos deseados en el **Dashboard de Operadores/Técnicos** y en el de **Auditoría** | A concretar en la revisión del cliente |
-| Q-3 | Pregunta | Confirmar si el rol `AUDITOR` accede solo al módulo de auditoría o también a vistas de incidencias en solo lectura | A concretar en la revisión del cliente |
-| H-1 | Hipótesis | MongoDB actualizado por *cron* ofrece latencia suficiente para Datos Externos sin necesitar Redis | Validar con pruebas de carga `k6`; añadir Redis solo si se incumple |
-| R-1 | Riesgo | Primera experiencia del equipo con microservicios y RabbitMQ | Mantener diseño sencillo con Spring Boot + Docker Compose |
-| R-2 | Riesgo | Límites de peticiones (*rate limit*) de AEMET o cuota gratuita de Cloudinary | Mitigado con *cron*, persistencia local en MongoDB y degradación controlada |
+- API REST v2 con identificadores públicos UUID (`ADR-12`), autenticación JWT stateless y RBAC (`ADR-02`), DTOs y mappers desacoplados (`ADR-03`).
+- Módulo de incidencias con paginación aditiva/obligatoria, mapa por *Bounding Box*, clusters en servidor y DTO ligero sin PII (`ADR-13` a `ADR-16`).
+- Unificación de reportes ciudadanos mediante `Incident` + `CitizenReport` y exclusión mutua en base de datos (`ADR-18`, `ADR-19`).
+- Publicación de eventos de auditoría en `audit_outbox` dentro de la transacción de negocio y reenvío programado a RabbitMQ (`ADR-20`).
+- Almacenamiento de imágenes en Cloudinary mediante `CloudinaryStorageService` con validaciones, compensación y Circuit Breaker dedicado (`ADR-21`).
+- Dashboard Operativo bajo `/api/v2/dashboard/operational/**` con KPIs, mapa, listado y detalle aislados por rol (`ADR-22`), y caché local de KPIs con Caffeine, TTL y invalidación tras commit (`ADR-23`).
 
-## 12. Revisión y resultado
+### 7.2. `external-data-service`
 
-- **Estado actual:** Versión preliminar entregada para revisión y validación del cliente.
-- **Resolución:** Pendiente de feedback de revisión.
+Microservicio Spring Boot independiente con MongoDB 7 propia (`ADR-17`): ingesta programada de AEMET y catálogo/estimaciones EMT, política de frescura para EMT, índices geoespaciales para paradas y API de solo lectura consumida por el Core con cabecera `X-Internal-Api-Key`. Si un proveedor falla, se sirve el último dato válido persistido o un bloque vacío sin bloquear el flujo de incidencias.
+
+### 7.3. `audit-service`
+
+Microservicio Spring Boot independiente con MongoDB propia (`ADR-20`): consume eventos desde RabbitMQ con idempotencia por `eventId`, persiste eventos *append-only* con índice por `incidentPublicId` y `occurredAt`, no expone escritura y aplica JWT con roles `AUDITOR`/`ADMIN`. Su salida de logs es JSON ECS con `eventId` e `incidentPublicId` en MDC.
+
+### 7.4. Mensajería, consistencia y auditoría
+
+- Exchange `urbanpulse.audit.exchange`, cola durable `urbanpulse.audit.queue`, DLX/DLQ `urbanpulse.audit.dlx`/`urbanpulse.audit.dlq`.
+- Eventos relevantes: creación de incidencia, cambio de estado, cambio de prioridad, asignación/reasignación y unificación de reportes.
+- Si RabbitMQ o Auditoría caen, el Core sigue operando y el Outbox reintenta la publicación; los mensajes inválidos se aíslan en DLQ.
+
+### 7.5. Cloudinary y adjuntos
+
+- Validación de tipo JPEG/PNG y tamaño máximo 5 MB en el backend; subida mediante SDK oficial y persistencia de URL segura + `cloudinary_public_id`.
+- Borrado remoto previo al borrado en base de datos y compensación si falla la persistencia tras una subida correcta; `/uploads/**` se conserva temporalmente en solo lectura para históricos mientras se migra.
+
+### 7.6. Dashboard Operativo y caché
+
+- API v2 dedicada con seis KPIs, mapa de clusters, listado paginado y detalle en solo lectura, con `OPERATOR`/`ADMIN` compartiendo ámbito global y `TECHNICIAN` aislado por asignación activa (`ADR-22`).
+- Caché local Caffeine (`ADR-23`) encapsulada tras Spring Cache, con clave normalizada, TTL de 60 s, tamaño máximo de 500 entradas, invalidación tras escrituras relevantes y métricas Micrometer (`cache_gets_total`, `cache_evictions_total`, `cache_size`). Se excluye texto libre de la clave.
+
+### 7.7. OpenAPI y documentación de API
+
+- Integración de `springdoc-openapi` en los tres servicios Spring Boot, con `/v3/api-docs` y Swagger UI, esquema Bearer JWT y anotaciones de endpoints/DTOs (`ADR-24`).
+- `docs/api.md` se mantiene como índice funcional actualizado de la API v2 y enlaza a la especificación generada.
+
+### 7.8. Observabilidad y resiliencia
+
+- **Base actual:** Actuator/Micrometer y `/actuator/prometheus` en Backend y `audit-service`; Prometheus scrapea Backend, `audit-service` y node-exporter; Grafana aprovisiona `node-exporter-full.json`; `audit-service` emite logs JSON ECS; Circuit Breaker disponible en integraciones externas y Cloudinary.
+- **Estado final (`ADR-25`):** Prometheus scrapea también `external-data-service` y RabbitMQ; Grafana incorpora dashboards de JVM/HTTP, Circuit Breakers y RabbitMQ; los tres servicios emiten logs JSON con `correlationId` e `incidentPublicId` en MDC y propagan cabeceras de correlación; cada dependencia externa tiene timeout corto y Circuit Breaker independiente con métricas de estado, fallos y llamadas.
+- **Degradación controlada:** las caídas de AEMET/EMT, `external-data-service`, Cloudinary, RabbitMQ o Auditoría nunca bloquean el alta ni la consulta de incidencias.
+
+### 7.9. Despliegue
+
+- **Local/pruebas:** `docker-compose.yml` con PostgreSQL, `external-mongo`, `rabbitmq`, `mongo-audit`, `audit-service` (perfil `audit`), node-exporter, Prometheus y Grafana; el Backend y el frontend se ejecutan en desarrollo o contenedores de aplicación.
+- **AWS (`ADR-26`, propuesto):** instancia EC2 de capa gratuita con Docker Compose para toda la arquitectura, volumen EBS persistente, variables de entorno/secretos fuera de las imágenes, Security Group restringido, Cloudinary para imágenes y crónica versionada `docs/aws-deployment-chronicle.md` con cronología, obstáculos, costes y limitaciones.
+
+## 8. Comportamiento ante fallos y resiliencia
+
+| Escenario de fallo | Comportamiento final | Mecanismo |
+|---|---|---|
+| AEMET u Open Data EMT no responde o falla la ingesta | Se mantiene el último dato válido en MongoDB con su fecha; EMT descarta datos mayores de 5 minutos; el Core recibe bloque vacío si procede | Ingesta `@Scheduled`, persistencia local, política de frescura y degradación controlada (`ADR-17`) |
+| `external-data-service` caído | El alta y consulta de incidencias continúa sin contexto externo | Timeout corto + Circuit Breaker en el Core (`ADR-11`, `ADR-17`, `ADR-25`) |
+| Cloudinary no responde o falla | La incidencia se mantiene; la operación de imagen devuelve error controlado y se aplica compensación/borrado idempotente | Timeout + Circuit Breaker dedicado + fallback (`ADR-21`, `ADR-25`) |
+| RabbitMQ caído | El Core no pierde eventos y sigue operando; los pendientes se reenvían al volver | Tabla `audit_outbox` + publicador programado (`ADR-20`) |
+| `audit-service` caído | RabbitMQ retiene los eventos en cola durable; al volver se consumen de forma idempotente | Cola durable + DLQ + índice único `eventId` (`ADR-20`) |
+| Málaga Open Data / Nominatim falla | El enriquecimiento contextual se omite sin bloquear la incidencia | Degradación controlada + Circuit Breaker (`ADR-06`, `ADR-11`, `ADR-25`) |
+| Dependencia aislada degradada | El resto de integraciones no se ve afectado y el estado es observable | Circuit Breakers independientes + métricas Micrometer (`ADR-25`, Issue #136) |
+
+## 9. Seguridad y operación
+
+- **JWT stateless compartido** entre Backend y `audit-service` con el mismo secreto; RBAC estricto con roles `CITIZEN`, `OPERATOR`, `TECHNICIAN`, `ANALYST`, `ADMIN` y `AUDITOR`.
+- `audit-service` restringe su API a `AUDITOR` y `ADMIN`; el Core mantiene el acceso de `AUDITOR` en modo solo lectura a incidencias y mapa y deniega escrituras.
+- `external-data-service` no se expone como API pública: el Core lo consume con `X-Internal-Api-Key` y la clave se configura por entorno.
+- Secretos (JWT, Cloudinary, RabbitMQ, MongoDB, AEMET, clave interna) fuera del código y de las imágenes; configuración por variables de entorno (12-Factor).
+- Logs sin contraseñas, tokens ni datos personales de terceros; los eventos de auditoría solo incluyen identificadores y datos básicos del actor.
+- Operación con healthchecks, perfiles de arranque, migración/actualización por etiquetas de imagen y rollback documentado en `docs/deployment.md`.
+
+## 10. Estado de implantación y trazabilidad (2026-12-29)
+
+| Bloque | Estado | Evidencia / seguimiento |
+|---|---|---|
+| Backend Core v2, UUID, paginación, mapa ligero, unificación de reportes | Implementado | Código y tests en `Backend/`, ADR-12 a ADR-19, features 013/015/017 |
+| `external-data-service` con MongoDB, AEMET/EMT y API interna | Implementado | `external-data-service/`, ADR-17, feature 019 |
+| `audit-service`, RabbitMQ, MongoDB, Outbox y DLQ | Implementado | `audit-service/`, `Backend` Outbox, ADR-20, feature 018 |
+| Cloudinary y resiliencia de adjuntos | Implementado | `CloudinaryStorageService`, ADR-21, feature 020 |
+| Dashboard Operativo y caché Caffeine | Pendiente de integración | Ramas `feature/016-dashboard-operativo-operadores-tecnicos` y `feature/022-cache-kpis-dashboard-operativo`; ADR-22 y ADR-23 |
+| OpenAPI/Swagger y `docs/api.md` | Propuesto | ADR-24, Issue #129 |
+| Completar Prometheus/Grafana, logs JSON/MDC y Circuit Breakers aislados | Parcial / propuesto | ADR-25, Issues #133, #134 y #136 |
+| Pruebas `k6` de arquitectura final y comparativa | Pendiente | Issue #132 |
+| Despliegue en AWS capa gratuita y crónica | Propuesto / pendiente | ADR-26, Issue #128 |
+| Actualización general de README, C4, `.env.example`, guías y LICENSE | Pendiente | Issue #130 |
+
+## 11. Estrategia de verificación
+
+| Área | Cómo se valida | Evidencia esperada |
+|---|---|---|
+| Funcional y RBAC | Tests unitarios, de integración y de controlador; pruebas de permisos por rol | `mvn test`, `npm test`, `npm run lint` en verde |
+| Persistencia y consistencia | Tests de Outbox, idempotencia por `eventId`, exclusión mutua, índices y mappers | Tests de `AuditOutboxAndPublisherTest`, `AuditEventListener`, `CitizenReportService` |
+| Resiliencia | Simulación de caída/timeout de proveedores y servicios; verificación de degradación y fallback | Tests de CircuitBreaker, Cloudinary y contexto externo; pruebas de caída con `k6` |
+| Rendimiento y caché | Pruebas `k6` sobre endpoints v2 paginados, mapa y KPIs; medición antes/después de Caffeine | Informe comparativo baseline vs final (Issue #132) y métricas de caché |
+| Observabilidad | Scraping correcto de todos los targets, dashboards aprovisionados y logs JSON con MDC correlacionado | Prometheus, Grafana y logs de los tres servicios |
+| Despliegue AWS | Ejecución o intento real documentado con comandos, errores, soluciones, costes y limitaciones | `docs/aws-deployment-chronicle.md` y ADR-26 actualizado |
+
+## 12. Decisiones cerradas y riesgos residuales
+
+| Punto | Resolución final | Referencia |
+|---|---|---|
+| Unificación de reportes | Automática optimista con revisión posterior del operador y exclusión mutua en BD | `ADR-18`, `ADR-19` |
+| KPIs del Dashboard Operativo | Seis indicadores operativos definidos en la API dedicada, con aislamiento RBAC | `ADR-22`, feature 016 |
+| Permisos del rol `AUDITOR` | Acceso al módulo de auditoría (`AUDITOR`/`ADMIN`) y lectura de incidencias/mapa en el Core sin escritura | `ADR-20` |
+| Estrategia de caché | Caffeine local con Spring Cache; sin Redis en la arquitectura base | `ADR-23` |
+| R-1 (experiencia del equipo) | Stack homogéneo Spring Boot + Docker Compose, contratos documentados y ADR por decisión | `ADR-17`, `ADR-20`, `ADR-26` |
+| R-2 (límites de proveedores) | Ingesta programada, persistencia local, caché local y degradación controlada | `ADR-11`, `ADR-17`, `ADR-21` |
+| R-3 (caché local no distribuida) | Aceptada para instancia única; Redis solo si se escala horizontalmente en el futuro | `ADR-23` |
+| R-4 (límites de AWS capa gratuita) | Aceptados y a documentar con evidencias reales en la crónica de despliegue | `ADR-26`, Issue #128 |
+
+## 13. Revisión y resultado
+
+- **Estado:** documento final de arquitectura de UrbanPulse para la release `1.0.0`; se elimina la marca de versión preliminar.
+- **Resolución:** arquitectura, decisiones y requisitos de finalización consolidados y trazados a los ADR `ADR-01` a `ADR-26`. Las tareas de implementación o integración que aún no están en `develop` se gestionan en sus issues y ramas correspondientes, sin alterar las decisiones aquí registradas.
+- **Mantenimiento:** cualquier cambio futuro en estas decisiones deberá reflejarse en un nuevo ADR o en la actualización del ADR vigente, manteniendo la numeración única y los enlaces relativos.
 
 ## Checklist de aprobación
 
-- [x] Problema y alcance delimitados a alto nivel.
-- [x] Requisitos principales recogidos sin inventar umbrales.
-- [x] Alternativas comparadas y justificadas (BDs, estrategia sin Redis inicial, broker, imágenes, mapa y unificación).
-- [x] Visión general, resiliencia y observabilidad coherentes.
-- [x] Cuestiones abiertas e hipótesis explícitas para la revisión.
-- [ ] Revisión técnica y validación formal realizadas.
+- [x] Problema y alcance delimitados.
+- [x] Requisitos funcionales y de calidad con decisión y estado de implantación.
+- [x] Alternativas comparadas y justificadas en los ADR enlazados.
+- [x] Arquitectura final, persistencia, mensajería, caché, OpenAPI, observabilidad/resiliencia y AWS documentados.
+- [x] ADR duplicados saneados y ADR faltantes creados (`ADR-23` a `ADR-26`).
+- [x] Riesgos residuales y cuestiones abiertas convertidos en decisiones o seguimiento explícito.
+- [x] Sin marca de estado preliminar en este documento.

@@ -4,9 +4,9 @@ _Cómo se implementa lo descrito en `spec.md` (replanificada y clarificada el 20
 
 ## Enfoque
 
-Para resolver simultáneamente el cuello de botella de **red/latencia** (evitar ~45 peticiones secuenciales por paginación obligatoria al alejar el mapa sobre Málaga) y el cuello de botella de **renderizado/DOM en el navegador**, la implementación combina **agrupación geográfica en servidor por cuadrícula determinista (`ADR-11`)** con **optimizaciones puras en el cliente** (sin instalar librerías de clustering de terceros):
+Para resolver simultáneamente el cuello de botella de **red/latencia** (evitar ~45 peticiones secuenciales por paginación obligatoria al alejar el mapa sobre Málaga) y el cuello de botella de **renderizado/DOM en el navegador**, la implementación combina **agrupación geográfica en servidor por cuadrícula determinista (`ADR-13`)** con **optimizaciones puras en el cliente** (sin instalar librerías de clustering de terceros):
 
-1. **Backend — Agrupación en servidor por cuadrícula (`ADR-11`):** nuevo endpoint aditivo `GET /api/v2/incidents/map/clusters` (protegido por `/api/v2/incidents/** -> authenticated()` en `SecurityConfig`) que mantiene intacto `GET /api/v2/incidents/map` (`015`). Reutiliza `IncidentSpecifications` (todos los filtros + RBAC + rango temporal) en una consulta JPA Criteria estándar sobre `Incidencia.latitude`/`longitude` (`Double`), compatible con PostgreSQL 16 y H2:
+1. **Backend — Agrupación en servidor por cuadrícula (`ADR-13`):** nuevo endpoint aditivo `GET /api/v2/incidents/map/clusters` (protegido por `/api/v2/incidents/** -> authenticated()` en `SecurityConfig`) que mantiene intacto `GET /api/v2/incidents/map` (`015`). Reutiliza `IncidentSpecifications` (todos los filtros + RBAC + rango temporal) en una consulta JPA Criteria estándar sobre `Incidencia.latitude`/`longitude` (`Double`), compatible con PostgreSQL 16 y H2:
    - `totalElements <= 50` (a cualquier zoom) → devuelve marcadores individuales (`mode = "MARKERS"`, ≤ 50).
    - `totalElements > 50` y `zoom < 19` → agrupa en SQL por cuadrícula determinista basada en `zoom` (`FLOOR(coord / cellSize)`, cota máxima `12×12` = 144 celdas) devolviendo clusters (`count >= 2`) con contador, prioridad máxima y `bounds`, y las celdas aisladas (`count == 1`) como marcadores individuales en una única consulta por lote (`findAllById`).
    - `totalElements > 50` y `zoom >= 19` (zoom máximo estándar de OpenStreetMap) → devuelve ventana acotada de hasta 100 marcadores individuales más recientes (`truncated = totalElements > 100`, cumpliendo `DD-013`).
@@ -150,7 +150,7 @@ Siguiendo `AGENTS.md` (Lombok en DTOs y mappers dedicados en `org.bulbaseros.map
 
 ## Decisiones
 
-- **Agrupación geográfica en servidor por cuadrícula determinista (`ADR-11`) en lugar de `react-leaflet-cluster` en cliente** — Con la paginación obligatoria de `015` (`size ≤ 100`), agrupar en cliente al ver toda Málaga requeriría ~45 peticiones HTTP secuenciales (varios segundos de latencia). Agrupar en servidor reduce la vista completa de Málaga a **1 sola petición** (~10 KB, < 50 ms) y elimina además la necesidad de añadir librerías externas de clustering en `frontend/package.json`. `MapPage` consumirá siempre `/api/v2/incidents/map/clusters`; `GET /api/v2/incidents/map` se conserva intacto en esta entrega por compatibilidad con `015` y queda marcado como candidato a deprecación/retirada en una iteración futura.
+- **Agrupación geográfica en servidor por cuadrícula determinista (`ADR-13`) en lugar de `react-leaflet-cluster` en cliente** — Con la paginación obligatoria de `015` (`size ≤ 100`), agrupar en cliente al ver toda Málaga requeriría ~45 peticiones HTTP secuenciales (varios segundos de latencia). Agrupar en servidor reduce la vista completa de Málaga a **1 sola petición** (~10 KB, < 50 ms) y elimina además la necesidad de añadir librerías externas de clustering en `frontend/package.json`. `MapPage` consumirá siempre `/api/v2/incidents/map/clusters`; `GET /api/v2/incidents/map` se conserva intacto en esta entrega por compatibilidad con `015` y queda marcado como candidato a deprecación/retirada en una iteración futura.
 - **Mantener clustering hasta el zoom máximo del mapa (`zoom < 19`)** — Mientras el usuario pueda seguir haciendo zoom y existan `> 50` incidencias en pantalla, se siguen generando agrupaciones cada vez más finas; solo si en el zoom máximo (`zoom >= 19`) todavía hay `> 50` incidencias en ese punto se devuelven marcadores individuales acotados a `100` con aviso discreto (cumpliendo `DD-013` sin truncar prematuramente).
 - **Cuadrícula determinista dependiente del `zoom` con cota máxima (`MAP_MAX_GRID_DIVISIONS = 12`)** — Usar `FLOOR(coord / step)` con `step = 180 / 2^(zoom + 1)` evita que las agrupaciones «salten» al arrastrar el mapa; aplicar `max(zoomStep, span / 12)` garantiza un máximo de 144 celdas por respuesta y el techo firme de `≤ 1.000` nodos DOM (`NFR-4`).
 - **JPA Criteria API con `FLOOR` estándar sobre `Double` en lugar de PostGIS** — Respeta `constitution/tech-stack.md`, reutiliza `IncidentSpecifications.build(criteria)` (cero duplicación de filtros RBAC) y funciona igual en PostgreSQL 16 y en H2 (con test H2 obligatorio en CI).
@@ -184,7 +184,7 @@ Medición de partida tomada de `docs/rendimiento/experimento-4-baseline-frontend
 - **Riesgo: discrepancias de zona horaria (local frente a UTC) al convertir los presets de `MapDateFilter` en `start`/`end`.** Mitigación: centralizar la conversión a ISO 8601 UTC en `resolveDateFilterBounds` / `combineDateRanges` y cubrir bordes de medianoche e intersecciones en `dateUtils.test.js`.
 - **Riesgo: doble petición inicial si `DEFAULT_MAP_BOUNDS` difiere del rectángulo real tras `MapResizeController.invalidateSize()`.** Mitigación: aplicar debounce de 300 ms con `AbortController` y comparar tolerancia de viewport en `handleViewportChange` para no relanzar peticiones equivalentes.
 - **Riesgo: errores de cancelación de `AbortController` (`ERR_CANCELED`) se muestren como alerta roja en `MapPage`.** Mitigación: filtrar explícitamente errores de cancelación de Axios/AbortController sin alterar `error` ni `loading`.
-- **Riesgo: regresión de pruebas de `ADR-14` (ausencia de PII tras filtrar) al migrar `MapPage.test.jsx` de `getMapIncidents` a `getMapClusters`.** Mitigación: conservar explícitamente en `MapPage.test.jsx` las aserciones de ausencia de `citizenEmail`, `description` y colecciones sobre el flujo filtrado de `getMapClusters`.
+- **Riesgo: regresión de pruebas de `ADR-16` (ausencia de PII tras filtrar) al migrar `MapPage.test.jsx` de `getMapIncidents` a `getMapClusters`.** Mitigación: conservar explícitamente en `MapPage.test.jsx` las aserciones de ausencia de `citizenEmail`, `description` y colecciones sobre el flujo filtrado de `getMapClusters`.
 - **Riesgo: `React.memo` en `IncidentsMap` quede anulado por alguna prop inestable en `MapPage`.** Mitigación: memoizar todos los callbacks y objetos pasados a `IncidentsMap` y verificar con test de conteo de renders que un cambio de `toastMessage` no re-renderiza `IncidentsMap`.
 - **Riesgo: `React.lazy` rompa los tests síncronos existentes en `App.test.jsx`.** Mitigación: actualizar `App.test.jsx` a `findByTestId` y verificar `npm test` y `npm run lint` en verde.
 
@@ -224,7 +224,7 @@ Medición de partida tomada de `docs/rendimiento/experimento-4-baseline-frontend
 - **Integración de `MapPage` y servicio (`MapPage.test.jsx`, `incidentService.test.js`):**
   - `getMapClusters` envía límites, `zoom`, filtros RBAC, fechas combinadas y `signal` de `AbortController` (`RF-9`, `RF-10`).
   - Cancelación en vuelo silenciosa sin alerta de error (`RF-10`), aviso ante rango de fechas invertido (`Casos límite`) y contador simplificado con `totalElements`.
-  - Preservación explícita de las pruebas de ausencia de PII (`citizenEmail`, `description`, colecciones) tras filtrar (`ADR-14`, `RF-11`).
+  - Preservación explícita de las pruebas de ausencia de PII (`citizenEmail`, `description`, colecciones) tras filtrar (`ADR-16`, `RF-11`).
   - Un cambio de `toastMessage` no provoca re-render de `IncidentsMap` (`RF-15`).
   - Alta de incidencia retira el marcador temporal y recarga la vista desde el servicio (`RF-20`, `RF-21`).
 - **Enrutamiento lazy (`App.test.jsx`):**
@@ -237,10 +237,10 @@ Medición de partida tomada de `docs/rendimiento/experimento-4-baseline-frontend
 - `features/012-mapa-rendimiento/spec.md` (replanificada y clarificada el 2026-12-16)
 - `features/015-paginacion-obligatoria-y-mapa-bbox/spec.md` y `plan.md`
 - `docs/ADR/ADR-04-cartografia-interactiva-leaflet-openstreetmap.md`
-- `docs/ADR/ADR-11-agrupacion-de-marcadores-en-el-mapa.md`
-- `docs/ADR/ADR-12-contrato-de-lectura-de-listados-de-incidencias.md`
-- `docs/ADR/ADR-13-representacion-compacta-del-mapa-y-carga-por-lote-de-ciudadanos.md`
-- `docs/ADR/ADR-14-filtrado-del-mapa-sobre-el-contrato-ligero.md`
+- `docs/ADR/ADR-13-agrupacion-de-marcadores-en-el-mapa.md`
+- `docs/ADR/ADR-14-contrato-de-lectura-de-listados-de-incidencias.md`
+- `docs/ADR/ADR-15-representacion-compacta-del-mapa-y-carga-por-lote-de-ciudadanos.md`
+- `docs/ADR/ADR-16-filtrado-del-mapa-sobre-el-contrato-ligero.md`
 - `docs/SWDD/DD-013-evolucion-arquitectonica-requisitos-finalizacion.md`
 - `docs/rendimiento/experimento-4-baseline-frontend.md`
 - `docs/issue-refactor-frontend.md` (hallazgos C1, C2, C5 y C6)
