@@ -4,7 +4,7 @@
 
 **Fecha de definición:** 2026-11-26
 
-**Tareas relacionadas:** Fase 0.4 de `docs/issue-refactor-frontend.md`, Specs 012, 013 y 014, ADR-11 y ADR-12.
+**Tareas relacionadas:** Fase 0.4 de `docs/issue-refactor-frontend.md`, Specs 012, 013 y 014, ADR-13 y ADR-14.
 
 ## 1. Objetivo
 
@@ -180,12 +180,12 @@ Los umbrales se fijan a partir de la línea base medida y se confirmarán tras l
 * La medición del frontend en `npm run preview` no reproduce exactamente una red móvil real ni un dispositivo de gama baja; el factor 4× de CPU es una aproximación documentada.
 * Las cifras de backend de la sección 6.1 se midieron en Windows, en local y sin concurrencia; las de `experimento-1-baseline.md` corresponden a `/api/v1`, Linux/CachyOS y 10 usuarios virtuales. No son directamente comparables entre sí.
 * La base aislada contiene 4.500 incidencias activas de 5.000 totales; las cifras se etiquetan con ese valor y no como «5.000 activas».
-* La agrupación de marcadores (ADR-11) y la paginación (ADR-12) se medirán por separado y también de forma combinada, porque afectan a ejes distintos: DOM frente a payload.
+* La agrupación de marcadores (ADR-13) y la paginación (ADR-14) se medirán por separado y también de forma combinada, porque afectan a ejes distintos: DOM frente a payload.
 * Este documento no incluye cambios de código de producto; es un protocolo de medición y un registro de resultados.
 
 ## 9. Medición «después» de la Spec 013 (2026-11-28)
 
-**Resultado: medido y remediado el 2026-11-28 (ver §9.4 y §9.5).** El primer intento no se pudo realizar porque el entorno no tenía una instancia PostgreSQL funcional; §9.1 conserva esa evidencia histórica. Con la base aislada `urban_pulse_baseline` creada a partir del script oficial se completaron las siete repeticiones: NFR-1 **fallaba** (1.218.512 bytes), NFR-2 **se cumplía** y RF-18/NFR-5 quedaban **parciales**. Tras aplicar la codificación compacta del mapa y la carga por lote de ciudadanos (ADR-13) se repitió el protocolo: NFR-1 **cumple** (933.160 bytes), NFR-2 **cumple** y RF-18/NFR-5 **cumplen** con un número constante de sentencias SQL.
+**Resultado: medido y remediado el 2026-11-28 (ver §9.4 y §9.5).** El primer intento no se pudo realizar porque el entorno no tenía una instancia PostgreSQL funcional; §9.1 conserva esa evidencia histórica. Con la base aislada `urban_pulse_baseline` creada a partir del script oficial se completaron las siete repeticiones: NFR-1 **fallaba** (1.218.512 bytes), NFR-2 **se cumplía** y RF-18/NFR-5 quedaban **parciales**. Tras aplicar la codificación compacta del mapa y la carga por lote de ciudadanos (ADR-15) se repitió el protocolo: NFR-1 **cumple** (933.160 bytes), NFR-2 **cumple** y RF-18/NFR-5 **cumplen** con un número constante de sentencias SQL.
 
 ### 9.1. Intentos y evidencia
 
@@ -266,7 +266,7 @@ El backend de medición se detuvo al finalizar; la base aislada `urban_pulse_bas
 
 ### 9.5. Remedición tras las reparaciones aprobadas (2026-11-28)
 
-Tras el veredicto fallido se aplicaron las dos reparaciones autorizadas, documentadas en `docs/ADR/ADR-13-representacion-compacta-del-mapa-y-carga-por-lote-de-ciudadanos.md`: representación compacta del DTO de mapa y precarga de ciudadanos en una sola consulta por lote. Se repitió el mismo protocolo, dataset, equipo y método que §9.4.
+Tras el veredicto fallido se aplicaron las dos reparaciones autorizadas, documentadas en `docs/ADR/ADR-15-representacion-compacta-del-mapa-y-carga-por-lote-de-ciudadanos.md`: representación compacta del DTO de mapa y precarga de ciudadanos en una sola consulta por lote. Se repitió el mismo protocolo, dataset, equipo y método que §9.4.
 
 **Arranque.** Backend con `SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5432/urban_pulse_baseline`, `SERVER_PORT=8081` y JWT de `admin@urbanpulse.es`. Para la evidencia SQL se arrancó con `SPRING_JPA_SHOW_SQL=true`. Latencia y payload medidos con `curl` sin `Accept-Encoding`, sin comprimir.
 

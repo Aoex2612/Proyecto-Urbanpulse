@@ -98,7 +98,7 @@ _Condiciones verificables que deben cumplirse para dar la funcionalidad por term
 
 ## Decisiones de clarificación
 
-- **Búsqueda sin paginación:** se mantiene sin límite en esta entrega para preservar la retrocompatibilidad estricta del ADR-12. La acotación por defecto se registra como deuda para una versión mayor.
+- **Búsqueda sin paginación:** se mantiene sin límite en esta entrega para preservar la retrocompatibilidad estricta del ADR-14. La acotación por defecto se registra como deuda para una versión mayor.
 - **Base de paginación:** base 0 en el API (`page` y `PageResponse`) y presentación base 1 en la interfaz. La conversión se hace explícitamente en el cliente y se prueba en los límites.
 - **Título corto del mapa:** se trunca a 80 caracteres con elipsis (`…`). El título completo permanece accesible mediante la consulta de detalle.
 - **Campos del endpoint ligero para roles internos:** se devuelven los mismos campos para todos los roles. No se añade departamento asignado; el operador obtiene esa información desde la ficha completa.

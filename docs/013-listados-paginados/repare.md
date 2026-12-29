@@ -7,20 +7,20 @@
 
 ## Reparación de RF-2/NFR-3 en la ruta filtrada (2026-11-29)
 
-Tras la autorización explícita del usuario se aplicó la opción 3 de `docs/ADR/ADR-14-filtrado-del-mapa-sobre-el-contrato-ligero.md`: ampliar `GET /api/v2/incidents/map` con los filtros de `/search`, manteniendo siempre el DTO ligero.
+Tras la autorización explícita del usuario se aplicó la opción 3 de `docs/ADR/ADR-16-filtrado-del-mapa-sobre-el-contrato-ligero.md`: ampliar `GET /api/v2/incidents/map` con los filtros de `/search`, manteniendo siempre el DTO ligero.
 
 | Ámbito | Cambio | Evidencia |
 | :--- | :--- | :--- |
 | API | `IncidentControllerV2.getActiveIncidentsMap` acepta `text`, `category`, `start`, `end`, `status`, `district`, `priority`, `departmentId` y `unassignedDepartment`, y pasa la identidad autenticada. Sin filtros llama al método anterior. | `IncidentControllerV2Test` (17 tests, incluido `getActiveIncidentsMap_withFilters_shouldReturnLightDtoWithoutPii`). |
 | Servicio | `IncidentService.getActiveIncidentsMapV2(...)` reutiliza `buildSearchCriteria`, `IncidentSpecifications.build(criteria)` y la exclusión de `CLOSED`/`REJECTED`; mapea con `IncidentMapMapperV2`, sin resolver relaciones. | `IncidentServiceTest` (56 tests, incluida la sobrecarga filtrada). |
 | Frontend | `MapPage` sustituye `searchIncidents(...)` por `getMapIncidents(toMapFilterParams(...))` en la búsqueda multicriterio; `adaptMapIncident` se aplica a la carga inicial y a la filtrada. `getMapIncidents(filters)` omite parámetros vacíos y solo envía `params` cuando hay filtros. | `MapPage.test.jsx` «al aplicar filtros no expone citizenEmail ni datos pesados en los marcadores»; `incidentService.test.js` verifica la URL `/map` y los parámetros. |
-| Arquitectura | `docs/ADR/ADR-14-filtrado-del-mapa-sobre-el-contrato-ligero.md` (aceptada), referenciada en `plan.md`. | Decisión registrada antes de tocar el código. |
+| Arquitectura | `docs/ADR/ADR-16-filtrado-del-mapa-sobre-el-contrato-ligero.md` (aceptada), referenciada en `plan.md`. | Decisión registrada antes de tocar el código. |
 
 **Comandos de frontend tras la reparación:** `npm run lint` sin incidencias; `npm run test:coverage` con **38 archivos / 337 tests en verde** (83,31 % sentencias, 73,93 % ramas, 78,27 % funciones, 84,29 % líneas). Los avisos `AggregateError` de jsdom son preexistentes y no producen fallos de aserto.
 
 ## Revalidación final y veredicto favorable (2026-11-29)
 
-**Veredicto: FAVORABLE.** Repetido `sdd-validate` requisito por requisito tras la reparación de ADR-14. El único bloqueo pendiente (RF-2/NFR-3 en la ruta filtrada del mapa) está resuelto y verificado con pruebas de controlador, de servicio y de interfaz. Quedan 17/18 RF verificados (RF-17 no aplica por decisión de la spec) y 6/6 NFR cumplidos. Todas las tareas (01–10) se marcan en `tasks.md`. Tras la confirmación explícita del veredicto en el chat se redacta `docs/013-listados-paginados/qa-note.md` como nota final de calidad.
+**Veredicto: FAVORABLE.** Repetido `sdd-validate` requisito por requisito tras la reparación de ADR-16. El único bloqueo pendiente (RF-2/NFR-3 en la ruta filtrada del mapa) está resuelto y verificado con pruebas de controlador, de servicio y de interfaz. Quedan 17/18 RF verificados (RF-17 no aplica por decisión de la spec) y 6/6 NFR cumplidos. Todas las tareas (01–10) se marcan en `tasks.md`. Tras la confirmación explícita del veredicto en el chat se redacta `docs/013-listados-paginados/qa-note.md` como nota final de calidad.
 
 ### Cobertura de requisitos
 
@@ -79,7 +79,7 @@ Los dos intentos anteriores de la suite completa se interrumpieron por pausas de
 | Paginación aditiva | RF-6 a RF-11 | Cubiertos y en verde: contrato sin parámetros, `PageResponse`, validación 400, página vacía, total con filtros y retrocompatibilidad. |
 | Panel de operador | RF-12 a RF-16 | Cubiertos y en verde: 10 filas, cambio de página, filtros y fechas en servidor, `aria-live` y total sobre páginas. |
 | Virtualización | RF-17 | No aplica: `PAGE_SIZE = 10`, nunca se supera el umbral de 50 filas (decisión de la spec). |
-| Eficiencia | RF-18 | **Cubierto y verificado** tras ADR-13: una sola consulta a `users` por lote y evidencia SQL real de 4/4/3 sentencias (§9.5). |
+| Eficiencia | RF-18 | **Cubierto y verificado** tras ADR-15: una sola consulta a `users` por lote y evidencia SQL real de 4/4/3 sentencias (§9.5). |
 
 **Resumen RF:** 16/18 plenamente verificados (88,9 %), 1/18 parcial (RF-2), 1/18 no aplica (RF-17). Ningún test falla por aserto; el incumplimiento de RF-2 es de flujo/diseño y se detecta por revisión de código.
 
@@ -136,10 +136,10 @@ Frontend — Vitest (`npm run test:coverage`):
 
 | Ámbito | Cambio | Evidencia |
 | :--- | :--- | :--- |
-| Contrato de `/map` | `IncidentMapCompactCodec` + `IncidentMapResponseV2` con `id` Base64url sin relleno (22 chars), `createdAt` `yyyy-MM-dd` UTC, coordenadas a 4 decimales, estado/prioridad a 1 letra y categoría a 2 letras con paso-through. Sin tocar `spec.md`: se conservan los 7 campos de RF-1 y el título de 80 caracteres. | `IncidentMapResponseV2Test.shouldStayBelowOneMegabyteFor4500Markers`; ADR-13. |
+| Contrato de `/map` | `IncidentMapCompactCodec` + `IncidentMapResponseV2` con `id` Base64url sin relleno (22 chars), `createdAt` `yyyy-MM-dd` UTC, coordenadas a 4 decimales, estado/prioridad a 1 letra y categoría a 2 letras con paso-through. Sin tocar `spec.md`: se conservan los 7 campos de RF-1 y el título de 80 caracteres. | `IncidentMapResponseV2Test.shouldStayBelowOneMegabyteFor4500Markers`; ADR-15. |
 | Frontend | `frontend/src/utils/mapIncidentCodec.js` restaura UUID canónico, nombres de enum/categoría y marca temporal ISO; `MapPage.adaptMapIncident` lo usa con fallback para valores antiguos. | `mapIncidentCodec.test.js` (11 tests, incluida idempotencia); decodificación del primer marcador real verificada. |
 | Consultas | `IncidentService.loadCitizensById` precarga usuarios en una sola `findAllById`; `IncidentMapperV2` usa el mapa en los seis listados v2 y mantiene la resolución bajo demanda solo en el detalle. | `IncidentServiceTest.shouldLoadCitizensInSingleBatchForPagedIncidentsV2`; `IncidentMapperV2Test.shouldMapPreloadedCitizensWithoutResolvingLazyFields`. |
-| Decisión de arquitectura | `docs/ADR/ADR-13-representacion-compacta-del-mapa-y-carga-por-lote-de-ciudadanos.md` (aceptada). | Referenciada en codecs y documentación de medición. |
+| Decisión de arquitectura | `docs/ADR/ADR-15-representacion-compacta-del-mapa-y-carga-por-lote-de-ciudadanos.md` (aceptada). | Referenciada en codecs y documentación de medición. |
 
 ### Resultados de la remedición
 
@@ -370,7 +370,7 @@ Clases directamente implicadas en la feature:
 | R1 — romper consumidores | **Resuelto** | Paginación aditiva: sin `page`/`size` se conserva la lista; tests de contrato en `/incidents` y `/search`. |
 | R2 — fuga de `citizenEmail` | **Resuelto** | DTO de mapa sin PII ni colecciones; tests de serialización. |
 | R3 — N+1 en mapeo masivo | **Parcial** | Consulta por lote y mapper sin acceso a repositorio por elemento, con tests unitarios; falta SQL logging real. |
-| R4 — `/search` sin límite | **Parcial** | Acepta `page`/`size` de forma retrocompatible; el límite por defecto se pospone a versión mayor (decisión D1/ADR-12), registrado como deuda. |
+| R4 — `/search` sin límite | **Parcial** | Acepta `page`/`size` de forma retrocompatible; el límite por defecto se pospone a versión mayor (decisión D1/ADR-14), registrado como deuda. |
 | Fase 3.1–3.4 | **Completas** | Endpoint ligero, adaptador en `MapPage`, paginación opcional en ambos listados y panel paginado. |
 | Fase 3.5 | **Parcial** | N+1 eliminado en código y cubierto por tests; sin verificación con SQL logging. |
 | Fase 3.6 | **No aplica** | `PAGE_SIZE = 10`, por debajo del umbral de 50 filas de RF-17. |

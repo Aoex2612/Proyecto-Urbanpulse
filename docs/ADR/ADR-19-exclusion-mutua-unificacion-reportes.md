@@ -1,4 +1,4 @@
-# ADR-021: Exclusión mutua en base de datos para unificación y desvinculación de reportes ciudadanos
+# ADR-19: Exclusión mutua en base de datos para unificación y desvinculación de reportes ciudadanos
 
 **Estado:** Aceptado  
 **Fecha:** 2026-12-14  

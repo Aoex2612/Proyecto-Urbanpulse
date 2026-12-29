@@ -1,6 +1,6 @@
 # ADR-06: Integración con Datos Abiertos de Málaga y Degradación Controlada
 
-* Estado: propuesto
+* Estado: aceptado
 * Fecha: 2026-10-28
 
 ## Contexto

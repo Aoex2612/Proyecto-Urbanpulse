@@ -35,9 +35,9 @@ _Checklist accionable derivada de `spec.md` y `plan.md` (replanificados y clarif
 - [x] Actualizar el contador de cabecera y `MapDateFilter` para reflejar `totalElements` («X incidencias visibles») desde la única consulta, estabilizar todos los callbacks pasados a `<IncidentsMap>` con `useCallback` (`handleViewportChange`, `handleLocationSelected`, `handleSelectIncident`, `handleFocusConsumed`) y recargar desde el servicio tras el alta en `handleIncidentCreated`. *(RF-15, RF-16, RF-20, RF-21, RNF-6)*
 - [x] Validar contra los criterios de aceptación de `spec.md`.
 
-## [x] 06 · Pruebas de integración de `incidentService` y `MapPage` (incluyendo PII ADR-14 y aislamiento) — depende de 05 — RF: 9-10-11-15-20-21 RNF: 6-7
+## [x] 06 · Pruebas de integración de `incidentService` y `MapPage` (incluyendo PII ADR-16 y aislamiento) — depende de 05 — RF: 9-10-11-15-20-21 RNF: 6-7
 - [x] Ampliar `frontend/src/services/incidentService.test.js` verificando `getMapClusters` (limpieza de params, envío de `zoom`, fechas y `signal` de `AbortController`, y no regresión de `getMapIncidents`). *(RF-9, RF-10)*
-- [x] Actualizar y ampliar `frontend/src/pages/MapPage.test.jsx` para cubrir: envío de viewport + `zoom` + fechas combinadas, aviso de rango de fechas invertido, cancelación silenciosa en vuelo sin alerta de error, contador con `totalElements`, no re-render de `IncidentsMap` ante cambios de `toastMessage`, flujo de alta y **preservación explícita de las pruebas de ausencia de PII (`citizenEmail`, `description`, colecciones) tras filtrar (`ADR-14`)**. *(RF-9, RF-10, RF-11, RF-15, RF-20, RF-21, RNF-6, RNF-7)*
+- [x] Actualizar y ampliar `frontend/src/pages/MapPage.test.jsx` para cubrir: envío de viewport + `zoom` + fechas combinadas, aviso de rango de fechas invertido, cancelación silenciosa en vuelo sin alerta de error, contador con `totalElements`, no re-render de `IncidentsMap` ante cambios de `toastMessage`, flujo de alta y **preservación explícita de las pruebas de ausencia de PII (`citizenEmail`, `description`, colecciones) tras filtrar (`ADR-16`)**. *(RF-9, RF-10, RF-11, RF-15, RF-20, RF-21, RNF-6, RNF-7)*
 - [x] Validar contra los criterios de aceptación de `spec.md`.
 
 ## [x] 07 · Clusters visuales, popup ligero, cierre automático y `React.memo` en `IncidentsMap` (Frontend) — depende de 04, 05 — RF: 3-4-5-6-7-8-14-15-16-17-18-19-20 RNF: 4-6

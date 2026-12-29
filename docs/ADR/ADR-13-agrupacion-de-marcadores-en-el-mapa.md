@@ -1,8 +1,8 @@
-# ADR-11: Agrupación de marcadores del mapa en servidor por cuadrícula geográfica
+# ADR-13: Agrupación de marcadores del mapa en servidor por cuadrícula geográfica
 
 * Estado: aceptado
 * Fecha: 2026-12-16 (propuesta inicial: 2026-11-26; revisado tras la entrada en vigor de la Spec 015 y la revisión `/sdd-clarify`)
-* Decisiones relacionadas: `docs/ADR/ADR-04-cartografia-interactiva-leaflet-openstreetmap.md` (cartografía interactiva con Leaflet y OpenStreetMap), `docs/ADR/ADR-12-contrato-de-lectura-de-listados-de-incidencias.md`, `docs/ADR/ADR-13-representacion-compacta-del-mapa-y-carga-por-lote-de-ciudadanos.md`, `docs/ADR/ADR-14-filtrado-del-mapa-sobre-el-contrato-ligero.md`, Spec 012 (rendimiento del mapa de incidencias), Spec 015 (paginación obligatoria y mapa por *Bounding Box*) y `docs/SWDD/DD-013-evolucion-arquitectonica-requisitos-finalizacion.md`.
+* Decisiones relacionadas: `docs/ADR/ADR-04-cartografia-interactiva-leaflet-openstreetmap.md` (cartografía interactiva con Leaflet y OpenStreetMap), `docs/ADR/ADR-14-contrato-de-lectura-de-listados-de-incidencias.md`, `docs/ADR/ADR-15-representacion-compacta-del-mapa-y-carga-por-lote-de-ciudadanos.md`, `docs/ADR/ADR-16-filtrado-del-mapa-sobre-el-contrato-ligero.md`, Spec 012 (rendimiento del mapa de incidencias), Spec 015 (paginación obligatoria y mapa por *Bounding Box*) y `docs/SWDD/DD-013-evolucion-arquitectonica-requisitos-finalizacion.md`.
 
 ## Contexto
 
@@ -60,5 +60,5 @@ Reglas de diseño fijadas por esta decisión:
 * **Positivo:** caída drástica de latencia, tráfico de red, carga de CPU en servidor y nodos DOM en cliente; cero dependencias nuevas en `frontend/package.json`; arquitectura lista para escalar a decenas de miles de incidencias.
 * **Negativo:** introduce un nuevo endpoint read-only, dos DTOs v2 (`MapClusterResponseV2`, `IncidentMapClustersResponseV2`), un mapper dedicado (`IncidentMapClusterMapperV2`) y una consulta Criteria custom en `IncidenciaRepository`, que deben cubrirse con tests unitarios, de controlador, de integración H2 (obligatorio) y con PostgreSQL (`@EnabledIfPostgresAvailable`).
 * **Neutral:** la calibración fina de la fórmula de tamaño de celda por `zoom` (`zoomStep` y `MAX_GRID_DIVISIONS`) podrá ajustarse tras la primera medición real en Málaga manteniéndose dentro del techo de 1.000 nodos DOM y registrándolo en `docs/rendimiento/experimento-4-baseline-frontend.md`. Asimismo, `GET /api/v2/incidents/map` se conserva intacto en esta entrega por compatibilidad con la Spec 015 y queda anotado como candidato a deprecación/retirada en una versión futura una vez consolidado `/api/v2/incidents/map/clusters`.
-* **Seguridad y privacidad:** se mantiene el blindaje de `ADR-12`, `ADR-13` y `ADR-14`; la respuesta de clusters y marcadores aislados no incluye `citizenEmail`, `description` ni colecciones derivadas, exige autenticación JWT y respeta el control RBAC de filtros internos.
+* **Seguridad y privacidad:** se mantiene el blindaje de `ADR-14`, `ADR-15` y `ADR-16`; la respuesta de clusters y marcadores aislados no incluye `citizenEmail`, `description` ni colecciones derivadas, exige autenticación JWT y respeta el control RBAC de filtros internos.
 * **Accesibilidad:** cada cluster incluye contador numérico, símbolo/borde diferenciador por prioridad (no dependiente solo del color) y `aria-label` descriptivo; la armonización visual global y el modo oscuro transversal se completarán en la Spec 014.

@@ -1,7 +1,7 @@
-# ADR-020: Separación entre Reporte Ciudadano e Incidencia Normalizada
+# ADR-18: Separación entre Reporte Ciudadano e Incidencia Normalizada
 
-**Estado:** Propuesto  
-**Fecha:** 2026-12-13  
+**Estado:** Aceptado
+**Fecha:** 2026-12-13
 **Contexto:** Feature `017-unificacion-reportes-ciudadanos` (Issue #102)
 
 ## Contexto

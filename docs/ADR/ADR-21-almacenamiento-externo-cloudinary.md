@@ -1,4 +1,4 @@
-# ADR-022: Externalizar el almacenamiento de imágenes en Cloudinary con resiliencia dedicada
+# ADR-21: Externalizar el almacenamiento de imágenes en Cloudinary con resiliencia dedicada
 
 * Estado: aceptado
 * Fecha: 2026-12-18

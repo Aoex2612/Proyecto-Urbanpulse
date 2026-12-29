@@ -4,11 +4,11 @@ _Cómo se implementa lo descrito en `spec.md`. Debe respetar la `constitution/` 
 
 ## Enfoque
 
-La estrategia consiste en hacer **obligatoria la paginación por defecto** en todos los endpoints REST de lectura masiva existentes (evolucionando el `ADR-12` conforme a `DD-013`) y transformar la carga del mapa para que consulte únicamente el **área visible (*Bounding Box*)** con paginación:
+La estrategia consiste en hacer **obligatoria la paginación por defecto** en todos los endpoints REST de lectura masiva existentes (evolucionando el `ADR-14` conforme a `DD-013`) y transformar la carga del mapa para que consulte únicamente el **área visible (*Bounding Box*)** con paginación:
 
 1. **Backend — Paginación por defecto:** `GET /api/v2/incidents`, `GET /api/v2/incidents/search`, `GET /api/v2/notifications` y `GET /api/v2/incidents/{uuid}/comments` devolverán siempre `PageResponse<...>` (por defecto `page = 0`, `size = 20`, máximo `100`, rechazando con HTTP 400 cualquier valor fuera de rango).
 2. **Backend — Mapa por *Bounding Box* + paginación:** `GET /api/v2/incidents/map` exigirá `minLat`, `maxLat`, `minLng`, `maxLng` (validando rangos `[-90, 90]`, `[-180, 180]` y `min <= max`) y devolverá `PageResponse<IncidentMapResponseV2>` (por defecto `page = 0`, `size = 100`), apoyado en un índice compuesto `(latitude, longitude)` en PostgreSQL.
-3. **Frontend — Mapa con *Bounding Box* y *debounce*:** El componente del mapa enviará los límites visibles (`getBounds()`) al cargar, mover o hacer zoom, aplicando *debounce* para evitar ráfagas de peticiones y manteniendo la agrupación visual de marcadores (*clustering*, `ADR-11`).
+3. **Frontend — Mapa con *Bounding Box* y *debounce*:** El componente del mapa enviará los límites visibles (`getBounds()`) al cargar, mover o hacer zoom, aplicando *debounce* para evitar ráfagas de peticiones y manteniendo la agrupación visual de marcadores (*clustering*, `ADR-13`).
 
 ## Implementación
 
@@ -33,7 +33,7 @@ _Pasos técnicos concretos, en orden. Indica los archivos/módulos que se tocan.
 
 ## Decisiones
 
-- **Paginación obligatoria por defecto (`page=0, size=20`) en lugar de mantener listas sin límite** — Garantiza `RF-6` de `DD-013` y evita descargas masivas accidentales; se descarta mantener el comportamiento sin parámetros del `ADR-12` porque incumple el requisito de finalización.
+- **Paginación obligatoria por defecto (`page=0, size=20`) en lugar de mantener listas sin límite** — Garantiza `RF-6` de `DD-013` y evita descargas masivas accidentales; se descarta mantener el comportamiento sin parámetros del `ADR-14` porque incumple el requisito de finalización.
 - **Filtro por *Bounding Box* + paginación en `/api/v2/incidents/map`** — Cumple la paginación sin ocultar incidencias de la zona que inspecciona el usuario (`DD-013`, Opción A); se descarta la paginación plana global sin filtro geográfico porque cortaría marcadores arbitrariamente.
 - **Índice compuesto `(latitude, longitude)` en PostgreSQL** — Acelera las consultas `BETWEEN` de *Bounding Box* sin necesidad de introducir PostGIS para esta fase.
 
