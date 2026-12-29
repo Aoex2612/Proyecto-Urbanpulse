@@ -1,8 +1,10 @@
 /**
  * @fileoverview Barra de navegación principal y transversal para UrbanPulse (RF-19).
  * Proporciona acceso a las secciones clave de la plataforma según el rol del usuario autenticado (RBAC).
- * Incluye enlace a "Analítica" (/analytics) exclusivamente para ANALYST, ADMIN y OPERATOR,
- * soporte de menú móvil colapsable y atributos de accesibilidad ARIA (RF-11..RF-14).
+ * Incluye enlace a "Dashboard Operativo" (/operational-dashboard) para OPERATOR, ADMIN y TECHNICIAN,
+ * enlace a "Analítica" (/analytics) exclusivamente para ANALYST, ADMIN y OPERATOR,
+ * enlace de Auditoría para AUDITOR y ADMIN, soporte de menú móvil colapsable
+ * y atributos de accesibilidad ARIA (RF-11..RF-14).
  */
 
 import { useState, useEffect, useRef } from 'react';
@@ -29,6 +31,7 @@ export default function Navbar({ onNavClick }) {
 
   const hasOperatorAccess = authService.hasAnyRole(['OPERATOR', 'ADMIN', 'TECHNICIAN']);
   const hasAnalyticsAccess = authService.hasAnyRole(['ANALYST', 'ADMIN', 'OPERATOR']);
+  const hasAuditAccess = authService.hasAnyRole(['AUDITOR', 'ADMIN']);
   const isTechnician = user?.role === 'TECHNICIAN';
   const operatorPanelLabel = isTechnician ? 'Mis Asignaciones' : 'Panel de Operador';
 
@@ -149,14 +152,26 @@ export default function Navbar({ onNavClick }) {
           </Link>
 
           {hasOperatorAccess && (
-            <Link
-              to="/operator-panel"
-              className={`navbar-link operator-link ${isActive('/operator-panel') ? 'active' : ''}`}
-              aria-current={isActive('/operator-panel') ? 'page' : undefined}
-              onClick={handleLinkClick}
-            >
-              {operatorPanelLabel}
-            </Link>
+            <>
+              <Link
+                to="/operational-dashboard"
+                className={`navbar-link operational-dashboard-link ${
+                  isActive('/operational-dashboard') ? 'active' : ''
+                }`}
+                aria-current={isActive('/operational-dashboard') ? 'page' : undefined}
+                onClick={handleLinkClick}
+              >
+                Dashboard Operativo
+              </Link>
+              <Link
+                to="/operator-panel"
+                className={`navbar-link operator-link ${isActive('/operator-panel') ? 'active' : ''}`}
+                aria-current={isActive('/operator-panel') ? 'page' : undefined}
+                onClick={handleLinkClick}
+              >
+                {operatorPanelLabel}
+              </Link>
+            </>
           )}
 
           {hasAnalyticsAccess && (
@@ -167,6 +182,17 @@ export default function Navbar({ onNavClick }) {
               onClick={handleLinkClick}
             >
               Analítica
+            </Link>
+          )}
+
+          {hasAuditAccess && (
+            <Link
+              to="/audit"
+              className={`navbar-link audit-link ${isActive('/audit') ? 'active' : ''}`}
+              aria-current={isActive('/audit') ? 'page' : undefined}
+              onClick={handleLinkClick}
+            >
+              Auditoría
             </Link>
           )}
 

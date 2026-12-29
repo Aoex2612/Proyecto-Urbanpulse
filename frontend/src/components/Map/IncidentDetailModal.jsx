@@ -8,6 +8,7 @@
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { Link } from 'react-router-dom';
 import authService from '../../services/authService';
 import incidentService from '../../services/incidentService';
 import {
@@ -35,6 +36,8 @@ import './Map.css';
  * @param {Function} [props.onClose] - Callback ejecutado al solicitar el cierre del modal.
  * @param {Object|null} [props.currentUser=null] - Usuario autenticado opcional (por defecto consulta authService).
  * @param {Object|null} [props.citizenReport=null] - Reporte propio del ciudadano, para la vista privada de "Mis incidencias".
+ * @param {boolean} [props.readOnly=false] - Modo solo lectura: deshabilita la gestión de activos, comentarios y reportes vinculados.
+ * @param {{ to: string, label: string }|null} [props.managementLink=null] - Enlace directo opcional en el pie del modal hacia la vista de gestión (Panel de Operador o Mis Asignaciones).
  * @returns {import('react').JSX.Element|null} Elemento JSX del modal de detalle o null si está cerrado.
  */
 export default function IncidentDetailModal({
@@ -43,6 +46,8 @@ export default function IncidentDetailModal({
   onClose,
   currentUser = null,
   citizenReport = null,
+  readOnly = false,
+  managementLink = null,
 }) {
   const [history, setHistory] = useState([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
@@ -429,7 +434,7 @@ export default function IncidentDetailModal({
           <IncidentAssetCard
             incidentId={incident.id}
             assets={incident.urbanAssets || []}
-            canManage={canManageAssets}
+            canManage={canManageAssets && !readOnly}
           />
 
           {/* Contexto Ambiental y de Tráfico (HU17) */}
@@ -442,7 +447,7 @@ export default function IncidentDetailModal({
 
           {/* Reportes ciudadanos vinculados y revision de unificaciones (operadores) */}
           {canManageAssets && !citizenReport && (
-            <IncidentReportsSection incidentId={incident.id} />
+            <IncidentReportsSection incidentId={incident.id} readOnly={readOnly} />
           )}
 
           {/* Muro de Comentarios, Notas Internas y Avisos Públicos */}
@@ -453,6 +458,7 @@ export default function IncidentDetailModal({
               incident.status === 'CLOSED' || incident.status === 'REJECTED'
             }
             currentUser={effectiveUser}
+            readOnly={readOnly}
           />
 
           {/* Sección de Auditoría Transversal (Visualización Condicional por Rol) */}
@@ -482,6 +488,14 @@ export default function IncidentDetailModal({
 
         {/* Pie del Modal */}
         <footer className="modal-footer">
+          {managementLink?.to && managementLink?.label && (
+            <Link
+              to={managementLink.to}
+              className="btn-primary modal-management-link"
+            >
+              {managementLink.label}
+            </Link>
+          )}
           <button
             type="button"
             className="btn-secondary"

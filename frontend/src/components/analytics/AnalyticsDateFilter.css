@@ -29,7 +29,7 @@
 .analytics-filter-group-label {
   font-size: 13px;
   font-weight: 600;
-  color: var(--text-h, #0f172a);
+  color: var(--text-primary);
 }
 
 .analytics-preset-chips {
@@ -86,7 +86,7 @@
 .analytics-filter-label {
   font-size: 13px;
   font-weight: 600;
-  color: var(--text-h, #0f172a);
+  color: var(--text-primary);
   white-space: nowrap;
 }
 

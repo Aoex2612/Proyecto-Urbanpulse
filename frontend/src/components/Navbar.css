@@ -11,14 +11,15 @@
 }
 
 .navbar-container {
-  max-width: 1280px;
+  max-width: 1400px;
   margin: 0 auto;
-  padding: 0 24px;
+  padding: 8px 20px;
   min-height: 64px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
+  flex-wrap: wrap;
   box-sizing: border-box;
 }
 
@@ -82,7 +83,8 @@
 .navbar-links {
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 4px;
 }
 
 .navbar-actions {
@@ -93,10 +95,10 @@
 
 .navbar-link {
   text-decoration: none;
-  font-size: 14px;
+  font-size: 13.5px;
   font-weight: 500;
   color: var(--text-secondary);
-  padding: 8px 14px;
+  padding: 6px 10px;
   border-radius: 8px;
   border-bottom: 2px solid transparent;
   transition: color 0.15s ease, background-color 0.15s ease, border-color 0.15s ease;
@@ -133,17 +135,34 @@
   border-bottom-color: var(--status-resolved);
 }
 
+.navbar-link.audit-link {
+  color: var(--accent-primary);
+  font-weight: 600;
+}
+
+.navbar-link.audit-link:hover {
+  background-color: var(--surface-muted);
+  color: var(--text-primary);
+}
+
+.navbar-link.audit-link.active {
+  color: var(--accent-primary);
+  font-weight: 700;
+  background-color: var(--accent-soft);
+  border-bottom-color: var(--accent-primary);
+}
+
 .navbar-logout-btn {
   margin-left: 4px;
-  padding: 7px 14px;
+  padding: 6px 12px;
   font-size: 13px;
   font-weight: 600;
   color: var(--status-rejected);
   background-color: transparent;
   border: 1px solid var(--status-rejected);
   border-radius: 8px;
-  cursor: pointer;
   white-space: nowrap;
+  cursor: pointer;
   transition: background-color 0.15s ease, color 0.15s ease;
 }
 
@@ -194,6 +213,11 @@
   .navbar-link.analytics-link.active {
     border-bottom: none;
     border-left-color: var(--status-resolved);
+  }
+
+  .navbar-link.audit-link.active {
+    border-bottom: none;
+    border-left-color: var(--accent-primary);
   }
 
   .navbar-actions {

@@ -26,9 +26,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -366,5 +368,59 @@ class SecurityConfigTest {
         mockMvc.perform(get("/api/notifications"))
                 .andExpect(status().is(not(401)))
                 .andExpect(status().is(not(403)));
+    }
+
+    /**
+     * Verifica que un usuario con rol AUDITOR pueda realizar consultas GET de listado, mapa y detalle de incidencias.
+     */
+    @Test
+    @WithMockUser(roles = "AUDITOR")
+    @DisplayName("Usuario con rol AUDITOR debe poder hacer GET en listado, mapa y detalle de incidencias")
+    void shouldAuthorizeAuditorRoleOnIncidentGetEndpoints() throws Exception {
+        mockMvc.perform(get("/api/incidents"))
+                .andExpect(status().is(not(401)))
+                .andExpect(status().is(not(403)));
+
+        mockMvc.perform(get("/api/v2/incidents/map"))
+                .andExpect(status().is(not(401)))
+                .andExpect(status().is(not(403)));
+
+        mockMvc.perform(get("/api/incidents/1"))
+                .andExpect(status().is(not(401)))
+                .andExpect(status().is(not(403)));
+    }
+
+    /**
+     * Verifica que un usuario con rol AUDITOR reciba 403 Forbidden en cualquier operación de escritura sobre incidencias.
+     */
+    @Test
+    @WithMockUser(roles = "AUDITOR")
+    @DisplayName("Usuario con rol AUDITOR debe recibir 403 Forbidden en POST, PUT, PATCH y DELETE de incidencias")
+    void shouldRejectAuditorRoleOnIncidentWriteOperations() throws Exception {
+        mockMvc.perform(post("/api/incidents")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"title\":\"Test\",\"description\":\"Desc\",\"category\":\"Alumbrado\",\"latitude\":36.72,\"longitude\":-4.42}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.error").value("Forbidden"));
+
+        mockMvc.perform(put("/api/incidents/1/priority")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"priority\":\"HIGH\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.error").value("Forbidden"));
+
+        mockMvc.perform(patch("/api/incidents/1/status")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"IN_PROGRESS\"}"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.error").value("Forbidden"));
+
+        mockMvc.perform(delete("/api/incidents/1/assets/10"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.status").value(403))
+                .andExpect(jsonPath("$.error").value("Forbidden"));
     }
 }

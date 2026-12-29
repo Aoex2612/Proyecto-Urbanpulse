@@ -408,6 +408,18 @@ export const getIncidentAttachments = async (incidentId) => {
 };
 
 /**
+ * Elimina un archivo adjunto de una incidencia (en almacenamiento externo y base de datos).
+ *
+ * @param {number|string} incidentId - Identificador único de la incidencia.
+ * @param {number|string} attachmentId - Identificador único del adjunto.
+ * @returns {Promise<void>}
+ * @throws {import('axios').AxiosError} Si ocurre un error o el usuario no tiene permisos.
+ */
+export const deleteIncidentAttachment = async (incidentId, attachmentId) => {
+  await api.delete(`/api/v2/incidents/${incidentId}/attachments/${attachmentId}`);
+};
+
+/**
  * Consulta el listado de comentarios públicos asociados a una incidencia para el seguimiento ciudadano transparente.
  * En el backend, si el usuario autenticado es ciudadano, la API filtra automáticamente solo los comentarios no internos.
  *
@@ -482,6 +494,7 @@ const incidentService = {
   getIncidentHistory,
   uploadIncidentAttachment,
   getIncidentAttachments,
+  deleteIncidentAttachment,
   getIncidentReports,
   confirmIncidentReport,
   unlinkIncidentReport,

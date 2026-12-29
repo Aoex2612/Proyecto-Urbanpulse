@@ -41,14 +41,14 @@
 .empty-analytics-title {
   font-size: 18px;
   font-weight: 700;
-  color: var(--text-h, #0f172a);
+  color: var(--text-primary);
   margin: 0 0 10px 0;
   line-height: 1.3;
 }
 
 .empty-analytics-message {
   font-size: 14px;
-  color: var(--text, #64748b);
+  color: var(--text-secondary);
   line-height: 1.55;
   margin: 0 0 24px 0;
   max-width: 480px;

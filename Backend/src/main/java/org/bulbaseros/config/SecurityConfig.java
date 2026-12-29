@@ -90,6 +90,7 @@ public class SecurityConfig {
      *   <li>Operaciones de triaje y estado {@code PATCH /api/incidents/{id}/status}: restringidas a usuarios con rol {@code OPERATOR} o {@code ADMIN}.</li>
      *   <li>Seguimiento de avisos propios {@code GET /api/incidents/my-incidents} y geocodificación inversa {@code GET /api/incidents/geocode/reverse}: requieren autenticación ({@code authenticated()}).</li>
      *   <li>Módulo de analítica urbana y reportes {@code /api/analytics/**}: restringido a usuarios con rol {@code ANALYST}, {@code ADMIN} u {@code OPERATOR}.</li>
+     *   <li>Dashboard operativo v2 {@code /api/v2/dashboard/operational/**}: restringido a usuarios con rol {@code OPERATOR}, {@code TECHNICIAN} o {@code ADMIN}.</li>
      *   <li>Rutas de departamentos {@code /api/departments/**}: requieren autenticación previa ({@code authenticated()}).</li>
      *   <li>Rutas de notificaciones in-app {@code /api/notifications/**}: requieren autenticación previa ({@code authenticated()}).</li>
      *   <li>Rutas generales de incidencias {@code /api/incidents/**}: requiere autenticación previa ({@code authenticated()}).</li>
@@ -127,9 +128,25 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/incidents/my-incidents", "/api/v1/incidents/my-incidents", "/api/v2/incidents/my-incidents").authenticated()
                         .requestMatchers(HttpMethod.GET, "/api/incidents/geocode/reverse", "/api/v1/incidents/geocode/reverse", "/api/v2/incidents/geocode/reverse").authenticated()
                         .requestMatchers("/api/analytics/**", "/api/v1/analytics/**", "/api/v2/analytics/**").hasAnyRole("ANALYST", "ADMIN", "OPERATOR")
+                        .requestMatchers("/api/v2/dashboard/operational/**").hasAnyRole("OPERATOR", "TECHNICIAN", "ADMIN")
                         .requestMatchers("/api/departments/**", "/api/v1/departments/**", "/api/v2/departments/**").authenticated()
                         .requestMatchers("/api/notifications/**", "/api/v1/notifications/**", "/api/v2/notifications/**").authenticated()
-                        .requestMatchers("/api/incidents/**", "/api/v1/incidents/**", "/api/v2/incidents/**").authenticated()
+                        .requestMatchers("/api/incidents/**", "/api/v1/incidents/**", "/api/v2/incidents/**")
+                                .access((authentication, context) -> {
+                                    var currentAuth = authentication.get();
+                                    boolean isAuthenticated = currentAuth != null && currentAuth.isAuthenticated()
+                                            && !(currentAuth instanceof org.springframework.security.authentication.AnonymousAuthenticationToken);
+                                    if (!isAuthenticated) {
+                                        return new org.springframework.security.authorization.AuthorizationDecision(false);
+                                    }
+                                    boolean isAuditor = currentAuth.getAuthorities().stream()
+                                            .anyMatch(a -> "ROLE_AUDITOR".equals(a.getAuthority()));
+                                    String method = context.getRequest().getMethod();
+                                    if (isAuditor && !HttpMethod.GET.matches(method) && !HttpMethod.HEAD.matches(method) && !HttpMethod.OPTIONS.matches(method)) {
+                                        return new org.springframework.security.authorization.AuthorizationDecision(false);
+                                    }
+                                    return new org.springframework.security.authorization.AuthorizationDecision(true);
+                                })
                         .anyRequest().authenticated()
                 )
                 .headers(headers -> headers.frameOptions(frame -> frame.sameOrigin()))

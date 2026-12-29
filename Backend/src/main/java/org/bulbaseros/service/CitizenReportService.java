@@ -54,6 +54,9 @@ public class CitizenReportService {
     private final CitizenReportMapper citizenReportMapper;
     private final DuplicateDetectionService duplicateDetectionService;
 
+    @Autowired(required = false)
+    private AuditOutboxService auditOutboxService;
+
     /**
      * URL JDBC activa, usada para saber si el motor soporta advisory locks (PostgreSQL).
      */
@@ -159,6 +162,18 @@ public class CitizenReportService {
         recordAudit(incident, actor, String.format(
                 "Reporte ciudadano %s vinculado a la incidencia (estado de revision: %s)",
                 saved.getPublicId(), status));
+        if (auditOutboxService != null && incident.getPublicId() != null) {
+            auditOutboxService.recordEvent(
+                    incident.getPublicId(),
+                    AuditOutboxService.EVENT_INCIDENT_UNIFIED,
+                    actor,
+                    java.util.Map.of(
+                            "reportPublicId", saved.getPublicId() != null ? saved.getPublicId().toString() : "",
+                            "reviewStatus", status != null ? status.name() : "",
+                            "reportCount", incident.getReportCount() != null ? incident.getReportCount() : 0
+                    )
+            );
+        }
         log.info("CitizenReportService: Reporte {} vinculado a incidencia {}", saved.getPublicId(), incident.getId());
         return saved;
     }

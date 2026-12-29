@@ -16,15 +16,20 @@ import RoleGuard from './RoleGuard';
  * @param {object} props - Propiedades del componente.
  * @param {import('react').ReactNode} props.children - Elementos hijos que se renderizan si el usuario está autenticado y autorizado.
  * @param {string[]|string} [props.allowedRoles] - Roles autorizados opcionales para acceder al recurso protegido.
+ * @param {string} [props.deniedMessage] - Mensaje personalizado opcional transmitido a `RoleGuard` ante acceso denegado.
  * @returns {import('react').JSX.Element} El contenido hijo envuelto en `RoleGuard`, el contenido directo, o redirección a `/login`.
  */
-export default function ProtectedRoute({ children, allowedRoles }) {
+export default function ProtectedRoute({ children, allowedRoles, deniedMessage }) {
   if (!authService.isAuthenticated()) {
     return <Navigate to="/login" replace />;
   }
 
   if (allowedRoles) {
-    return <RoleGuard allowedRoles={allowedRoles}>{children}</RoleGuard>;
+    return (
+      <RoleGuard allowedRoles={allowedRoles} message={deniedMessage}>
+        {children}
+      </RoleGuard>
+    );
   }
 
   return children;

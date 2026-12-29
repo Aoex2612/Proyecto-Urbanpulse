@@ -441,6 +441,20 @@ describe('MapPage — integracion, clusters, RBAC y ADR-14', () => {
     });
   });
 
+  it('oculta la creacion de incidencias para el rol AUDITOR (solo lectura)', async () => {
+    mockUser = { role: 'AUDITOR', fullName: 'Auditor Test' };
+
+    renderMap();
+
+    await screen.findByTestId('map-markers');
+    expect(
+      screen.queryByRole('button', { name: /Crear incidencia/i })
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('dialog', { name: 'Crear incidencia' })
+    ).not.toBeInTheDocument();
+  });
+
   it('muestra el aviso de RF-14 cuando la busqueda no devuelve resultados', async () => {
     incidentService.getMapClusters
       .mockResolvedValueOnce(makeClusterResponse())

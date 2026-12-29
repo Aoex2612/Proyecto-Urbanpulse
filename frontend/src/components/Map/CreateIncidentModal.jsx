@@ -10,6 +10,7 @@
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
+import authService from '../../services/authService';
 import incidentService from '../../services/incidentService';
 import { INCIDENT_CATEGORIES } from './mapConstants';
 import { isGeolocationSupported, getCurrentCoordinates } from '../../utils/geolocationUtils';
@@ -38,6 +39,12 @@ export default function CreateIncidentModal({
   onCreated,
   onSubmit,
 }) {
+  const userRole =
+    typeof authService.getUserRole === 'function'
+      ? authService.getUserRole()
+      : authService.getUser?.()?.role;
+  const isAuditor = typeof userRole === 'string' && userRole.trim().toUpperCase() === 'AUDITOR';
+
   const [formData, setFormData] = useState({
     title: '',
     description: '',
@@ -57,6 +64,9 @@ export default function CreateIncidentModal({
   const [errors, setErrors] = useState({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [serverError, setServerError] = useState(null);
+  const [pendingIncident, setPendingIncident] = useState(null);
+  const [attachmentWarning, setAttachmentWarning] = useState(null);
+  const [isRetryingAttachment, setIsRetryingAttachment] = useState(false);
 
   /**
    * Coordenadas obtenidas por GPS. Cuando tiene valor, reemplaza a selectedLocation
@@ -130,7 +140,25 @@ export default function CreateIncidentModal({
 
   // Manejador unificado de cierre y cancelación memorizado
   const handleDismiss = useCallback(() => {
-    if (isSubmitting) return;
+    if (isSubmitting || isRetryingAttachment) return;
+
+    if (pendingIncident && attachmentWarning) {
+      const created = pendingIncident;
+      setPendingIncident(null);
+      setAttachmentWarning(null);
+      if (previewUrl) {
+        URL.revokeObjectURL(previewUrl);
+      }
+      setSelectedFile(null);
+      setPreviewUrl(null);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+      if (onCreated) {
+        onCreated(created);
+      }
+      return;
+    }
 
     setFormData({
       title: '',
@@ -165,13 +193,13 @@ export default function CreateIncidentModal({
     } else if (onCancel) {
       onCancel();
     }
-  }, [isSubmitting, onClose, onCancel, previewUrl]);
+  }, [isSubmitting, isRetryingAttachment, pendingIncident, attachmentWarning, onCreated, onClose, onCancel, previewUrl]);
 
   // Resolución territorial automática (geocodificación inversa) al recibir coordenadas
   useEffect(() => {
     let isMounted = true;
 
-    if (isOpen && internalLocation) {
+    if (!isAuditor && isOpen && internalLocation) {
       const lat = Number(internalLocation.latitude);
       const lng = Number(internalLocation.longitude);
 
@@ -228,7 +256,7 @@ export default function CreateIncidentModal({
     return () => {
       isMounted = false;
     };
-  }, [isOpen, internalLocation]);
+  }, [isAuditor, isOpen, internalLocation]);
 
   // Manejo del evento nativo cancel (tecla Escape) del elemento <dialog>
   const handleCancel = useCallback(
@@ -281,8 +309,8 @@ export default function CreateIncidentModal({
     };
   }, [isOpen]);
 
-  // Si no está abierto o no existen coordenadas válidas, no renderizar nada
-  if (!isOpen || !internalLocation) {
+  // Si el usuario es AUDITOR (solo lectura), el modal no está abierto o no hay coordenadas válidas, no renderizar nada
+  if (isAuditor || !isOpen || !internalLocation) {
     return null;
   }
 
@@ -501,6 +529,13 @@ export default function CreateIncidentModal({
             fileName: selectedFile.name,
             error: uploadErr,
           });
+          setPendingIncident(createdIncident);
+          setAttachmentWarning(
+            uploadErr?.response?.data?.message ||
+              'La incidencia se ha registrado correctamente, pero no se pudo subir la imagen. Puedes reintentar la subida o cerrar.'
+          );
+          setIsSubmitting(false);
+          return;
         }
       }
 
@@ -525,6 +560,8 @@ export default function CreateIncidentModal({
       });
       setIsLoadingLocation(false);
       setErrors({});
+      setPendingIncident(null);
+      setAttachmentWarning(null);
 
       if (onCreated) {
         onCreated(createdIncident);
@@ -866,21 +903,99 @@ export default function CreateIncidentModal({
           </div>
 
           <div className="modal-footer">
-            <button
-              type="button"
-              className="btn-secondary"
-              onClick={handleDismiss}
-              disabled={isSubmitting}
-            >
-              Cancelar
-            </button>
-            <button
-              type="submit"
-              className="btn-primary"
-              disabled={isSubmitting || isLocating}
-            >
-              {isSubmitting ? 'Guardando...' : 'Guardar incidencia'}
-            </button>
+            {pendingIncident && attachmentWarning ? (
+              <>
+                <span className="input-error-msg" role="alert" style={{ marginRight: 'auto' }}>
+                  {attachmentWarning}
+                </span>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={() => {
+                    const created = pendingIncident;
+                    setPendingIncident(null);
+                    setAttachmentWarning(null);
+                    if (previewUrl) {
+                      URL.revokeObjectURL(previewUrl);
+                    }
+                    setSelectedFile(null);
+                    setPreviewUrl(null);
+                    if (fileInputRef.current) {
+                      fileInputRef.current.value = '';
+                    }
+                    if (onCreated) {
+                      onCreated(created);
+                    }
+                  }}
+                  disabled={isRetryingAttachment}
+                >
+                  Cerrar
+                </button>
+                <button
+                  type="button"
+                  className="btn-primary"
+                  disabled={isRetryingAttachment}
+                  onClick={async () => {
+                    if (!selectedFile || !pendingIncident?.id) return;
+                    setIsRetryingAttachment(true);
+                    try {
+                      await incidentService.uploadIncidentAttachment(
+                        pendingIncident.id,
+                        selectedFile,
+                        pendingIncident.citizenReportId ?? null
+                      );
+                      const created = pendingIncident;
+                      setPendingIncident(null);
+                      setAttachmentWarning(null);
+                      if (previewUrl) {
+                        URL.revokeObjectURL(previewUrl);
+                      }
+                      setSelectedFile(null);
+                      setPreviewUrl(null);
+                      if (fileInputRef.current) {
+                        fileInputRef.current.value = '';
+                      }
+                      if (onCreated) {
+                        onCreated(created);
+                      }
+                    } catch (retryErr) {
+                      logger.error('Error al reintentar subir la imagen adjunta', {
+                        operation: 'uploadIncidentAttachment',
+                        incidentId: pendingIncident.id,
+                        fileName: selectedFile.name,
+                        error: retryErr,
+                      });
+                      setAttachmentWarning(
+                        retryErr?.response?.data?.message ||
+                          'No se pudo subir la imagen todavía. Inténtalo de nuevo o cierra conservando la incidencia.'
+                      );
+                    } finally {
+                      setIsRetryingAttachment(false);
+                    }
+                  }}
+                >
+                  {isRetryingAttachment ? 'Reintentando...' : 'Reintentar subida'}
+                </button>
+              </>
+            ) : (
+              <>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={handleDismiss}
+                  disabled={isSubmitting}
+                >
+                  Cancelar
+                </button>
+                <button
+                  type="submit"
+                  className="btn-primary"
+                  disabled={isSubmitting || isLocating}
+                >
+                  {isSubmitting ? 'Guardando...' : 'Guardar incidencia'}
+                </button>
+              </>
+            )}
           </div>
         </form>
     </dialog>

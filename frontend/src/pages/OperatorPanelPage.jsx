@@ -9,8 +9,9 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import authService from '../services/authService';
 import incidentService from '../services/incidentService';
+import operationalDashboardService from '../services/operationalDashboardService';
 import triageService from '../services/triageService';
-import { formatDateTime } from '../utils/dateUtils';
+import { formatDateTime, combineDateRanges } from '../utils/dateUtils';
 import { restoreFocusOrFallback } from '../utils/dialogFocus';
 import logger from '../utils/logger';
 import { getStatusLabel, getPriorityLabel } from '../components/Map/mapConstants';
@@ -116,16 +117,19 @@ export default function OperatorPanelPage() {
 
   // Estado de carga de la pagina y control de respuestas obsoletas
   const [isSearching, setIsSearching] = useState(false);
+  const [dateRangeError, setDateRangeError] = useState('');
   const activePageRequestIdRef = useRef(0);
 
   // Catalogo de departamentos para el selector interno (no bloqueante)
   const [departments, setDepartments] = useState([]);
 
-  const canFilterInternal = Boolean(user?.role) && user.role !== 'CITIZEN';
-
   /**
    * Carga una unica pagina de incidencias desde el servidor, con los filtros vigentes.
    * <p>
+   * Para usuarios con rol {@code TECHNICIAN}, consulta el endpoint operativo acotado
+   * ({@code /api/v2/dashboard/operational/incidents}) para devolver exclusivamente sus
+   * asignaciones activas. Para {@code OPERATOR} y {@code ADMIN}, mantiene el listado
+   * global paginado de triaje.
    * Los resultados obsoletos se descartan para que un cambio rapido de pagina o de filtros
    * no sobrescriba los datos de la consulta mas reciente (RF-13 y RF-14).
    * </p>
@@ -140,11 +144,44 @@ export default function OperatorPanelPage() {
     setError(null);
 
     try {
-      const response = await incidentService.getIncidentsPage({
-        page: targetPage,
-        size: PAGE_SIZE,
-        ...toPageParams(criteria),
-      });
+      let response;
+      if (isTechnician) {
+        const combinedRange = combineDateRanges(
+          {},
+          { start: criteria.startDate, end: criteria.endDate }
+        );
+        if (combinedRange.isInvalidRange) {
+          if (activePageRequestIdRef.current === requestId) {
+            setDateRangeError(
+              'El rango de fechas no es válido: la fecha de inicio no puede ser posterior a la fecha de fin.'
+            );
+            setLoading(false);
+            setIsSearching(false);
+          }
+          return;
+        }
+        setDateRangeError('');
+        response = await operationalDashboardService.getOperationalIncidentsPage(
+          {
+            text: criteria.text || undefined,
+            category: criteria.category || undefined,
+            status: criteria.status || undefined,
+            district: criteria.district || undefined,
+            priority: criteria.priority || undefined,
+            start: combinedRange.start || undefined,
+            end: combinedRange.end || undefined,
+          },
+          targetPage,
+          PAGE_SIZE
+        );
+      } else {
+        setDateRangeError('');
+        response = await incidentService.getIncidentsPage({
+          page: targetPage,
+          size: PAGE_SIZE,
+          ...toPageParams(criteria),
+        });
+      }
       if (activePageRequestIdRef.current !== requestId) {
         return;
       }
@@ -157,7 +194,7 @@ export default function OperatorPanelPage() {
       );
     } catch (err) {
       logger.error('Error al cargar la pagina de incidencias', {
-        operation: 'getIncidentsPage',
+        operation: isTechnician ? 'getOperationalIncidentsPage' : 'getIncidentsPage',
         page: targetPage,
         criteria: toPageParams(criteria),
         error: err,
@@ -175,14 +212,14 @@ export default function OperatorPanelPage() {
         setIsSearching(false);
       }
     }
-  }, []);
+  }, [isTechnician]);
 
   // Carga de catalogos auxiliares, independiente de la paginacion
   useEffect(() => {
     let isMounted = true;
 
-    // Catalogo de departamentos solo para roles internos (requiere autenticacion)
-    if (canFilterInternal && typeof triageService.getDepartments === 'function') {
+    // Catalogo de departamentos solo para operadores y administradores
+    if (canOperateTriage && typeof triageService.getDepartments === 'function') {
       triageService
         .getDepartments()
         .then((data) => {
@@ -222,7 +259,7 @@ export default function OperatorPanelPage() {
     return () => {
       isMounted = false;
     };
-  }, [canOperateTriage, canFilterInternal]);
+  }, [canOperateTriage]);
 
   /**
    * Aplica nuevos criterios y reinicia la navegacion a la primera pagina (RF-14).
@@ -362,16 +399,20 @@ export default function OperatorPanelPage() {
     try {
       const updated = await triageService.closeIncident(id);
       setIncidents((prev) =>
-        prev.map((inc) =>
-          inc.id === id
-            ? {
-                ...inc,
-                ...updated,
-                status: 'CLOSED',
-                assignments: (inc.assignments || []).map((a) => ({ ...a, isActive: false })),
-              }
-            : inc
-        )
+        prev.map((inc) => {
+          if (inc.id !== id) return inc;
+          const deactivated = (inc.activeAssignments || inc.assignments || []).map((a) => ({
+            ...a,
+            isActive: false,
+          }));
+          return {
+            ...inc,
+            ...updated,
+            status: 'CLOSED',
+            assignments: deactivated,
+            activeAssignments: deactivated,
+          };
+        })
       );
       setFeedbackMessage(`Incidencia #${id} cerrada formal y administrativamente.`);
     } catch (err) {
@@ -410,16 +451,20 @@ export default function OperatorPanelPage() {
     if (actionType === 'REJECT') {
       const updated = await triageService.rejectIncident(incident.id, { reason });
       setIncidents((prev) =>
-        prev.map((item) =>
-          item.id === incident.id
-            ? {
-                ...item,
-                ...updated,
-                status: 'REJECTED',
-                assignments: (item.assignments || []).map((a) => ({ ...a, isActive: false })),
-              }
-            : item
-        )
+        prev.map((item) => {
+          if (item.id !== incident.id) return item;
+          const deactivated = (item.activeAssignments || item.assignments || []).map((a) => ({
+            ...a,
+            isActive: false,
+          }));
+          return {
+            ...item,
+            ...updated,
+            status: 'REJECTED',
+            assignments: deactivated,
+            activeAssignments: deactivated,
+          };
+        })
       );
       setFeedbackMessage(`Incidencia #${incident.id} rechazada y asignaciones inactivadas.`);
     } else if (actionType === 'REOPEN') {
@@ -476,6 +521,7 @@ export default function OperatorPanelPage() {
         return {
           ...inc,
           assignments: updatedAssignments,
+          activeAssignments: updatedAssignments,
           status: nextStatus,
         };
       })
@@ -504,8 +550,12 @@ export default function OperatorPanelPage() {
    * @returns {Array<Object>} Lista de asignaciones activas.
    */
   const getActiveAssignments = (incident) => {
-    if (!Array.isArray(incident.assignments)) return [];
-    return incident.assignments.filter((a) => a.isActive !== false);
+    const rawAssignments = Array.isArray(incident?.activeAssignments)
+      ? incident.activeAssignments
+      : Array.isArray(incident?.assignments)
+        ? incident.assignments
+        : [];
+    return rawAssignments.filter((a) => a.isActive !== false);
   };
 
   /**
@@ -688,6 +738,9 @@ export default function OperatorPanelPage() {
             onFilterChange={handleFilterChange}
             userRole={user?.role}
             departments={departments}
+            showDepartmentFilter={!isTechnician}
+            lockedAssignedScope={isTechnician}
+            dateRangeError={dateRangeError}
             hasResults={loading || isSearching || incidents.length > 0}
             isLoading={isSearching}
           />
