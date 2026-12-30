@@ -5,7 +5,9 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.bulbaseros.dto.ReverseGeocodeResponse;
+import org.bulbaseros.service.resilience.CircuitBreaker;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.http.HttpEntity;
@@ -116,6 +118,16 @@ public class MalagaOpenDataService {
     private final ObjectMapper objectMapper;
 
     /**
+     * Circuit breaker aislado para el portal de Datos Abiertos de Malaga.
+     */
+    private final CircuitBreaker malagaOpenDataCircuitBreaker;
+
+    /**
+     * Circuit breaker aislado para el servicio de geocodificacion inversa Nominatim.
+     */
+    private final CircuitBreaker nominatimCircuitBreaker;
+
+    /**
      * Crea una factoria de clientes HTTP con timeouts de 3000 ms y configuracion SSL permisiva
      * para evitar excepciones {@code SunCertPathBuilderException} producidas por certificados
      * de administraciones publicas con cadenas intermedias no presentes en el truststore JVM.
@@ -158,16 +170,21 @@ public class MalagaOpenDataService {
     }
 
     /**
-     * Construye un cliente {@link RestTemplate} con factoria segura y timeouts estrictos.
+     * Construye un cliente {@link RestTemplate} con factoria segura y timeouts configurables.
      *
      * @param builder Generador de clientes RestTemplate inyectado por Spring Boot.
+     * @param connectTimeoutMillis Timeout de conexion en milisegundos.
+     * @param readTimeoutMillis Timeout de lectura en milisegundos.
      * @return Instancia configurada de RestTemplate.
      */
-    private static RestTemplate createCustomRestTemplate(RestTemplateBuilder builder) {
+    private static RestTemplate createCustomRestTemplate(
+            RestTemplateBuilder builder,
+            int connectTimeoutMillis,
+            int readTimeoutMillis) {
         return builder
                 .requestFactory(MalagaOpenDataService::createSecureClientHttpRequestFactory)
-                .connectTimeout(Duration.ofMillis(TIMEOUT_MILLIS))
-                .readTimeout(Duration.ofMillis(TIMEOUT_MILLIS))
+                .connectTimeout(Duration.ofMillis(connectTimeoutMillis))
+                .readTimeout(Duration.ofMillis(readTimeoutMillis))
                 .defaultHeader(HttpHeaders.USER_AGENT, "UrbanPulse-App/1.0")
                 .build();
     }
@@ -176,16 +193,25 @@ public class MalagaOpenDataService {
      * Constructor principal para la inyeccion de dependencias en Spring Boot.
      *
      * @param restTemplateBuilder Creador de clientes RestTemplate proporcionado por Spring Boot.
+     * @param malagaOpenDataCircuitBreaker Circuit breaker aislado para Datos Abiertos de Malaga.
+     * @param nominatimCircuitBreaker Circuit breaker aislado para Nominatim.
      * @param baseUrl             URL base inyectada desde propiedades de configuracion.
      * @param endpointPath        Ruta del endpoint territorial inyectada desde configuracion.
      * @param nominatimUrl        URL base del servicio de respaldo Nominatim.
+     * @param connectTimeoutMillis Timeout de conexion en milisegundos.
+     * @param readTimeoutMillis   Timeout de lectura en milisegundos.
      */
     @Autowired
     public MalagaOpenDataService(RestTemplateBuilder restTemplateBuilder,
+                                 @Qualifier("malagaOpenDataCircuitBreaker") CircuitBreaker malagaOpenDataCircuitBreaker,
+                                 @Qualifier("nominatimCircuitBreaker") CircuitBreaker nominatimCircuitBreaker,
                                  @Value("${malaga.opendata.base-url:" + DEFAULT_BASE_URL + "}") String baseUrl,
                                  @Value("${malaga.opendata.endpoint-path:" + DEFAULT_ENDPOINT_PATH + "}") String endpointPath,
-                                 @Value("${nominatim.base-url:" + DEFAULT_NOMINATIM_URL + "}") String nominatimUrl) {
-        this(createCustomRestTemplate(restTemplateBuilder), baseUrl, endpointPath, nominatimUrl);
+                                 @Value("${nominatim.base-url:" + DEFAULT_NOMINATIM_URL + "}") String nominatimUrl,
+                                 @Value("${resilience.timeouts.malaga-open-data.connect-ms:" + TIMEOUT_MILLIS + "}") int connectTimeoutMillis,
+                                 @Value("${resilience.timeouts.malaga-open-data.read-ms:" + TIMEOUT_MILLIS + "}") int readTimeoutMillis) {
+        this(createCustomRestTemplate(restTemplateBuilder, connectTimeoutMillis, readTimeoutMillis),
+                baseUrl, endpointPath, nominatimUrl, malagaOpenDataCircuitBreaker, nominatimCircuitBreaker);
     }
 
     /**
@@ -196,7 +222,38 @@ public class MalagaOpenDataService {
      * @param endpointPath        Ruta del endpoint.
      */
     public MalagaOpenDataService(RestTemplateBuilder restTemplateBuilder, String baseUrl, String endpointPath) {
-        this(restTemplateBuilder, baseUrl, endpointPath, DEFAULT_NOMINATIM_URL);
+        this(createCustomRestTemplate(restTemplateBuilder, TIMEOUT_MILLIS, TIMEOUT_MILLIS),
+                baseUrl, endpointPath, DEFAULT_NOMINATIM_URL, new CircuitBreaker("malaga-open-data", CircuitBreaker.DEFAULT_WINDOW_SIZE, CircuitBreaker.DEFAULT_FAILURE_RATE_THRESHOLD, CircuitBreaker.DEFAULT_COOLDOWN_MILLIS, null),
+                new CircuitBreaker("nominatim", CircuitBreaker.DEFAULT_WINDOW_SIZE, CircuitBreaker.DEFAULT_FAILURE_RATE_THRESHOLD, CircuitBreaker.DEFAULT_COOLDOWN_MILLIS, null));
+    }
+
+    /**
+     * Constructor parametrizado para pruebas unitarias con {@link RestTemplate}, respaldo Nominatim y circuitos aislados.
+     *
+     * @param restTemplate Instancia de cliente HTTP a utilizar.
+     * @param baseUrl      URL base del servicio remoto.
+     * @param endpointPath Ruta del endpoint de consulta territorial.
+     * @param nominatimUrl URL base del servicio de fallback Nominatim.
+     * @param malagaOpenDataCircuitBreaker Circuit breaker para Datos Abiertos de Malaga.
+     * @param nominatimCircuitBreaker Circuit breaker para Nominatim.
+     */
+    public MalagaOpenDataService(RestTemplate restTemplate,
+                                 String baseUrl,
+                                 String endpointPath,
+                                 String nominatimUrl,
+                                 CircuitBreaker malagaOpenDataCircuitBreaker,
+                                 CircuitBreaker nominatimCircuitBreaker) {
+        this.restTemplate = restTemplate;
+        this.baseUrl = (baseUrl != null && !baseUrl.isBlank()) ? baseUrl : DEFAULT_BASE_URL;
+        this.endpointPath = (endpointPath != null && !endpointPath.isBlank()) ? endpointPath : DEFAULT_ENDPOINT_PATH;
+        this.nominatimUrl = (nominatimUrl != null && !nominatimUrl.isBlank()) ? nominatimUrl : null;
+        this.objectMapper = new ObjectMapper();
+        this.malagaOpenDataCircuitBreaker = malagaOpenDataCircuitBreaker != null
+                ? malagaOpenDataCircuitBreaker
+                : new CircuitBreaker("malaga-open-data", CircuitBreaker.DEFAULT_WINDOW_SIZE, CircuitBreaker.DEFAULT_FAILURE_RATE_THRESHOLD, CircuitBreaker.DEFAULT_COOLDOWN_MILLIS, null);
+        this.nominatimCircuitBreaker = nominatimCircuitBreaker != null
+                ? nominatimCircuitBreaker
+                : new CircuitBreaker("nominatim", CircuitBreaker.DEFAULT_WINDOW_SIZE, CircuitBreaker.DEFAULT_FAILURE_RATE_THRESHOLD, CircuitBreaker.DEFAULT_COOLDOWN_MILLIS, null);
     }
 
     /**
@@ -208,11 +265,7 @@ public class MalagaOpenDataService {
      * @param nominatimUrl URL base del servicio de fallback Nominatim.
      */
     public MalagaOpenDataService(RestTemplate restTemplate, String baseUrl, String endpointPath, String nominatimUrl) {
-        this.restTemplate = restTemplate;
-        this.baseUrl = (baseUrl != null && !baseUrl.isBlank()) ? baseUrl : DEFAULT_BASE_URL;
-        this.endpointPath = (endpointPath != null && !endpointPath.isBlank()) ? endpointPath : DEFAULT_ENDPOINT_PATH;
-        this.nominatimUrl = (nominatimUrl != null && !nominatimUrl.isBlank()) ? nominatimUrl : null;
-        this.objectMapper = new ObjectMapper();
+        this(restTemplate, baseUrl, endpointPath, nominatimUrl, null, null);
     }
 
     /**
@@ -246,6 +299,8 @@ public class MalagaOpenDataService {
         this.endpointPath = DEFAULT_ENDPOINT_PATH;
         this.nominatimUrl = DEFAULT_NOMINATIM_URL;
         this.objectMapper = new ObjectMapper();
+        this.malagaOpenDataCircuitBreaker = new CircuitBreaker("malaga-open-data", CircuitBreaker.DEFAULT_WINDOW_SIZE, CircuitBreaker.DEFAULT_FAILURE_RATE_THRESHOLD, CircuitBreaker.DEFAULT_COOLDOWN_MILLIS, null);
+        this.nominatimCircuitBreaker = new CircuitBreaker("nominatim", CircuitBreaker.DEFAULT_WINDOW_SIZE, CircuitBreaker.DEFAULT_FAILURE_RATE_THRESHOLD, CircuitBreaker.DEFAULT_COOLDOWN_MILLIS, null);
     }
 
     /**
@@ -330,35 +385,45 @@ public class MalagaOpenDataService {
 
         ReverseGeocodeResponse response = null;
 
-        try {
-            URI uri = UriComponentsBuilder.fromUriString(baseUrl)
-                    .path(endpointPath)
-                    .queryParam("latitude", latitude)
-                    .queryParam("longitude", longitude)
-                    .build()
-                    .toUri();
+        if (!malagaOpenDataCircuitBreaker.allowExecution()) {
+            log.warn("Circuit breaker 'malaga-open-data' ABIERTO. Se omite consulta primaria y se evalua fallback.");
+        } else {
+            try {
+                URI uri = UriComponentsBuilder.fromUriString(baseUrl)
+                        .path(endpointPath)
+                        .queryParam("latitude", latitude)
+                        .queryParam("longitude", longitude)
+                        .build()
+                        .toUri();
 
-            log.debug("Consultando servicio de Datos Abiertos de Malaga en URI: {}", uri);
-            String responseBody = restTemplate.getForObject(uri, String.class);
+                log.debug("Consultando servicio de Datos Abiertos de Malaga en URI: {}", uri);
+                String responseBody = restTemplate.getForObject(uri, String.class);
 
-            if (responseBody != null && !responseBody.isBlank()) {
-                response = parseTerritorialResponse(responseBody);
-            } else {
-                log.warn("Respuesta vacia al consultar datos abiertos de Malaga para ({}, {})", latitude, longitude);
+                if (responseBody != null && !responseBody.isBlank()) {
+                    malagaOpenDataCircuitBreaker.recordSuccess();
+                    response = parseTerritorialResponse(responseBody);
+                } else {
+                    malagaOpenDataCircuitBreaker.recordFailure();
+                    log.warn("Respuesta vacia al consultar datos abiertos de Malaga para ({}, {})", latitude, longitude);
+                }
+
+            } catch (ResourceAccessException e) {
+                malagaOpenDataCircuitBreaker.recordFailure();
+                log.warn("Timeout o fallo de conectividad al consultar datos abiertos de Malaga para ({}, {}): {}",
+                        latitude, longitude, e.getMessage());
+            } catch (HttpStatusCodeException e) {
+                malagaOpenDataCircuitBreaker.recordFailure();
+                log.warn("Error HTTP {} recibido desde datos abiertos de Malaga para ({}, {}): {}",
+                        e.getStatusCode(), latitude, longitude, e.getMessage());
+            } catch (RestClientException e) {
+                malagaOpenDataCircuitBreaker.recordFailure();
+                log.warn("Error de cliente REST al consultar datos abiertos de Malaga para ({}, {}): {}",
+                        latitude, longitude, e.getMessage());
+            } catch (Exception e) {
+                malagaOpenDataCircuitBreaker.recordFailure();
+                log.warn("Error inesperado al resolver ubicacion con datos abiertos de Malaga para ({}, {}): {}",
+                        latitude, longitude, e.getMessage());
             }
-
-        } catch (ResourceAccessException e) {
-            log.warn("Timeout o fallo de conectividad (limite 3000 ms) al consultar datos abiertos de Malaga para ({}, {}): {}",
-                    latitude, longitude, e.getMessage());
-        } catch (HttpStatusCodeException e) {
-            log.warn("Error HTTP {} recibido desde datos abiertos de Malaga para ({}, {}): {}",
-                    e.getStatusCode(), latitude, longitude, e.getMessage());
-        } catch (RestClientException e) {
-            log.warn("Error de cliente REST al consultar datos abiertos de Malaga para ({}, {}): {}",
-                    latitude, longitude, e.getMessage());
-        } catch (Exception e) {
-            log.warn("Error inesperado al resolver ubicacion con datos abiertos de Malaga para ({}, {}): {}",
-                    latitude, longitude, e.getMessage());
         }
 
         // Si la resolucion primaria obtuvo algun dato util, se devuelve directamente
@@ -387,6 +452,10 @@ public class MalagaOpenDataService {
      * @return DTO {@link ReverseGeocodeResponse} normalizado o {@code null} si la consulta falla.
      */
     private ReverseGeocodeResponse resolveWithNominatim(Double latitude, Double longitude) {
+        if (!nominatimCircuitBreaker.allowExecution()) {
+            log.warn("Circuit breaker 'nominatim' ABIERTO. Se omite fallback de geocodificacion inversa.");
+            return null;
+        }
         try {
             URI uri = UriComponentsBuilder.fromUriString(nominatimUrl)
                     .queryParam("lat", latitude)
@@ -401,9 +470,12 @@ public class MalagaOpenDataService {
 
             ResponseEntity<String> response = restTemplate.exchange(uri, HttpMethod.GET, entity, String.class);
             if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null && !response.getBody().isBlank()) {
+                nominatimCircuitBreaker.recordSuccess();
                 return parseTerritorialResponse(response.getBody());
             }
+            nominatimCircuitBreaker.recordFailure();
         } catch (Exception e) {
+            nominatimCircuitBreaker.recordFailure();
             log.warn("Fallo en fallback de Nominatim para ({}, {}): {}", latitude, longitude, e.getMessage());
         }
         return null;

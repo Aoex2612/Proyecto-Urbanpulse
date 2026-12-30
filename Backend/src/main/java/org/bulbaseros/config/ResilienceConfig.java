@@ -78,23 +78,4 @@ public class ResilienceConfig {
             @Value("${resilience.circuit-breaker.nominatim.cooldown-millis:30000}") long cooldownMillis) {
         return new CircuitBreaker("nominatim", windowSize, failureRateThreshold, cooldownMillis, meterRegistry);
     }
-
-    /**
-     * Crea el {@link CircuitBreaker} dedicado al servicio meteorológico Open-Meteo ({@code open-meteo}).
-     *
-     * @param meterRegistry Registro de métricas Micrometer.
-     * @param windowSize Tamaño de la ventana deslizante de peticiones.
-     * @param failureRateThreshold Umbral de tasa de fallos en {@code (0.0, 1.0]}.
-     * @param cooldownMillis Tiempo de enfriamiento en milisegundos antes de pasar a HALF_OPEN.
-     * @return {@link CircuitBreaker} aislado para {@code open-meteo}.
-     */
-    @Bean
-    @Qualifier("weatherCircuitBreaker")
-    public CircuitBreaker weatherCircuitBreaker(
-            MeterRegistry meterRegistry,
-            @Value("${resilience.circuit-breaker.open-meteo.window-size:10}") int windowSize,
-            @Value("${resilience.circuit-breaker.open-meteo.failure-rate-threshold:0.5}") double failureRateThreshold,
-            @Value("${resilience.circuit-breaker.open-meteo.cooldown-millis:30000}") long cooldownMillis) {
-        return new CircuitBreaker("open-meteo", windowSize, failureRateThreshold, cooldownMillis, meterRegistry);
-    }
 }

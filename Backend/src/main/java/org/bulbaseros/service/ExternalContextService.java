@@ -63,8 +63,6 @@ public class ExternalContextService {
 
     private final RestTemplate restTemplate;
     private final CircuitBreaker malagaOpenDataCircuitBreaker;
-    private final CircuitBreaker nominatimCircuitBreaker;
-    private final CircuitBreaker weatherCircuitBreaker;
     private final ObservacionesExternasRepository observacionesRepository;
     private final ContextoIncidenciaRepository contextoIncidenciaRepository;
     private final UrbanContextMapper urbanContextMapper;
@@ -75,12 +73,12 @@ public class ExternalContextService {
     private String trafficApiUrl = DEFAULT_TRAFFIC_URL;
 
     /**
-     * Inyección de dependencias principal para el servicio de contexto externo con circuitos aislados.
+     * Inyección de dependencias principal para el servicio de contexto externo.
      *
      * @param restTemplateBuilder Generador de RestTemplate con timeouts configurados.
      * @param malagaOpenDataCircuitBreaker Circuit breaker aislado para Málaga Open Data (tráfico).
-     * @param nominatimCircuitBreaker Circuit breaker aislado para Nominatim (geocodificación).
-     * @param weatherCircuitBreaker Circuit breaker aislado para meteorología (Open-Meteo / AEMET).
+     * @param connectTimeoutMillis Timeout de conexión en milisegundos.
+     * @param readTimeoutMillis Timeout de lectura en milisegundos.
      * @param observacionesRepository Repositorio JPA para observaciones externas.
      * @param contextoIncidenciaRepository Repositorio JPA para vínculos de contexto de incidencias.
      * @param urbanContextMapper Mapeador DTO de contexto exterior.
@@ -91,18 +89,16 @@ public class ExternalContextService {
     public ExternalContextService(
             RestTemplateBuilder restTemplateBuilder,
             @Qualifier("malagaOpenDataCircuitBreaker") CircuitBreaker malagaOpenDataCircuitBreaker,
-            @Qualifier("nominatimCircuitBreaker") CircuitBreaker nominatimCircuitBreaker,
-            @Qualifier("weatherCircuitBreaker") CircuitBreaker weatherCircuitBreaker,
+            @Value("${resilience.timeouts.malaga-open-data.connect-ms:" + TIMEOUT_MILLIS + "}") int connectTimeoutMillis,
+            @Value("${resilience.timeouts.malaga-open-data.read-ms:" + TIMEOUT_MILLIS + "}") int readTimeoutMillis,
             ObservacionesExternasRepository observacionesRepository,
             ContextoIncidenciaRepository contextoIncidenciaRepository,
             UrbanContextMapper urbanContextMapper,
             ExternalDataClient externalDataClient,
             ExternalContextMapper externalContextMapper) {
 
-        this.restTemplate = configureRestTemplate(restTemplateBuilder);
+        this.restTemplate = configureRestTemplate(restTemplateBuilder, connectTimeoutMillis, readTimeoutMillis);
         this.malagaOpenDataCircuitBreaker = malagaOpenDataCircuitBreaker;
-        this.nominatimCircuitBreaker = nominatimCircuitBreaker;
-        this.weatherCircuitBreaker = weatherCircuitBreaker;
         this.observacionesRepository = observacionesRepository;
         this.contextoIncidenciaRepository = contextoIncidenciaRepository;
         this.urbanContextMapper = urbanContextMapper;
@@ -112,10 +108,9 @@ public class ExternalContextService {
 
     /**
      * Constructor secundario útil para inyección directa en pruebas unitarias y mocks.
-     * Mantiene compatibilidad temporal asignando el mismo circuito a las tres dependencias.
      *
      * @param restTemplate Cliente RestTemplate directo mockeable.
-     * @param circuitBreaker Componente CircuitBreaker.
+     * @param circuitBreaker Componente CircuitBreaker para tráfico municipal.
      * @param observacionesRepository Repositorio de observaciones.
      * @param contextoIncidenciaRepository Repositorio de contexto de incidencias.
      * @param urbanContextMapper Mapeador DTO.
@@ -133,8 +128,6 @@ public class ExternalContextService {
 
         this.restTemplate = restTemplate;
         this.malagaOpenDataCircuitBreaker = circuitBreaker;
-        this.nominatimCircuitBreaker = circuitBreaker;
-        this.weatherCircuitBreaker = circuitBreaker;
         this.observacionesRepository = observacionesRepository;
         this.contextoIncidenciaRepository = contextoIncidenciaRepository;
         this.urbanContextMapper = urbanContextMapper;
@@ -274,20 +267,9 @@ public class ExternalContextService {
      * @return Lista de entidades {@link ObservacionesExternas} construidas; vacía si el servicio no responde.
      */
     protected List<ObservacionesExternas> fetchWeatherObservations(Double latitude, Double longitude) {
-        if (!weatherCircuitBreaker.allowExecution()) {
-            log.warn("ExternalContextService: Circuit breaker 'open-meteo' ABIERTO. Se omite meteorología externa.");
-            return Collections.emptyList();
-        }
-        try {
-            List<ObservacionesExternas> observations = externalDataClient.fetchContext(latitude, longitude, 1000)
-                    .map(context -> externalContextMapper.toObservations(context.getWeather()))
-                    .orElseGet(Collections::emptyList);
-            weatherCircuitBreaker.recordSuccess();
-            return observations;
-        } catch (Exception ex) {
-            weatherCircuitBreaker.recordFailure();
-            throw ex;
-        }
+        return externalDataClient.fetchContext(latitude, longitude, 1000)
+                .map(context -> externalContextMapper.toObservations(context.getWeather()))
+                .orElseGet(Collections::emptyList);
     }
 
     /**
@@ -326,17 +308,20 @@ public class ExternalContextService {
     }
 
     /**
-     * Configura el cliente HTTP {@link RestTemplate} con límites estrictos de conexión y lectura (3000 ms).
+     * Configura el cliente HTTP {@link RestTemplate} con límites estrictos de conexión y lectura.
      */
-    private RestTemplate configureRestTemplate(RestTemplateBuilder builder) {
+    private RestTemplate configureRestTemplate(
+            RestTemplateBuilder builder,
+            int connectTimeoutMillis,
+            int readTimeoutMillis) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(TIMEOUT_MILLIS);
-        factory.setReadTimeout(TIMEOUT_MILLIS);
+        factory.setConnectTimeout(connectTimeoutMillis);
+        factory.setReadTimeout(readTimeoutMillis);
 
         return builder
                 .requestFactory(() -> factory)
-                .connectTimeout(Duration.ofMillis(TIMEOUT_MILLIS))
-                .readTimeout(Duration.ofMillis(TIMEOUT_MILLIS))
+                .connectTimeout(Duration.ofMillis(connectTimeoutMillis))
+                .readTimeout(Duration.ofMillis(readTimeoutMillis))
                 .build();
     }
 

@@ -66,8 +66,10 @@ public class ExternalDataClient {
     @Autowired
     public ExternalDataClient(
             RestTemplateBuilder restTemplateBuilder,
-            @Qualifier("externalDataCircuitBreaker") CircuitBreaker circuitBreaker) {
-        this(configureRestTemplate(restTemplateBuilder), circuitBreaker);
+            @Qualifier("externalDataCircuitBreaker") CircuitBreaker circuitBreaker,
+            @Value("${resilience.timeouts.external-data-service.connect-ms:" + TIMEOUT_MILLIS + "}") int connectTimeoutMillis,
+            @Value("${resilience.timeouts.external-data-service.read-ms:" + TIMEOUT_MILLIS + "}") int readTimeoutMillis) {
+        this(configureRestTemplate(restTemplateBuilder, connectTimeoutMillis, readTimeoutMillis), circuitBreaker);
     }
 
     /**
@@ -135,15 +137,18 @@ public class ExternalDataClient {
      * @param builder generador de clientes HTTP
      * @return instancia configurada
      */
-    private static RestTemplate configureRestTemplate(RestTemplateBuilder builder) {
+    private static RestTemplate configureRestTemplate(
+            RestTemplateBuilder builder,
+            int connectTimeoutMillis,
+            int readTimeoutMillis) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(TIMEOUT_MILLIS);
-        factory.setReadTimeout(TIMEOUT_MILLIS);
+        factory.setConnectTimeout(connectTimeoutMillis);
+        factory.setReadTimeout(readTimeoutMillis);
 
         return builder
                 .requestFactory(() -> factory)
-                .connectTimeout(Duration.ofMillis(TIMEOUT_MILLIS))
-                .readTimeout(Duration.ofMillis(TIMEOUT_MILLIS))
+                .connectTimeout(Duration.ofMillis(connectTimeoutMillis))
+                .readTimeout(Duration.ofMillis(readTimeoutMillis))
                 .build();
     }
 

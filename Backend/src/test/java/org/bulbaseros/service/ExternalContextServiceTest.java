@@ -159,7 +159,7 @@ class ExternalContextServiceTest {
     }
 
     @Test
-    @DisplayName("Debe degradar de inmediato sin invocar la red si el Circuit Breaker esta OPEN")
+    @DisplayName("Debe omitir la llamada de trafico si el Circuit Breaker de malaga-open-data esta OPEN sin bloquear externalDataClient")
     void shouldDegradeImmediatelyWithoutNetworkCallWhenCircuitBreakerIsOpen() {
         when(circuitBreaker.allowExecution()).thenReturn(false);
 
@@ -167,7 +167,7 @@ class ExternalContextServiceTest {
 
         assertNotNull(result);
         assertTrue(result.isEmpty());
-        verifyNoInteractions(externalDataClient);
+        verify(externalDataClient).fetchContext(testIncident.getLatitude(), testIncident.getLongitude(), 1000);
         verify(restTemplate, never()).getForEntity(anyString(), eq(String.class));
         verify(observacionesRepository, never()).save(any());
     }
@@ -220,7 +220,7 @@ class ExternalContextServiceTest {
     }
 
     @Test
-    @DisplayName("Debe aislar los circuitos: abrir weather no impide consultar trafico en malaga-open-data")
+    @DisplayName("Debe aislar los circuitos: fallos reales en external-data-service no impiden consultar trafico en malaga-open-data")
     void shouldIsolateWeatherAndTrafficCircuitBreakers() {
         RestTemplateBuilder builder = mock(RestTemplateBuilder.class);
         when(builder.requestFactory(any(java.util.function.Supplier.class))).thenReturn(builder);
@@ -228,20 +228,23 @@ class ExternalContextServiceTest {
         when(builder.readTimeout(any(Duration.class))).thenReturn(builder);
         when(builder.build()).thenReturn(restTemplate);
 
+        CircuitBreaker externalDataCb = new CircuitBreaker("external-data-service", 1, 0.5, 60_000L, null);
+        RestTemplate failingExternalTemplate = mock(RestTemplate.class);
+        when(failingExternalTemplate.exchange(any(), eq(org.springframework.http.HttpMethod.GET), any(), eq(org.bulbaseros.dto.external.ExternalContextResponse.class)))
+                .thenThrow(new org.springframework.web.client.ResourceAccessException("timeout"));
+        ExternalDataClient realExternalDataClient = new ExternalDataClient(failingExternalTemplate, externalDataCb);
+
         CircuitBreaker malagaCb = new CircuitBreaker("malaga-open-data", 2, 0.5, 60_000L, null);
-        CircuitBreaker nominatimCb = new CircuitBreaker("nominatim", 2, 0.5, 60_000L, null);
-        CircuitBreaker weatherCb = new CircuitBreaker("weather", 1, 0.5, 60_000L, null);
-        weatherCb.recordFailure(); // Abre solo weather
 
         ExternalContextService isolatedService = new ExternalContextService(
                 builder,
                 malagaCb,
-                nominatimCb,
-                weatherCb,
+                2000,
+                3000,
                 observacionesRepository,
                 contextoIncidenciaRepository,
                 new UrbanContextMapper(),
-                externalDataClient,
+                realExternalDataClient,
                 new ExternalContextMapper()
         );
 
@@ -255,7 +258,7 @@ class ExternalContextServiceTest {
 
         List<ExternalObservationResponse> result = isolatedService.captureAndSaveContext(testIncident);
 
-        assertTrue(weatherCb.isOpen());
+        assertTrue(externalDataCb.isOpen());
         assertFalse(malagaCb.isOpen());
         assertEquals(1, result.size());
         assertEquals("TRAFFIC_LEVEL", result.get(0).getMetricType());
