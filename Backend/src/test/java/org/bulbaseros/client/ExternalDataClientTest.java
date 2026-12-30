@@ -1,5 +1,6 @@
 package org.bulbaseros.client;
 
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.net.SocketTimeoutException;
 import java.time.Instant;
 import java.util.Optional;
@@ -135,7 +136,8 @@ class ExternalDataClientTest {
     @DisplayName("Debe degradar a vacío sin llamar al servicio cuando el circuito está abierto")
     void fetchContext_whenCircuitOpen_returnsEmptyWithoutRequest() {
         // Ventana de 1 petición: un único fallo abre el circuito.
-        CircuitBreaker openBreaker = new CircuitBreaker(1, 0.5, 60_000L);
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        CircuitBreaker openBreaker = new CircuitBreaker("external-data", 1, 0.5, 60_000L, registry);
         openBreaker.recordFailure();
         ExternalDataClient openClient = new ExternalDataClient(restTemplate, openBreaker);
 
@@ -143,6 +145,46 @@ class ExternalDataClientTest {
 
         assertThat(result).isEmpty();
         assertThat(openBreaker.isOpen()).isTrue();
+        assertThat(registry.find("urbanpulse_circuit_breaker_calls_total")
+                .tag("dependency", "external-data")
+                .tag("outcome", "rejected")
+                .counter()
+                .count()).isGreaterThanOrEqualTo(1.0);
         mockServer.verify();
+    }
+
+    @Test
+    @DisplayName("Debe mantener operativo el cliente cuando se abre el circuito de otra dependencia")
+    void fetchContext_whenOtherCircuitOpen_remainsOperational() {
+        SimpleMeterRegistry registry = new SimpleMeterRegistry();
+        CircuitBreaker otherBreaker = new CircuitBreaker("malaga-open-data", 1, 0.5, 60_000L, registry);
+        otherBreaker.recordFailure();
+
+        CircuitBreaker externalDataBreaker = new CircuitBreaker("external-data", 2, 0.5, 60_000L, registry);
+        ExternalDataClient isolatedClient = new ExternalDataClient(restTemplate, externalDataBreaker);
+
+        String json = """
+                {
+                    "weather": {
+                        "temperature": 19.0,
+                        "precipitation": 0.0,
+                        "windSpeed": 8.0,
+                        "skyState": "Nuboso",
+                        "observedAt": "2026-12-05T10:00:00Z"
+                    },
+                    "emt": { "stops": [] }
+                }
+                """;
+        mockServer.expect(requestTo(CONTEXT_URL
+                        + "?latitude=36.7213&longitude=-4.4214&radiusMeters=1000"))
+                .andExpect(method(HttpMethod.GET))
+                .andRespond(withSuccess(json, MediaType.APPLICATION_JSON));
+
+        Optional<ExternalContextResponse> result = isolatedClient.fetchContext(36.7213, -4.4214, 1000);
+
+        mockServer.verify();
+        assertThat(otherBreaker.isOpen()).isTrue();
+        assertThat(externalDataBreaker.isOpen()).isFalse();
+        assertThat(result).isPresent();
     }
 }

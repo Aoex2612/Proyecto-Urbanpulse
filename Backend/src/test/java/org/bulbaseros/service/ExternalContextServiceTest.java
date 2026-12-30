@@ -19,11 +19,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.client.ResourceAccessException;
 import org.springframework.web.client.RestTemplate;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.util.Collections;
@@ -215,6 +217,49 @@ class ExternalContextServiceTest {
 
         when(contextoIncidenciaRepository.findByIncidentId(999L)).thenReturn(Collections.emptyList());
         assertTrue(externalContextService.getContextByIncidentId(999L).isEmpty());
+    }
+
+    @Test
+    @DisplayName("Debe aislar los circuitos: abrir weather no impide consultar trafico en malaga-open-data")
+    void shouldIsolateWeatherAndTrafficCircuitBreakers() {
+        RestTemplateBuilder builder = mock(RestTemplateBuilder.class);
+        when(builder.requestFactory(any(java.util.function.Supplier.class))).thenReturn(builder);
+        when(builder.connectTimeout(any(Duration.class))).thenReturn(builder);
+        when(builder.readTimeout(any(Duration.class))).thenReturn(builder);
+        when(builder.build()).thenReturn(restTemplate);
+
+        CircuitBreaker malagaCb = new CircuitBreaker("malaga-open-data", 2, 0.5, 60_000L, null);
+        CircuitBreaker nominatimCb = new CircuitBreaker("nominatim", 2, 0.5, 60_000L, null);
+        CircuitBreaker weatherCb = new CircuitBreaker("weather", 1, 0.5, 60_000L, null);
+        weatherCb.recordFailure(); // Abre solo weather
+
+        ExternalContextService isolatedService = new ExternalContextService(
+                builder,
+                malagaCb,
+                nominatimCb,
+                weatherCb,
+                observacionesRepository,
+                contextoIncidenciaRepository,
+                new UrbanContextMapper(),
+                externalDataClient,
+                new ExternalContextMapper()
+        );
+
+        when(restTemplate.getForEntity(contains("trafico"), eq(String.class)))
+                .thenReturn(new ResponseEntity<>("{\"features\":[]}", HttpStatus.OK));
+        when(observacionesRepository.save(any(ObservacionesExternas.class))).thenAnswer(invocation -> {
+            ObservacionesExternas obs = invocation.getArgument(0);
+            obs.setId(99L);
+            return obs;
+        });
+
+        List<ExternalObservationResponse> result = isolatedService.captureAndSaveContext(testIncident);
+
+        assertTrue(weatherCb.isOpen());
+        assertFalse(malagaCb.isOpen());
+        assertEquals(1, result.size());
+        assertEquals("TRAFFIC_LEVEL", result.get(0).getMetricType());
+        verifyNoInteractions(externalDataClient);
     }
 
     /**

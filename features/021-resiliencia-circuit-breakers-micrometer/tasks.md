@@ -20,11 +20,11 @@ _Checklist accionable derivada del [plan.md](plan.md). Cada tarea principal est�
 - [x] Verificar que `CloudinaryStorageService.java` mantiene su degradación controlada HTTP 503 y registra llamadas rechazadas.
 - [x] *Commit sugerido:* `refactor: aislar circuit breakers en clientes y servicios externos`
 
-## [ ] T4 — Añadir y actualizar pruebas unitarias de métricas y aislamiento — Depende de T3 — RF: RF-1, RF-4, RF-5, RF-6, RF-7, RF-8, RF-9, RF-10, RF-11, RF-12, RF-13
-- [ ] Ampliar `CircuitBreakerTest.java` con `SimpleMeterRegistry` (estados, contadores `success`/`failure`/`rejected`, `failure_rate`, ventana incompleta y parámetros inválidos).
-- [ ] Actualizar `ExternalDataClientTest.java`, `ExternalContextServiceTest.java` y `CloudinaryStorageServiceTest.java` verificando fallbacks y aislamiento entre circuitos.
-- [ ] Ejecutar `cd Backend && mvn clean test` y comprobar que todos los tests pasan.
-- [ ] *Commit sugerido:* `test: anadir pruebas de metricas micrometer y aislamiento de circuitos`
+## [x] T4 — Añadir y actualizar pruebas unitarias de métricas y aislamiento — Depende de T3 — RF: RF-1, RF-4, RF-5, RF-6, RF-7, RF-8, RF-9, RF-10, RF-11, RF-12, RF-13
+- [x] Ampliar `CircuitBreakerTest.java` con `SimpleMeterRegistry` (estados, contadores `success`/`failure`/`rejected`, `failure_rate`, ventana incompleta y parámetros inválidos).
+- [x] Actualizar `ExternalDataClientTest.java`, `ExternalContextServiceTest.java` y `CloudinaryStorageServiceTest.java` verificando fallbacks y aislamiento entre circuitos.
+- [x] Ejecutar `cd Backend && mvn clean test` y comprobar que todos los tests pasan.
+- [x] *Commit sugerido:* `test: anadir pruebas de metricas micrometer y aislamiento de circuitos`
 
 ## [ ] T5 — Documentar umbrales, timeouts y comportamiento ante fallos — Depende de T3 — RF: RF-14
 - [ ] Crear `docs/observabilidad/resiliencia-circuit-breakers.md` detallando cada dependencia, tag `dependency`, métricas expuestas, umbrales, timeouts y fallback.
