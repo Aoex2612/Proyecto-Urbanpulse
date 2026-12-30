@@ -1,6 +1,7 @@
 package org.bulbaseros.config;
 
 import com.cloudinary.Cloudinary;
+import io.micrometer.core.instrument.MeterRegistry;
 import org.bulbaseros.service.resilience.CircuitBreaker;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
@@ -55,14 +56,22 @@ public class CloudinaryConfig {
 
     /**
      * Instancia independiente de {@link CircuitBreaker} dedicada exclusivamente a Cloudinary
-     * para aislar sus fallos del resto de integraciones externas.
+     * para aislar sus fallos del resto de integraciones externas y exponer sus métricas en Micrometer.
      *
+     * @param meterRegistry Registro de métricas Micrometer.
+     * @param windowSize Tamaño de la ventana deslizante de peticiones.
+     * @param failureRateThreshold Umbral de tasa de fallos en {@code (0.0, 1.0]}.
+     * @param cooldownMillis Tiempo de enfriamiento en milisegundos antes de pasar a HALF_OPEN.
      * @return {@link CircuitBreaker} dedicado a Cloudinary.
      */
     @Bean
     @Qualifier("cloudinaryCircuitBreaker")
-    public CircuitBreaker cloudinaryCircuitBreaker() {
-        return new CircuitBreaker();
+    public CircuitBreaker cloudinaryCircuitBreaker(
+            MeterRegistry meterRegistry,
+            @Value("${resilience.circuit-breaker.cloudinary.window-size:10}") int windowSize,
+            @Value("${resilience.circuit-breaker.cloudinary.failure-rate-threshold:0.5}") double failureRateThreshold,
+            @Value("${resilience.circuit-breaker.cloudinary.cooldown-millis:30000}") long cooldownMillis) {
+        return new CircuitBreaker("cloudinary", windowSize, failureRateThreshold, cooldownMillis, meterRegistry);
     }
 
     /**

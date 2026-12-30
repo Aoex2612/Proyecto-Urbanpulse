@@ -8,11 +8,11 @@ _Checklist accionable derivada del [plan.md](plan.md). Cada tarea principal est�
 - [x] Mantener constructores previos en modo no-op para retrocompatibilidad y quitar `@Component` global.
 - [x] *Commit sugerido:* `feat: anadir metricas micrometer e identificador a CircuitBreaker`
 
-## [ ] T2 — Crear configuración aislada de Circuit Breakers y timeouts por dependencia — Depende de T1 — RF: RF-1, RF-2, RF-3
-- [ ] Añadir propiedades `resilience.circuit-breaker.<dependencia>.*` y `resilience.timeouts.*` en `Backend/src/main/resources/application.properties`.
-- [ ] Crear `ResilienceConfig.java` con beans `@Qualifier` independientes (`externalDataCircuitBreaker`, `malagaOpenDataCircuitBreaker`, `nominatimCircuitBreaker`, `weatherCircuitBreaker`) y `RestTemplate` con timeouts configurados.
-- [ ] Actualizar `CloudinaryConfig.java` para inyectar `MeterRegistry` y propiedades en `cloudinaryCircuitBreaker`.
-- [ ] *Commit sugerido:* `feat: configurar circuit breakers aislados y timeouts por dependencia`
+## [x] T2 — Crear configuración aislada de Circuit Breakers y timeouts por dependencia — Depende de T1 — RF: RF-1, RF-2, RF-3
+- [x] Añadir propiedades `resilience.circuit-breaker.<dependencia>.*` y `resilience.timeouts.*` en `Backend/src/main/resources/application.properties`.
+- [x] Crear `ResilienceConfig.java` con beans `@Qualifier` independientes (`externalDataCircuitBreaker`, `malagaOpenDataCircuitBreaker`, `nominatimCircuitBreaker`, `weatherCircuitBreaker`) y `RestTemplate` con timeouts configurados.
+- [x] Actualizar `CloudinaryConfig.java` para inyectar `MeterRegistry` y propiedades en `cloudinaryCircuitBreaker`.
+- [x] *Commit sugerido:* `feat: configurar circuit breakers aislados y timeouts por dependencia`
 
 ## [ ] T3 — Inyectar circuitos aislados en clientes y servicios manteniendo fallbacks — Depende de T2 — RF: RF-1, RF-4, RF-5, RF-6, RF-10
 - [ ] Actualizar `ExternalDataClient.java` para inyectar `@Qualifier("externalDataCircuitBreaker")`.
