@@ -1,5 +1,5 @@
 # Spec 021 — Aislamiento de Circuit Breakers por dependencia y métricas observables
-**Estado:** propuesta
+**Estado:** implementado ✅
 
 ## Contexto y objetivo
 En la arquitectura distribuida de UrbanPulse, varias integraciones externas (almacenamiento de imágenes, microservicio de datos externos y fuentes de contexto urbano como datos abiertos, geocodificación y meteorología) comparten mecanismos de protección contra fallos que no están completamente aislados ni exponen métricas de su estado. Cuando una dependencia externa falla o tarda demasiado en responder, puede degradar innecesariamente otras integraciones no relacionadas y no existe visibilidad cuantitativa del estado de cada circuito. El objetivo de esta funcionalidad es garantizar que cada dependencia externa tenga su propio circuito de resiliencia independiente con tiempos de espera acotados y métricas observables, manteniendo el comportamiento degradado existente.
@@ -56,12 +56,12 @@ _Lo que esta feature NO incluye, para evitar que crezca:_
 - Sistemas de alertas activas o notificaciones automáticas ante apertura de circuitos.
 
 ## Criterios de aceptación
-- [ ] Cada dependencia externa dispone de su propio circuito independiente sin compartir estado con las demás.
-- [ ] Cuando una dependencia falla o supera su tiempo de espera, su circuito se abre mientras las demás dependencias continúan respondiendo con normalidad.
-- [ ] El comportamiento degradado existente de cada integración se mantiene cuando su circuito está abierto.
-- [ ] Las métricas de estado, tasa de fallos y llamadas (exitosas, fallidas, rechazadas) se exponen diferenciadas por dependencia.
-- [ ] Existen pruebas automatizadas que cubren fallos/timeouts, aislamiento entre dependencias, transiciones de estado y registro de métricas.
-- [ ] Los umbrales, tiempos de espera y comportamiento ante fallos de cada dependencia están documentados.
+- [x] Cada dependencia externa dispone de su propio circuito independiente sin compartir estado con las demás.
+- [x] Cuando una dependencia falla o supera su tiempo de espera, su circuito se abre mientras las demás dependencias continúan respondiendo con normalidad.
+- [x] El comportamiento degradado existente de cada integración se mantiene cuando su circuito está abierto.
+- [x] Las métricas de estado, tasa de fallos y llamadas (exitosas, fallidas, rechazadas) se exponen diferenciadas por dependencia.
+- [x] Existen pruebas automatizadas que cubren fallos/timeouts, aislamiento entre dependencias, transiciones de estado y registro de métricas.
+- [x] Los umbrales, tiempos de espera y comportamiento ante fallos de cada dependencia están documentados.
 
 ## Dudas abiertas
 - Ninguna pendiente de bloqueo para pasar a la fase de plan.
