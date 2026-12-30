@@ -26,11 +26,11 @@ _Checklist accionable derivada del [plan.md](plan.md). Cada tarea principal est�
 - [x] Ejecutar `cd Backend && mvn clean test` y comprobar que todos los tests pasan.
 - [x] *Commit sugerido:* `test: anadir pruebas de metricas micrometer y aislamiento de circuitos`
 
-## [ ] T5 — Documentar umbrales, timeouts y comportamiento ante fallos — Depende de T3 — RF: RF-14
-- [ ] Crear `docs/observabilidad/resiliencia-circuit-breakers.md` detallando cada dependencia, tag `dependency`, métricas expuestas, umbrales, timeouts y fallback.
-- [ ] Actualizar la referencia en `docs/ADR/ADR-25-observabilidad-integral-y-resiliencia-aislada.md` si procede.
-- [ ] *Commit sugerido:* `docs: documentar circuit breakers aislados y metricas de resiliencia`
+## [x] T5 — Documentar umbrales, timeouts y comportamiento ante fallos — Depende de T3 — RF: RF-14
+- [x] Crear `docs/observabilidad/resiliencia-circuit-breakers.md` detallando cada dependencia, tag `dependency`, métricas expuestas, umbrales, timeouts y fallback.
+- [x] Actualizar la referencia en `docs/ADR/ADR-25-observabilidad-integral-y-resiliencia-aislada.md` si procede.
+- [x] *Commit sugerido:* `docs: documentar circuit breakers aislados y metricas de resiliencia`
 
-## [ ] T6 — Validación final contra criterios de aceptación de `spec.md` — Depende de T4, T5 — RF: RF-1..RF-14
-- [ ] Revisar que cada criterio de aceptación en `spec.md` está cumplido y marcado `[x]`.
-- [ ] Verificar `git status`, `git log` con commits en español y suite de tests en verde.
+## [x] T6 — Validación final contra criterios de aceptación de `spec.md` — Depende de T4, T5 — RF: RF-1..RF-14
+- [x] Revisar que cada criterio de aceptación en `spec.md` está cumplido y marcado `[x]`.
+- [x] Verificar `git status`, `git log` con commits en español y suite de tests en verde.
