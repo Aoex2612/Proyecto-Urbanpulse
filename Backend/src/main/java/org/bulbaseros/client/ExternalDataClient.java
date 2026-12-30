@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.bulbaseros.dto.external.ExternalContextResponse;
 import org.bulbaseros.service.resilience.CircuitBreaker;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.http.HttpEntity;
@@ -63,7 +64,9 @@ public class ExternalDataClient {
      * @param circuitBreaker componente de resiliencia compartido
      */
     @Autowired
-    public ExternalDataClient(RestTemplateBuilder restTemplateBuilder, CircuitBreaker circuitBreaker) {
+    public ExternalDataClient(
+            RestTemplateBuilder restTemplateBuilder,
+            @Qualifier("externalDataCircuitBreaker") CircuitBreaker circuitBreaker) {
         this(configureRestTemplate(restTemplateBuilder), circuitBreaker);
     }
 

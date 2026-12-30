@@ -14,11 +14,11 @@ _Checklist accionable derivada del [plan.md](plan.md). Cada tarea principal est�
 - [x] Actualizar `CloudinaryConfig.java` para inyectar `MeterRegistry` y propiedades en `cloudinaryCircuitBreaker`.
 - [x] *Commit sugerido:* `feat: configurar circuit breakers aislados y timeouts por dependencia`
 
-## [ ] T3 — Inyectar circuitos aislados en clientes y servicios manteniendo fallbacks — Depende de T2 — RF: RF-1, RF-4, RF-5, RF-6, RF-10
-- [ ] Actualizar `ExternalDataClient.java` para inyectar `@Qualifier("externalDataCircuitBreaker")`.
-- [ ] Actualizar `ExternalContextService.java` para inyectar los circuitos independientes de Málaga Open Data, Nominatim y Open-Meteo en sus respectivas llamadas.
-- [ ] Verificar que `CloudinaryStorageService.java` mantiene su degradación controlada HTTP 503 y registra llamadas rechazadas.
-- [ ] *Commit sugerido:* `refactor: aislar circuit breakers en clientes y servicios externos`
+## [x] T3 — Inyectar circuitos aislados en clientes y servicios manteniendo fallbacks — Depende de T2 — RF: RF-1, RF-4, RF-5, RF-6, RF-10
+- [x] Actualizar `ExternalDataClient.java` para inyectar `@Qualifier("externalDataCircuitBreaker")`.
+- [x] Actualizar `ExternalContextService.java` para inyectar los circuitos independientes de Málaga Open Data, Nominatim y Open-Meteo en sus respectivas llamadas.
+- [x] Verificar que `CloudinaryStorageService.java` mantiene su degradación controlada HTTP 503 y registra llamadas rechazadas.
+- [x] *Commit sugerido:* `refactor: aislar circuit breakers en clientes y servicios externos`
 
 ## [ ] T4 — Añadir y actualizar pruebas unitarias de métricas y aislamiento — Depende de T3 — RF: RF-1, RF-4, RF-5, RF-6, RF-7, RF-8, RF-9, RF-10, RF-11, RF-12, RF-13
 - [ ] Ampliar `CircuitBreakerTest.java` con `SimpleMeterRegistry` (estados, contadores `success`/`failure`/`rejected`, `failure_rate`, ventana incompleta y parámetros inválidos).
