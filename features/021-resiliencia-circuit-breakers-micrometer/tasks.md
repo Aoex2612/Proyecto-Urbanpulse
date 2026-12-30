@@ -2,11 +2,11 @@
 
 _Checklist accionable derivada del [plan.md](plan.md). Cada tarea principal está pensada para resolverse en un commit independiente siguiendo Conventional Commits en español._
 
-## [ ] T1 — Extender `CircuitBreaker` con identificador y métricas Micrometer — RF: RF-2, RF-4, RF-5, RF-7, RF-8, RF-9, RF-11, RF-12, RF-13 — RNF: concurrencia, trazabilidad
-- [ ] Añadir campo `name` (tag `dependency`) y soporte opcional de `MeterRegistry` en `CircuitBreaker.java`.
-- [ ] Registrar `urbanpulse_circuit_breaker_state` (Gauge), `urbanpulse_circuit_breaker_calls_total` (Counter con `outcome`: `success`, `failure`, `rejected`) y `urbanpulse_circuit_breaker_failure_rate` (Gauge).
-- [ ] Mantener constructores previos en modo no-op para retrocompatibilidad y quitar `@Component` global.
-- [ ] *Commit sugerido:* `feat: anadir metricas micrometer e identificador a CircuitBreaker`
+## [x] T1 — Extender `CircuitBreaker` con identificador y métricas Micrometer — RF: RF-2, RF-4, RF-5, RF-7, RF-8, RF-9, RF-11, RF-12, RF-13 — RNF: concurrencia, trazabilidad
+- [x] Añadir campo `name` (tag `dependency`) y soporte opcional de `MeterRegistry` en `CircuitBreaker.java`.
+- [x] Registrar `urbanpulse_circuit_breaker_state` (Gauge), `urbanpulse_circuit_breaker_calls_total` (Counter con `outcome`: `success`, `failure`, `rejected`) y `urbanpulse_circuit_breaker_failure_rate` (Gauge).
+- [x] Mantener constructores previos en modo no-op para retrocompatibilidad y quitar `@Component` global.
+- [x] *Commit sugerido:* `feat: anadir metricas micrometer e identificador a CircuitBreaker`
 
 ## [ ] T2 — Crear configuración aislada de Circuit Breakers y timeouts por dependencia — Depende de T1 — RF: RF-1, RF-2, RF-3
 - [ ] Añadir propiedades `resilience.circuit-breaker.<dependencia>.*` y `resilience.timeouts.*` en `Backend/src/main/resources/application.properties`.
