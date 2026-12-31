@@ -11,9 +11,9 @@ _Checklist accionable derivada del `plan.md`. Tareas principales y subtareas peq
 - [ ] Validar contra los criterios de aceptación de `spec.md`.
 
 ## [ ] T02 — Backend: validador de secretos de producción y tests — depende de T01 — RF-7, RF-8, RF-9 · RNF: Seguridad
-- [ ] Crear `Backend/src/main/java/org/bulbaseros/config/ProductionSecretsValidator.java` con `@Profile("prod")` que rechace el arranque si `jwt.secret` o `spring.datasource.password` están vacíos o coinciden con los defaults de desarrollo, lanzando `IllegalStateException` con el nombre de la variable (`JWT_SECRET` o `SPRING_DATASOURCE_PASSWORD`) sin exponer su valor.
-- [ ] Centralizar las constantes de defaults de desarrollo en el validador y mantenerlas alineadas con `application.properties`.
-- [ ] Añadir tests unitarios de `ProductionSecretsValidator` (ausentes, default y valores seguros, verificando que el mensaje no filtra el valor) y de CORS configurable en `SecurityConfigTest` (default y lista separada por comas).
+- [x] Crear `Backend/src/main/java/org/bulbaseros/config/ProductionSecretsValidator.java` con `@Profile("prod")` que rechace el arranque si `jwt.secret` o `spring.datasource.password` están vacíos o coinciden con los defaults de desarrollo, lanzando `IllegalStateException` con el nombre de la variable (`JWT_SECRET` o `SPRING_DATASOURCE_PASSWORD`) sin exponer su valor.
+- [x] Centralizar las constantes de defaults de desarrollo en el validador y mantenerlas alineadas con `application.properties`.
+- [x] Añadir tests unitarios de `ProductionSecretsValidator` (ausentes, default y valores seguros, verificando que el mensaje no filtra el valor) y de CORS configurable en `SecurityConfigTest` (default y lista separada por comas).
 - [ ] Validar contra los criterios de aceptación de `spec.md`.
 
 ## [ ] T03 — external-data-service: revisión y externalización — RF-3, RF-11 · RNF: Compatibilidad
