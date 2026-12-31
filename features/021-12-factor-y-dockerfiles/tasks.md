@@ -46,11 +46,11 @@ _Checklist accionable derivada del `plan.md`. Tareas principales y subtareas peq
 - [ ] Validar contra los criterios de aceptación de `spec.md`.
 
 ## [ ] T07 — Docker Compose y `.env.example` alineados — depende de T05, T06 — RF-13, RF-14, RF-15, RF-16, RF-18, RF-19, RF-20, RF-23, RF-24, RF-25 · RNF: Reproducibilidad, Observabilidad
-- [ ] Añadir healthcheck a `external-mongo` en `docker-compose.yml`.
-- [ ] Añadir servicio `external-data-service` con build, variables externalizadas, puerto `${EXTERNAL_DATA_SERVICE_PORT:-8081}:8081`, dependencia de `external-mongo` saludable y red `urbanpulse_network`.
-- [ ] Añadir servicio `backend` con build, datasource a `postgres:5432`, variables de entorno, puerto `${BACKEND_PORT:-8080}:8080`, dependencias saludables de `postgres` y `rabbitmq` y volumen `backend_uploads:/app/uploads`.
-- [ ] Añadir servicio `frontend` con build, `VITE_API_URL`/`VITE_AUDIT_API_URL` en runtime, puerto `${FRONTEND_PORT:-5173}:80` y dependencia de `backend` saludable; mantener sin cambios `audit-service` (perfil `audit`) y observabilidad.
-- [ ] Actualizar `.env.example` como catálogo completo y alineado con Compose (puertos, PostgreSQL, Backend, external-data-service, Cloudinary, RabbitMQ, auditoría y frontend), sin secretos reales.
+- [x] Añadir healthcheck a `external-mongo` en `docker-compose.yml`.
+- [x] Añadir servicio `external-data-service` con build, variables externalizadas, puerto `${EXTERNAL_DATA_SERVICE_PORT:-8081}:8081`, dependencia de `external-mongo` saludable y red `urbanpulse_network`.
+- [x] Añadir servicio `backend` con build, datasource a `postgres:5432`, variables de entorno, puerto `${BACKEND_PORT:-8080}:8080`, dependencias saludables de `postgres` y `rabbitmq` y volumen `backend_uploads:/app/uploads`.
+- [x] Añadir servicio `frontend` con build, `VITE_API_URL`/`VITE_AUDIT_API_URL` en runtime, puerto `${FRONTEND_PORT:-5173}:80` y dependencia de `backend` saludable; mantener sin cambios `audit-service` (perfil `audit`) y observabilidad.
+- [x] Actualizar `.env.example` como catálogo completo y alineado con Compose (puertos, PostgreSQL, Backend, external-data-service, Cloudinary, RabbitMQ, auditoría y frontend), sin secretos reales.
 - [ ] Validar contra los criterios de aceptación de `spec.md`.
 
 ## [ ] T08 — Documentación de desarrollo, despliegue y cierre documental — depende de T07 — RF-26, RF-27, RF-28 · RNF: Compatibilidad
