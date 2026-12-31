@@ -33,40 +33,56 @@ cd Proyecto-Urbanpulse
 
 ### 2.2. Configuración de variables de entorno
 
-Siguiendo las recomendaciones de *12-factor apps*, los valores sensibles y dependientes del entorno no deben subirse al repositorio Git. 
+Siguiendo las recomendaciones de *12-factor apps*, los valores sensibles y dependientes del entorno no deben subirse al repositorio Git y se inyectan mediante variables de entorno.
 
 1. Crear el fichero local `.env` a partir de la plantilla de ejemplo:
    ```bash
    cp .env.example .env
    ```
-2. Revisar las variables definidas en `.env` (puerto de Postgres, usuario, contraseña y base de datos) y ajustar los valores si fuera necesario.
+2. Revisar las variables definidas en `.env` (puertos, PostgreSQL, Backend, `external-data-service`, RabbitMQ, Cloudinary, auditoría y frontend) y ajustar los valores si fuera necesario. El catálogo completo con propósito y valores por defecto está en la [sección 9](#9-variables-de-entorno-y-seguridad).
+3. El fichero `.env` está en `.gitignore` y nunca debe subirse al repositorio. En Docker Compose sus valores se inyectan en los contenedores; los tests y el arranque local sin `.env` siguen funcionando gracias a los valores por defecto de desarrollo.
 
-### 2.3. Iniciar servicios auxiliares con Docker Compose
+> [!NOTE]
+> Si una variable contiene caracteres especiales, entrecomilla su valor en `.env`; si incluye el símbolo `$`, escápaló como `$$` para evitar interpolaciones no deseadas de Compose.
 
-La base de datos PostgreSQL 16 (Alpine) y su script de inicialización se ejecutan mediante Docker Compose:
+### 2.3. Arranque del stack completo con Docker Compose
+
+El `docker-compose.yml` de la raíz orquesta la infraestructura y los tres servicios desplegables: PostgreSQL 16 (`postgres`), MongoDB externo (`external-mongo`), RabbitMQ (`rabbitmq`), `external-data-service`, `backend` y `frontend` (servido con Nginx). `audit-service` y el stack de observabilidad (Prometheus, Grafana, node-exporter) solo se despliegan si se solicita el perfil `audit` o se levantan explícitamente.
+
+Con `.env` ya creado, construir y arrancar todo el stack en segundo plano:
 
 ```bash
-# Iniciar servicios en segundo plano
-docker compose up -d
+docker compose up -d --build
 ```
 
-Para comprobar el estado y salud del contenedor (`db_postgres`):
+Comprobar que todos los contenedores alcanzan estado `healthy` (el arranque espera a que PostgreSQL, RabbitMQ y `external-mongo` estén saludables antes de iniciar los servicios, y a que `backend` lo esté antes de `frontend`):
 
 ```bash
 docker compose ps
 ```
 
-Para consultar los logs del contenedor de base de datos en tiempo real:
+Verificar los endpoints principales:
 
 ```bash
-docker compose logs -f postgres
+# Salud del Backend y del microservicio de datos externos
+curl -f http://localhost:8080/actuator/health
+curl -f http://localhost:8081/actuator/health
+
+# Aplicación web (por defecto en el puerto 5173)
+curl -I http://localhost:5173/
 ```
 
-Para detener el entorno auxiliar cuando finalice la sesión:
+La configuración runtime del frontend se genera al arrancar el contenedor en `/config.js` a partir de `VITE_API_URL` y `VITE_AUDIT_API_URL` (por defecto `http://localhost:8080` y `http://localhost:8082`), sin necesidad de reconstruir la imagen.
+
+Para consultar logs o detener el entorno:
 
 ```bash
+docker compose logs -f backend
 docker compose down
 ```
+
+> [!NOTE]
+> Para trabajar en local con hot reload, levanta solo la infraestructura y ejecuta los servicios con sus runtimes locales (secciones 3 y 4): `docker compose up -d postgres external-mongo rabbitmq`. Los tests (`mvn test`, `npm test`) no requieren contenedores ni variables de entorno adicionales.
 
 ---
 
@@ -95,7 +111,7 @@ npm install
 npm run dev
 ```
 
-El servidor de desarrollo de Vite arrancará en `http://localhost:5173`.
+El servidor de desarrollo de Vite arrancará en `http://localhost:5173`. Las URLs de API se resuelven con `frontend/src/config/runtimeConfig.js`: primero `window.__URBANPULSE_CONFIG__` (generado en `/config.js` por el contenedor), después las variables `VITE_API_URL`/`VITE_AUDIT_API_URL` de build y, si faltan, los valores locales `http://localhost:8080` y `http://localhost:8082`.
 
 ---
 
@@ -290,16 +306,103 @@ GitHub permite cerrar automáticamente el Issue asociado al fusionar el PR utili
 ## 9. Variables de entorno y seguridad
 
 - **Datos sensibles:** Las contraseñas, claves privadas y secretos jamás deben almacenarse en el control de versiones ni compilarse estáticamente dentro de imágenes de contenedor.
-- **Fichero `.env.example`:** Debe mantenerse en el repositorio con las variables requeridas y valores explicativos o por defecto para desarrollo.
+- **Fichero `.env.example`:** Catálogo completo de variables consumidas por los servicios y por Docker Compose, con valores por defecto de desarrollo o vacíos para credenciales opcionales.
 - **Fichero `.env`:** Fichero local con los valores reales para la máquina de desarrollo. Debe permanecer siempre en `.gitignore`.
+- **Frontend en runtime:** el contenedor del frontend genera `/config.js` al arrancar con `VITE_API_URL` y `VITE_AUDIT_API_URL`; la misma imagen sirve para cualquier entorno sin reconstruirla.
+- **Secretos en producción:** con el perfil `prod` activo, el Backend rechaza el arranque si `JWT_SECRET` o `SPRING_DATASOURCE_PASSWORD` faltan o conservan el valor de desarrollo (ver `docs/deployment.md`).
 
-Variables comunes del entorno:
-```text
-POSTGRES_PORT=5432
-POSTGRES_DB=urban_pulse_db
-POSTGRES_USER=admin
-POSTGRES_PASSWORD=database
-```
+### 9.1. Puertos y orquestación
+
+| Variable | Descripción | Valor por defecto |
+| :--- | :--- | :--- |
+| `BACKEND_PORT` | Puerto publicado del Backend en el host | `8080` |
+| `EXTERNAL_DATA_SERVICE_PORT` | Puerto publicado de `external-data-service` en el host | `8081` |
+| `FRONTEND_PORT` | Puerto publicado del frontend en el host | `5173` |
+| `POSTGRES_PORT` | Puerto publicado de PostgreSQL | `5432` |
+| `EXTERNAL_MONGO_PORT` | Puerto publicado de `external-mongo` | `27017` |
+| `RABBITMQ_PORT` | Puerto AMQP publicado de RabbitMQ | `5672` |
+| `RABBITMQ_MANAGEMENT_PORT` | Puerto de la consola de gestión de RabbitMQ | `15672` |
+| `AUDIT_MONGO_PORT` | Puerto publicado de `mongo-audit` | `27018` |
+| `AUDIT_SERVICE_PORT` | Puerto publicado de `audit-service` (perfil `audit`) | `8082` |
+
+> [!NOTE]
+> Los servicios Java aceptan además `SERVER_PORT` (`8080` en Backend y `8081` en `external-data-service` por defecto) para ejecución directa. En Docker Compose el puerto interno es fijo y se publica en el host mediante `BACKEND_PORT` y `EXTERNAL_DATA_SERVICE_PORT`.
+
+### 9.2. PostgreSQL y conexión del Backend
+
+| Variable | Descripción | Valor por defecto |
+| :--- | :--- | :--- |
+| `POSTGRES_DB` | Nombre de la base de datos | `urban_pulse_db` |
+| `POSTGRES_USER` | Usuario de PostgreSQL | `admin` |
+| `POSTGRES_PASSWORD` | Contraseña de PostgreSQL | `database` |
+| `SPRING_DATASOURCE_URL` | URL JDBC para ejecución local fuera de Compose | `jdbc:postgresql://localhost:5432/urban_pulse_db` |
+| `SPRING_DATASOURCE_USERNAME` | Usuario JDBC local | `admin` |
+| `SPRING_DATASOURCE_PASSWORD` | Contraseña JDBC local | `database` |
+
+> [!NOTE]
+> En Docker Compose, el Backend construye `SPRING_DATASOURCE_URL` apuntando a `postgres:5432` y toma usuario y contraseña de `POSTGRES_USER` y `POSTGRES_PASSWORD`.
+
+### 9.3. Backend
+
+| Variable | Descripción | Valor por defecto |
+| :--- | :--- | :--- |
+| `JWT_SECRET` | Secreto de firma de JWT (mínimo 32 caracteres en producción) | `change-me-jwt-secret-min-32-chars` |
+| `JWT_EXPIRATION` | Expiración del token en milisegundos | `86400000` |
+| `CORS_ALLOWED_ORIGINS` | Orígenes permitidos separados por comas | `http://localhost:5173` |
+| `APP_UPLOAD_DIR` | Directorio de archivos multimedia | `uploads` |
+| `MAX_FILE_SIZE` | Tamaño máximo por archivo | `5MB` |
+| `MAX_REQUEST_SIZE` | Tamaño máximo por petición | `5MB` |
+| `MALAGA_OPENDATA_BASE_URL` | URL base de Datos Abiertos de Málaga | `https://datosabiertos.malaga.eu` |
+| `MALAGA_OPENDATA_ENDPOINT_PATH` | Ruta del endpoint CKAN | `/api/action/datastore_search` |
+| `MALAGA_OPENDATA_TIMEOUT_MS` | Timeout de Datos Abiertos en ms | `3000` |
+| `NOMINATIM_BASE_URL` | URL de geocodificación inversa | `https://nominatim.openstreetmap.org/reverse` |
+| `EXTERNAL_DATA_SERVICE_URL` | URL de `external-data-service` (en Compose: `http://external-data-service:8081`) | `http://localhost:8081` |
+| `EXTERNAL_INTERNAL_API_KEY` | Clave interna compartida con `external-data-service` | vacío en la app / `change-me` en `.env.example` |
+| `EXTERNAL_DATA_TIMEOUT_MS` | Timeout hacia `external-data-service` en ms | `3000` |
+| `EXTERNAL_CONTEXT_TRAFFIC_URL` | URL de datos de tráfico | `https://datosabiertos.malaga.eu/recursos/transporte/trafico/tramos/lineasTrafico.geojson` |
+| `EXTERNAL_CONTEXT_TIMEOUT_MS` | Timeout del contexto externo en ms | `3000` |
+| `AUDIT_OUTBOX_CONFIRM_TIMEOUT_MS` | Timeout de confirmación del outbox en ms | `5000` |
+| `AUDIT_OUTBOX_PUBLISH_DELAY_MS` | Retardo de publicación del outbox en ms | `5000` |
+| `CLOUDINARY_CLOUD_NAME` | Cloud name de Cloudinary (opcional) | vacío |
+| `CLOUDINARY_API_KEY` | API key de Cloudinary (opcional) | vacío |
+| `CLOUDINARY_API_SECRET` | API secret de Cloudinary (opcional) | vacío |
+| `CLOUDINARY_FOLDER` | Carpeta de almacenamiento en Cloudinary | `urbanpulse/incidents` |
+| `CLOUDINARY_TIMEOUT_MS` | Timeout de Cloudinary en ms | `5000` |
+| `RABBITMQ_HOST` | Host de RabbitMQ (en Compose: `rabbitmq`) | `localhost` |
+| `RABBITMQ_USER` | Usuario de RabbitMQ | `urbanpulse` |
+| `RABBITMQ_PASSWORD` | Contraseña de RabbitMQ | `change-me` en `.env.example` / `urbanpulse_dev` en la app |
+
+### 9.4. external-data-service (AEMET y EMT)
+
+| Variable | Descripción | Valor por defecto |
+| :--- | :--- | :--- |
+| `EXTERNAL_DATA_MONGO_URI` | URI de MongoDB (en Compose: `mongodb://external-mongo:27017/urbanpulse_external`) | `mongodb://localhost:27017/urbanpulse_external` |
+| `AEMET_API_KEY` | Clave de la API de AEMET (opcional; arranque degradado sin ella) | vacío |
+| `AEMET_MUNICIPIO` | Código de municipio de AEMET | `29067` |
+| `AEMET_BASE_URL` | URL base de AEMET | `https://opendata.aemet.es/opendata` |
+| `AEMET_CONNECT_TIMEOUT_MS` | Timeout de conexión con AEMET en ms | `3000` |
+| `AEMET_READ_TIMEOUT_MS` | Timeout de lectura de AEMET en ms | `3000` |
+| `AEMET_REFRESH_MS` | Intervalo de refresco de AEMET en ms | `3600000` |
+| `EMT_CATALOG_URL` | URL del catálogo de líneas y paradas de EMT | `https://datosabiertos.malaga.eu/recursos/transporte/EMT/EMTlineasYParadas/lineasyparadas.geojson` |
+| `EMT_ARRIVALS_URL` | Plantilla de llegadas de EMT (debe incluir `{stopCode}`) | `https://www.emtmalaga.es/emt-no-oficial-api/api/GetEstimacionesByStopCode?stopCode={stopCode}` |
+| `EMT_CONNECT_TIMEOUT_MS` | Timeout de conexión con EMT en ms | `3000` |
+| `EMT_READ_TIMEOUT_MS` | Timeout de lectura de EMT en ms | `3000` |
+| `EMT_REFRESH_MS` | Intervalo de refresco de EMT en ms | `180000` |
+| `EMT_MAX_AGE_MS` | Antigüedad máxima de datos EMT en ms | `300000` |
+| `EMT_MAX_CONCURRENCY` | Concurrencia máxima de peticiones EMT | `4` |
+| `CONTEXT_DEFAULT_RADIUS_METERS` | Radio por defecto de búsqueda de paradas en metros | `1000` |
+
+### 9.5. Auditoría y frontend
+
+| Variable | Descripción | Valor por defecto |
+| :--- | :--- | :--- |
+| `AUDIT_MONGO_DB` | Base de datos de auditoría | `urbanpulse_audit` |
+| `AUDIT_MONGO_USER` | Usuario de MongoDB de auditoría | `audit_user` |
+| `AUDIT_MONGO_PASSWORD` | Contraseña de MongoDB de auditoría | `change-me` |
+| `AUDIT_MONGO_URI` | URI de MongoDB de auditoría para ejecución local | `mongodb://audit_user:change-me@localhost:27018/urbanpulse_audit?authSource=admin` |
+| `AUDIT_CORS_ALLOWED_ORIGINS` | Orígenes permitidos para `audit-service` | `http://localhost:5173` |
+| `VITE_API_URL` | URL base del Backend inyectada al arrancar el contenedor del frontend | `http://localhost:8080` |
+| `VITE_AUDIT_API_URL` | URL base del servicio de auditoría inyectada al arrancar el contenedor | `http://localhost:8082` |
 
 ---
 

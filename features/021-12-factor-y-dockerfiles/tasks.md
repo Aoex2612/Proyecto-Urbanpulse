@@ -54,9 +54,9 @@ _Checklist accionable derivada del `plan.md`. Tareas principales y subtareas peq
 - [ ] Validar contra los criterios de aceptación de `spec.md`.
 
 ## [ ] T08 — Documentación de desarrollo, despliegue y cierre documental — depende de T07 — RF-26, RF-27, RF-28 · RNF: Compatibilidad
-- [ ] Actualizar `docs/development.md`: creación de `.env`, catálogo de variables, arranque del stack con `docker compose up -d --build`, comprobación de salud y convivencia con el flujo local y tests.
-- [ ] Actualizar `docs/deployment.md`: variables reales (eliminando `PORT`, `DB_*` obsoletas), construcción individual de las tres imágenes, ejecución con Compose, perfil `prod` con requisitos de secretos, puertos, healthchecks y configuración runtime del frontend.
-- [ ] Revisar y alinear `README.md` si procede y comprobar el estado de ADR-27 en `docs/ADR/README.md`.
+- [x] Actualizar `docs/development.md`: creación de `.env`, catálogo de variables, arranque del stack con `docker compose up -d --build`, comprobación de salud y convivencia con el flujo local y tests.
+- [x] Actualizar `docs/deployment.md`: variables reales (eliminando `PORT`, `DB_*` obsoletas), construcción individual de las tres imágenes, ejecución con Compose, perfil `prod` con requisitos de secretos, puertos, healthchecks y configuración runtime del frontend.
+- [x] Revisar y alinear `README.md` si procede y comprobar el estado de ADR-27 en `docs/ADR/README.md`.
 - [ ] Validar contra los criterios de aceptación de `spec.md`.
 
 ## [ ] T09 — Verificación integral y cierre de la feature — depende de T01, T02, T03, T04, T05, T06, T07, T08 — Todos los RF y RNF
