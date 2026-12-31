@@ -32,10 +32,10 @@ _Checklist accionable derivada del `plan.md`. Tareas principales y subtareas peq
 - [ ] Validar contra los criterios de aceptación de `spec.md`.
 
 ## [ ] T05 — Dockerfiles y `.dockerignore` de Backend y external-data-service — RF-12, RF-14, RF-15, RF-17, RF-22 · RNF: Reproducibilidad, Seguridad
-- [ ] Crear `Backend/Dockerfile` multi-stage (`maven:3.9.9-eclipse-temurin-21` / `eclipse-temurin:21-jre-alpine`), usuario no root, `EXPOSE 8080`, `HEALTHCHECK` con `wget` sobre `/actuator/health` y `ENTRYPOINT ["java","-jar","app.jar"]`.
-- [ ] Crear `external-data-service/Dockerfile` multi-stage equivalente para `external-data-service-0.1.0.jar`, puerto `8081` y healthcheck sobre `/actuator/health`.
-- [ ] Crear `.dockerignore` en `Backend/` y `external-data-service/` excluyendo `target`, `.git`, `.env`, `uploads` y artefactos de desarrollo.
-- [ ] Validar que las imágenes no incluyen `.env` ni secretos reales.
+- [x] Crear `Backend/Dockerfile` multi-stage (`maven:3.9.9-eclipse-temurin-21` / `eclipse-temurin:21-jre-alpine`), usuario no root, `EXPOSE 8080`, `HEALTHCHECK` con `wget` sobre `/actuator/health` y `ENTRYPOINT ["java","-jar","app.jar"]`.
+- [x] Crear `external-data-service/Dockerfile` multi-stage equivalente para `external-data-service-0.1.0.jar`, puerto `8081` y healthcheck sobre `/actuator/health`.
+- [x] Crear `.dockerignore` en `Backend/` y `external-data-service/` excluyendo `target`, `.git`, `.env`, `uploads` y artefactos de desarrollo.
+- [x] Validar que las imágenes no incluyen `.env` ni secretos reales.
 - [ ] Validar contra los criterios de aceptación de `spec.md`.
 
 ## [ ] T06 — Frontend: Dockerfile, Nginx y configuración en arranque — depende de T04 — RF-12, RF-16, RF-17, RF-21, RF-22 · RNF: Reproducibilidad, Reusabilidad
