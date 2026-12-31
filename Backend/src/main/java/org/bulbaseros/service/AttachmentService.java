@@ -20,15 +20,21 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.StringUtils;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
 import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Servicio de lógica de negocio para la gestión, almacenamiento y validación de archivos multimedia adjuntos a incidencias.
@@ -218,8 +224,64 @@ public class AttachmentService {
                 .uploadedAt(OffsetDateTime.now())
                 .build();
 
-        ArchivoAdjunto saved = archivoAdjuntoRepository.save(attachment);
+        AtomicBoolean compensated = new AtomicBoolean(false);
+        registerRollbackCompensation(uploadResult.publicId(), compensated);
+
+        ArchivoAdjunto saved;
+        try {
+            saved = archivoAdjuntoRepository.save(attachment);
+        } catch (RuntimeException ex) {
+            if (compensated.compareAndSet(false, true)) {
+                compensateCloudinaryUpload(uploadResult.publicId(), ex);
+            }
+            throw ex;
+        }
         return attachmentMapper.toDto(saved);
+    }
+
+    /**
+     * Registra una sincronizacion transaccional para compensar la subida en Cloudinary si la
+     * transaccion no llega a confirmarse (rollback o fallo al hacer commit).
+     *
+     * @param publicId    Identificador publico del recurso en Cloudinary.
+     * @param compensated Bandera para evitar compensar dos veces el mismo recurso.
+     */
+    private void registerRollbackCompensation(String publicId, AtomicBoolean compensated) {
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCompletion(int status) {
+                if (status != STATUS_COMMITTED && compensated.compareAndSet(false, true)) {
+                    compensateCloudinaryUpload(publicId, null);
+                }
+            }
+        });
+    }
+
+    /**
+     * Intenta eliminar el recurso remoto en Cloudinary cuando falla la persistencia en base de datos
+     * tras una subida exitosa, evitando recursos huerfanos. Cualquier fallo secundario se registra
+     * en log sin ocultar la excepcion original.
+     *
+     * @param publicId         Identificador publico del recurso en Cloudinary.
+     * @param originalFailure  Excepcion original producida al persistir el adjunto (puede ser {@code null} en rollback).
+     */
+    private void compensateCloudinaryUpload(String publicId, RuntimeException originalFailure) {
+        if (publicId == null || publicId.isBlank() || cloudinaryStorageService == null) {
+            return;
+        }
+        try {
+            cloudinaryStorageService.deleteImage(publicId);
+            log.warn("Subida compensada en Cloudinary tras fallo de persistencia/commit: publicId={}", publicId);
+        } catch (RuntimeException deleteEx) {
+            String cause = originalFailure != null ? originalFailure.getMessage() : "transaccion no confirmada";
+            log.error(
+                    "No se pudo compensar la subida en Cloudinary (publicId={}) tras fallo de persistencia: {}. Causa original: {}",
+                    publicId, deleteEx.getMessage(), cause
+            );
+        }
     }
 
     /**
@@ -353,17 +415,73 @@ public class AttachmentService {
 
     private void deleteAttachmentInternal(ArchivoAdjunto attachment, String userEmail) {
         validateDeletePermission(attachment, userEmail);
-        if (attachment.getCloudinaryPublicId() != null && !attachment.getCloudinaryPublicId().isBlank()) {
-            if (cloudinaryStorageService == null) {
-                throw new ResponseStatusException(
-                        HttpStatus.SERVICE_UNAVAILABLE,
-                        "El servicio de almacenamiento externo de imágenes no está disponible."
-                );
-            }
-            cloudinaryStorageService.deleteImage(attachment.getCloudinaryPublicId());
+        String cloudinaryPublicId = attachment.getCloudinaryPublicId();
+        String fileUrl = attachment.getFileUrl();
+        boolean isRemote = cloudinaryPublicId != null && !cloudinaryPublicId.isBlank();
+        boolean isLocalHistorical = !isRemote && fileUrl != null && fileUrl.startsWith("/uploads/");
+
+        if (isRemote && cloudinaryStorageService == null) {
+            throw new ResponseStatusException(
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "El servicio de almacenamiento externo de imágenes no está disponible."
+            );
         }
+
         archivoAdjuntoRepository.delete(attachment);
+
+        Runnable cleanupAction = () -> {
+            if (isRemote) {
+                cloudinaryStorageService.deleteImage(cloudinaryPublicId);
+            } else if (isLocalHistorical) {
+                deleteLocalFileIfPresent(fileUrl);
+            }
+        };
+
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    cleanupAction.run();
+                }
+            });
+        } else {
+            cleanupAction.run();
+        }
         log.info("Adjunto eliminado correctamente: publicId={}", attachment.getPublicId());
+    }
+
+    /**
+     * Elimina de forma idempotente un archivo local historico almacenado bajo {@code /uploads/}.
+     * Valida que la ruta resuelta permanezca dentro de {@code uploadDir} para evitar path traversal.
+     *
+     * @param fileUrl URL relativa del archivo historico (debe comenzar por {@code /uploads/}).
+     */
+    private void deleteLocalFileIfPresent(String fileUrl) {
+        String relativePath = fileUrl.substring("/uploads/".length());
+        if (relativePath.isBlank() || relativePath.contains("..")) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La ruta del archivo local no es válida.");
+        }
+        Path baseDir = Paths.get(uploadDir != null && !uploadDir.isBlank() ? uploadDir : "uploads")
+                .toAbsolutePath()
+                .normalize();
+        Path targetPath = baseDir.resolve(relativePath).normalize();
+        if (!targetPath.startsWith(baseDir)) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "La ruta del archivo local no es válida.");
+        }
+        try {
+            boolean deleted = Files.deleteIfExists(targetPath);
+            if (deleted) {
+                log.info("Archivo local histórico eliminado: {}", targetPath);
+            } else {
+                log.warn("Archivo local histórico no encontrado en disco (borrado idempotente): {}", targetPath);
+            }
+        } catch (IOException e) {
+            throw new ResponseStatusException(
+                    HttpStatus.INTERNAL_SERVER_ERROR,
+                    "No se pudo eliminar el archivo local asociado al adjunto.",
+                    e
+            );
+        }
     }
 
     private void validateDeletePermission(ArchivoAdjunto attachment, String userEmail) {

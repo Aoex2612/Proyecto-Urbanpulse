@@ -17,7 +17,7 @@ Migrar `MapPage` al endpoint ligero del mapa, manteniendo la representación car
 
 ## Decisiones
 
-- La búsqueda multicriterio sigue usando `searchIncidents()` porque el mapa necesita todos los marcadores que cumplen los criterios; el cambio de esta entrega afecta al listado base del mapa, no al contrato de búsqueda (ADR-12).
+- La búsqueda multicriterio sigue usando `searchIncidents()` porque el mapa necesita todos los marcadores que cumplen los criterios; el cambio de esta entrega afecta al listado base del mapa, no al contrato de búsqueda (ADR-14).
 - El detalle se carga bajo demanda: el popup del mapa usa el título corto y la ficha completa se solicita solo al pulsar «Ver detalle completo», sin comprometer el tamaño de la respuesta inicial.
 - La adaptación explícita de campos es una segunda barrera frente a fugas de PII: aunque el endpoint cambie, el estado de `MapPage` no incorpora `citizenEmail`, descripción ni colecciones.
 - Los filtros por distrito/departamento no se aplican sobre marcadores que no traen esos campos; se evita así un estado transitorio sin resultados mientras la búsqueda en servidor está en curso.

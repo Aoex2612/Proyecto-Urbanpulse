@@ -8,6 +8,7 @@
  */
 
 import { useState, useEffect, useCallback, useRef } from 'react';
+import { Link } from 'react-router-dom';
 import authService from '../../services/authService';
 import incidentService from '../../services/incidentService';
 import {
@@ -16,6 +17,7 @@ import {
   canViewAuditHistory,
 } from './mapConstants';
 import { formatDate } from '../../utils/dateUtils';
+import { restoreFocusOrFallback } from '../../utils/dialogFocus';
 import logger from '../../utils/logger';
 import StatusTimeline from '../Timeline/StatusTimeline';
 import { IncidentCommentsSection } from '../Comments';
@@ -34,6 +36,8 @@ import './Map.css';
  * @param {Function} [props.onClose] - Callback ejecutado al solicitar el cierre del modal.
  * @param {Object|null} [props.currentUser=null] - Usuario autenticado opcional (por defecto consulta authService).
  * @param {Object|null} [props.citizenReport=null] - Reporte propio del ciudadano, para la vista privada de "Mis incidencias".
+ * @param {boolean} [props.readOnly=false] - Modo solo lectura: deshabilita la gestión de activos, comentarios y reportes vinculados.
+ * @param {{ to: string, label: string }|null} [props.managementLink=null] - Enlace directo opcional en el pie del modal hacia la vista de gestión (Panel de Operador o Mis Asignaciones).
  * @returns {import('react').JSX.Element|null} Elemento JSX del modal de detalle o null si está cerrado.
  */
 export default function IncidentDetailModal({
@@ -42,6 +46,8 @@ export default function IncidentDetailModal({
   onClose,
   currentUser = null,
   citizenReport = null,
+  readOnly = false,
+  managementLink = null,
 }) {
   const [history, setHistory] = useState([]);
   const [loadingHistory, setLoadingHistory] = useState(false);
@@ -51,6 +57,8 @@ export default function IncidentDetailModal({
   const [externalContext, setExternalContext] = useState(null);
 
   const closeButtonRef = useRef(null);
+  const dialogRef = useRef(null);
+  const previousFocusRef = useRef(null);
 
   // Obtener el usuario activo en sesión (prop o fallback de servicio de autenticación)
   const effectiveUser =
@@ -69,40 +77,55 @@ export default function IncidentDetailModal({
     }
   }, [onClose]);
 
-  // Manejo de pulsación en el fondo oscuro exterior para descartar el modal
+  // Manejo de pulsación en el fondo oscuro exterior (backdrop nativo de <dialog>) para descartar el modal
   const handleBackdropClick = (e) => {
     if (e.target === e.currentTarget) {
       handleDismiss();
     }
   };
 
-  // Cierre mediante tecla Escape y autofoco accesible en botón de cierre
+  // Manejo del evento nativo cancel (tecla Escape) del elemento <dialog>
+  const handleCancel = useCallback(
+    (e) => {
+      e.preventDefault();
+      handleDismiss();
+    },
+    [handleDismiss]
+  );
+
+  // Ciclo de vida del <dialog> nativo: apertura, bloqueo de scroll, autofoco y restauración de foco
   useEffect(() => {
-    if (isOpen && incident) {
-      const timer = setTimeout(() => {
-        closeButtonRef.current?.focus();
-      }, 50);
-
-      /**
-       * Listener de teclado para capturar la tecla Escape.
-       *
-       * @param {KeyboardEvent} e - Evento nativo de teclado.
-       * @returns {void}
-       */
-      const handleKeyDown = (e) => {
-        if (e.key === 'Escape') {
-          handleDismiss();
-        }
-      };
-
-      window.addEventListener('keydown', handleKeyDown);
-
-      return () => {
-        clearTimeout(timer);
-        window.removeEventListener('keydown', handleKeyDown);
-      };
+    if (!isOpen) {
+      return;
     }
-  }, [isOpen, incident, handleDismiss]);
+
+    const dialog = dialogRef.current;
+    if (!dialog) {
+      return;
+    }
+    previousFocusRef.current = document.activeElement;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    if (!dialog.open && typeof dialog.showModal === 'function') {
+      dialog.showModal();
+    }
+
+    const timer = setTimeout(() => {
+      closeButtonRef.current?.focus();
+    }, 50);
+
+    return () => {
+      clearTimeout(timer);
+      if (dialog.open && typeof dialog.close === 'function') {
+        dialog.close();
+      }
+      document.body.style.overflow = previousOverflow;
+
+      restoreFocusOrFallback(previousFocusRef.current);
+      previousFocusRef.current = null;
+    };
+  }, [isOpen]);
 
   // Consulta asíncrona de archivos multimedia adjuntos
   useEffect(() => {
@@ -244,17 +267,13 @@ export default function IncidentDetailModal({
     : attachments;
 
   return (
-    <div
-      className="modal-backdrop"
+    <dialog
+      ref={dialogRef}
+      className="modal-card incident-detail-modal-card"
+      aria-labelledby="incident-detail-modal-title"
+      onCancel={handleCancel}
       onClick={handleBackdropClick}
-      role="presentation"
     >
-      <div
-        className="modal-card incident-detail-modal-card"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="incident-detail-modal-title"
-      >
         {/* Cabecera del Modal */}
         <header className="modal-header">
           <div className="modal-header-text">
@@ -415,7 +434,7 @@ export default function IncidentDetailModal({
           <IncidentAssetCard
             incidentId={incident.id}
             assets={incident.urbanAssets || []}
-            canManage={canManageAssets}
+            canManage={canManageAssets && !readOnly}
           />
 
           {/* Contexto Ambiental y de Tráfico (HU17) */}
@@ -428,7 +447,7 @@ export default function IncidentDetailModal({
 
           {/* Reportes ciudadanos vinculados y revision de unificaciones (operadores) */}
           {canManageAssets && !citizenReport && (
-            <IncidentReportsSection incidentId={incident.id} />
+            <IncidentReportsSection incidentId={incident.id} readOnly={readOnly} />
           )}
 
           {/* Muro de Comentarios, Notas Internas y Avisos Públicos */}
@@ -439,6 +458,7 @@ export default function IncidentDetailModal({
               incident.status === 'CLOSED' || incident.status === 'REJECTED'
             }
             currentUser={effectiveUser}
+            readOnly={readOnly}
           />
 
           {/* Sección de Auditoría Transversal (Visualización Condicional por Rol) */}
@@ -468,6 +488,14 @@ export default function IncidentDetailModal({
 
         {/* Pie del Modal */}
         <footer className="modal-footer">
+          {managementLink?.to && managementLink?.label && (
+            <Link
+              to={managementLink.to}
+              className="btn-primary modal-management-link"
+            >
+              {managementLink.label}
+            </Link>
+          )}
           <button
             type="button"
             className="btn-secondary"
@@ -476,7 +504,6 @@ export default function IncidentDetailModal({
             Cerrar
           </button>
         </footer>
-      </div>
-    </div>
+    </dialog>
   );
 }

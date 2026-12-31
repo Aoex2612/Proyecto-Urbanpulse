@@ -1,6 +1,6 @@
 # 018 — Servicio de auditoría, broker RabbitMQ, rol AUDITOR y dashboard — Plan
 
-_Cómo se implementa lo descrito en [spec.md](spec.md). Respeta la `constitution/` y se apoya en [ADR-16](../../docs/ADR/ADR-16-microservicio-auditoria-rabbitmq-mongodb.md)._
+_Cómo se implementa lo descrito en [spec.md](spec.md). Respeta la `constitution/` y se apoya en [ADR-20](../../docs/ADR/ADR-20-microservicio-auditoria-rabbitmq-mongodb.md)._
 
 ## Enfoque
 
@@ -50,7 +50,7 @@ _Pasos técnicos concretos, en orden. Indica los archivos/módulos que se tocan.
 
 ## Decisiones
 
-- **RabbitMQ como broker con DLQ** — Elegido en [ADR-16](../../docs/ADR/ADR-16-microservicio-auditoria-rabbitmq-mongodb.md); ofrece colas duraderas, DLQ de serie y panel visual para el equipo. *Descartado:* REST directo (acopla disponibilidad) y Redis Streams (no se usa Redis en el stack base).
+- **RabbitMQ como broker con DLQ** — Elegido en [ADR-20](../../docs/ADR/ADR-20-microservicio-auditoria-rabbitmq-mongodb.md); ofrece colas duraderas, DLQ de serie y panel visual para el equipo. *Descartado:* REST directo (acopla disponibilidad) y Redis Streams (no se usa Redis en el stack base).
 - **MongoDB propio para `audit-service`** — Encaja con eventos *append-only* y es tecnología conocida por el equipo. *Descartado:* compartir la PostgreSQL del Core (rompe aislamiento).
 - **Outbox simple en PostgreSQL** — Evita perder eventos si RabbitMQ está caído sin bloquear el alta/gestión de incidencias. *Descartado:* publicación *fire-and-forget* directa a RabbitMQ.
 - **Idempotencia por índice único en `eventId`** — Evita duplicados ante reintentos o reinicios del consumidor.

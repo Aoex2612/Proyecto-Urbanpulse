@@ -29,7 +29,7 @@ El script implementado ([k6/experimento-3-emergencia.js](../../k6/experimento-3-
    * Concurrencia: Pico violento de 1 a **50 VUs simultáneos** en 15 segundos, sostenido durante 1 minuto.
    * Total de peticiones ejecutadas: **575 escrituras**.
 
-Reporte interactivo generado: [k6/reports/exp3_emergencia_spike.html](../../k6/reports/exp3_emergencia_spike.html).
+Reporte interactivo generado (no versionado en el repositorio): `k6/reports/exp3_emergencia_spike.html`.
 
 ---
 

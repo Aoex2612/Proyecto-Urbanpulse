@@ -10,9 +10,11 @@
  */
 
 import { useState, useEffect, useRef, useCallback } from 'react';
+import authService from '../../services/authService';
 import incidentService from '../../services/incidentService';
 import { INCIDENT_CATEGORIES } from './mapConstants';
 import { isGeolocationSupported, getCurrentCoordinates } from '../../utils/geolocationUtils';
+import { restoreFocusOrFallback } from '../../utils/dialogFocus';
 import logger from '../../utils/logger';
 import './Map.css';
 
@@ -37,6 +39,12 @@ export default function CreateIncidentModal({
   onCreated,
   onSubmit,
 }) {
+  const userRole =
+    typeof authService.getUserRole === 'function'
+      ? authService.getUserRole()
+      : authService.getUser?.()?.role;
+  const isAuditor = typeof userRole === 'string' && userRole.trim().toUpperCase() === 'AUDITOR';
+
   const [formData, setFormData] = useState({
     title: '',
     description: '',
@@ -102,6 +110,8 @@ export default function CreateIncidentModal({
 
   const titleInputRef = useRef(null);
   const fileInputRef = useRef(null);
+  const dialogRef = useRef(null);
+  const previousFocusRef = useRef(null);
 
   /**
    * Ref de salvaguarda contra actualizaciones de estado en componentes desmontados.
@@ -130,7 +140,25 @@ export default function CreateIncidentModal({
 
   // Manejador unificado de cierre y cancelación memorizado
   const handleDismiss = useCallback(() => {
-    if (isSubmitting) return;
+    if (isSubmitting || isRetryingAttachment) return;
+
+    if (pendingIncident && attachmentWarning) {
+      const created = pendingIncident;
+      setPendingIncident(null);
+      setAttachmentWarning(null);
+      if (previewUrl) {
+        URL.revokeObjectURL(previewUrl);
+      }
+      setSelectedFile(null);
+      setPreviewUrl(null);
+      if (fileInputRef.current) {
+        fileInputRef.current.value = '';
+      }
+      if (onCreated) {
+        onCreated(created);
+      }
+      return;
+    }
 
     setFormData({
       title: '',
@@ -165,13 +193,13 @@ export default function CreateIncidentModal({
     } else if (onCancel) {
       onCancel();
     }
-  }, [isSubmitting, onClose, onCancel, previewUrl]);
+  }, [isSubmitting, isRetryingAttachment, pendingIncident, attachmentWarning, onCreated, onClose, onCancel, previewUrl]);
 
   // Resolución territorial automática (geocodificación inversa) al recibir coordenadas
   useEffect(() => {
     let isMounted = true;
 
-    if (isOpen && internalLocation) {
+    if (!isAuditor && isOpen && internalLocation) {
       const lat = Number(internalLocation.latitude);
       const lng = Number(internalLocation.longitude);
 
@@ -228,38 +256,61 @@ export default function CreateIncidentModal({
     return () => {
       isMounted = false;
     };
-  }, [isOpen, internalLocation]);
+  }, [isAuditor, isOpen, internalLocation]);
 
-  // Foco automático en el primer campo al abrirse el modal y escucha de tecla Escape
-  useEffect(() => {
-    if (isOpen && internalLocation) {
-      const timer = setTimeout(() => {
-        titleInputRef.current?.focus();
-      }, 50);
+  // Manejo del evento nativo cancel (tecla Escape) del elemento <dialog>
+  const handleCancel = useCallback(
+    (e) => {
+      e.preventDefault();
+      if (isSubmitting) return;
+      handleDismiss();
+    },
+    [isSubmitting, handleDismiss]
+  );
 
-      /**
-       * Listener de teclado para cerrar el modal con Escape.
-       *
-       * @param {KeyboardEvent} e - Evento de teclado.
-       * @returns {void}
-       */
-      const handleKeyDown = (e) => {
-        if (e.key === 'Escape') {
-          handleDismiss();
-        }
-      };
-
-      window.addEventListener('keydown', handleKeyDown);
-
-      return () => {
-        clearTimeout(timer);
-        window.removeEventListener('keydown', handleKeyDown);
-      };
+  // Manejo de clic en el backdrop nativo del <dialog>
+  const handleBackdropClick = (e) => {
+    if (e.target === e.currentTarget) {
+      handleDismiss();
     }
-  }, [isOpen, internalLocation, handleDismiss]);
+  };
 
-  // Si no está abierto o no existen coordenadas válidas, no renderizar nada
-  if (!isOpen || !internalLocation) {
+  // Ciclo de vida del <dialog> nativo: apertura, bloqueo de scroll, autofoco y restauración de foco
+  useEffect(() => {
+    if (!isOpen) {
+      return;
+    }
+
+    const dialog = dialogRef.current;
+    if (!dialog) {
+      return;
+    }
+    previousFocusRef.current = document.activeElement;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    if (!dialog.open && typeof dialog.showModal === 'function') {
+      dialog.showModal();
+    }
+
+    const timer = setTimeout(() => {
+      titleInputRef.current?.focus();
+    }, 50);
+
+    return () => {
+      clearTimeout(timer);
+      if (dialog.open && typeof dialog.close === 'function') {
+        dialog.close();
+      }
+      document.body.style.overflow = previousOverflow;
+
+      restoreFocusOrFallback(previousFocusRef.current);
+      previousFocusRef.current = null;
+    };
+  }, [isOpen]);
+
+  // Si el usuario es AUDITOR (solo lectura), el modal no está abierto o no hay coordenadas válidas, no renderizar nada
+  if (isAuditor || !isOpen || !internalLocation) {
     return null;
   }
 
@@ -527,19 +578,14 @@ export default function CreateIncidentModal({
   };
 
   return (
-    <div
-      className="modal-backdrop"
-      onClick={handleDismiss}
-      role="presentation"
+    <dialog
+      ref={dialogRef}
+      className="modal-card"
+      aria-labelledby="create-incident-modal-title"
+      onCancel={handleCancel}
+      onClick={handleBackdropClick}
     >
-      <div
-        className="modal-card"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="create-incident-modal-title"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="modal-header">
+      <div className="modal-header">
           <h2 id="create-incident-modal-title" className="modal-title">
             Nueva Incidencia Urbana
           </h2>
@@ -952,7 +998,6 @@ export default function CreateIncidentModal({
             )}
           </div>
         </form>
-      </div>
-    </div>
+    </dialog>
   );
 }

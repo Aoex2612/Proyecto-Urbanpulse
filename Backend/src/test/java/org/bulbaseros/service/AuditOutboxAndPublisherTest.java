@@ -16,8 +16,12 @@ import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.amqp.AmqpException;
+import org.springframework.amqp.core.Message;
+import org.springframework.amqp.core.ReturnedMessage;
+import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -27,8 +31,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -115,6 +121,15 @@ class AuditOutboxAndPublisherTest {
 
         when(auditOutboxRepository.findTop50ByStatusOrderByCreatedAtAsc(AuditOutboxStatus.PENDING))
                 .thenReturn(List.of(event));
+        doAnswer(invocation -> {
+            CorrelationData correlationData = invocation.getArgument(3);
+            correlationData.getFuture().complete(new CorrelationData.Confirm(true, null));
+            return null;
+        }).when(rabbitTemplate).convertAndSend(
+                eq(RabbitConfig.AUDIT_EXCHANGE),
+                eq("audit.incident.incident_created"),
+                any(AuditEventPayloadDto.class),
+                any(CorrelationData.class));
 
         auditEventPublisher.publishPendingEvents();
 
@@ -122,12 +137,74 @@ class AuditOutboxAndPublisherTest {
         verify(rabbitTemplate).convertAndSend(
                 eq(RabbitConfig.AUDIT_EXCHANGE),
                 eq("audit.incident.incident_created"),
-                captor.capture()
+                captor.capture(),
+                any(CorrelationData.class)
         );
         assertEquals(eventId, captor.getValue().getEventId());
         assertEquals(AuditOutboxStatus.SENT, event.getStatus());
         assertNotNull(event.getSentAt());
         verify(auditOutboxRepository).save(event);
+    }
+
+    @Test
+    void publishPendingEvents_mantienePendingSiElBrokerRechazaConNack() throws Exception {
+        AuditOutboxEvent event = buildOutboxEvent(
+                AuditOutboxService.EVENT_INCIDENT_CREATED,
+                AuditOutboxStatus.PENDING,
+                3L);
+        when(auditOutboxRepository.findTop50ByStatusOrderByCreatedAtAsc(AuditOutboxStatus.PENDING))
+                .thenReturn(List.of(event));
+        doAnswer(invocation -> {
+            CorrelationData correlationData = invocation.getArgument(3);
+            correlationData.getFuture().complete(new CorrelationData.Confirm(false, "rechazado"));
+            return null;
+        }).when(rabbitTemplate).convertAndSend(
+                eq(RabbitConfig.AUDIT_EXCHANGE),
+                any(String.class),
+                any(AuditEventPayloadDto.class),
+                any(CorrelationData.class));
+
+        auditEventPublisher.publishPendingEvents();
+
+        assertEquals(AuditOutboxStatus.PENDING, event.getStatus());
+        assertNull(event.getSentAt());
+        verify(auditOutboxRepository, never()).save(event);
+    }
+
+    @Test
+    void publishPendingEvents_mantienePendingSiElMensajeEsNoEnrutable() throws Exception {
+        AuditOutboxHolder holder = new AuditOutboxHolder();
+        AuditOutboxEvent event = buildOutboxEvent(
+                AuditOutboxService.EVENT_STATUS_CHANGED,
+                AuditOutboxStatus.PENDING,
+                4L);
+        when(auditOutboxRepository.findTop50ByStatusOrderByCreatedAtAsc(AuditOutboxStatus.PENDING))
+                .thenReturn(List.of(event));
+        doAnswer(invocation -> {
+            CorrelationData correlationData = invocation.getArgument(3);
+            String routingKey = invocation.getArgument(1);
+            holder.routingKey = routingKey;
+            correlationData.setReturned(new ReturnedMessage(
+                    new Message("payload".getBytes(StandardCharsets.UTF_8)),
+                    312,
+                    "NO_ROUTE",
+                    RabbitConfig.AUDIT_EXCHANGE,
+                    routingKey));
+            correlationData.getFuture().complete(new CorrelationData.Confirm(true, null));
+            return null;
+        }).when(rabbitTemplate).convertAndSend(
+                eq(RabbitConfig.AUDIT_EXCHANGE),
+                any(String.class),
+                any(AuditEventPayloadDto.class),
+                any(CorrelationData.class));
+
+        auditEventPublisher.publishPendingEvents();
+
+        assertNotNull(holder.routingKey);
+        assertTrue(holder.routingKey.startsWith(RabbitConfig.AUDIT_ROUTING_KEY_PREFIX));
+        assertEquals(AuditOutboxStatus.PENDING, event.getStatus());
+        assertNull(event.getSentAt());
+        verify(auditOutboxRepository, never()).save(event);
     }
 
     @Test
@@ -155,12 +232,36 @@ class AuditOutboxAndPublisherTest {
                 .thenReturn(List.of(event));
         doThrow(new AmqpException("Broker caído"))
                 .when(rabbitTemplate)
-                .convertAndSend(eq(RabbitConfig.AUDIT_EXCHANGE), any(String.class), any(Object.class));
+                .convertAndSend(eq(RabbitConfig.AUDIT_EXCHANGE), any(String.class), any(Object.class), any(CorrelationData.class));
 
         auditEventPublisher.publishPendingEvents();
 
         assertEquals(AuditOutboxStatus.PENDING, event.getStatus());
         assertNull(event.getSentAt());
         verify(auditOutboxRepository, never()).save(event);
+    }
+
+    private AuditOutboxEvent buildOutboxEvent(String eventType, AuditOutboxStatus status, Long id) throws Exception {
+        UUID eventId = UUID.randomUUID();
+        UUID incidentPublicId = UUID.randomUUID();
+        AuditEventPayloadDto payload = AuditEventPayloadDto.builder()
+                .eventId(eventId)
+                .incidentPublicId(incidentPublicId)
+                .eventType(eventType)
+                .occurredAt(Instant.now())
+                .build();
+        return AuditOutboxEvent.builder()
+                .id(id)
+                .eventId(eventId)
+                .incidentPublicId(incidentPublicId)
+                .eventType(eventType)
+                .payloadJson(objectMapper.writeValueAsString(payload))
+                .status(status)
+                .createdAt(Instant.now())
+                .build();
+    }
+
+    private static final class AuditOutboxHolder {
+        private String routingKey;
     }
 }

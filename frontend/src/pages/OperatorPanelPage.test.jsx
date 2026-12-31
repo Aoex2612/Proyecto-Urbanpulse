@@ -10,6 +10,7 @@ import { render, screen, fireEvent, waitFor, within } from '@testing-library/rea
 import { MemoryRouter } from 'react-router-dom';
 import OperatorPanelPage from './OperatorPanelPage';
 import incidentService from '../services/incidentService';
+import operationalDashboardService from '../services/operationalDashboardService';
 import triageService from '../services/triageService';
 import authService from '../services/authService';
 import notificationService from '../services/notificationService';
@@ -42,6 +43,12 @@ vi.mock('../services/incidentService', () => ({
     getAllIncidents: vi.fn(),
     getIncidentsPage: vi.fn(),
     searchIncidents: vi.fn(),
+  },
+}));
+
+vi.mock('../services/operationalDashboardService', () => ({
+  default: {
+    getOperationalIncidentsPage: vi.fn(),
   },
 }));
 
@@ -80,6 +87,19 @@ vi.mock('../services/triageService', () => ({
 }));
 
 describe('OperatorPanelPage — Integración de Triaje Operativo', () => {
+  beforeEach(() => {
+    if (!HTMLDialogElement.prototype.showModal) {
+      HTMLDialogElement.prototype.showModal = function showModal() {
+        this.open = true;
+      };
+    }
+    if (!HTMLDialogElement.prototype.close) {
+      HTMLDialogElement.prototype.close = function close() {
+        this.open = false;
+      };
+    }
+  });
+
   const PAGE_SIZE = 10;
 
   /**
@@ -187,6 +207,7 @@ describe('OperatorPanelPage — Integración de Triaje Operativo', () => {
       role: 'ADMIN',
     });
     incidentService.getIncidentsPage.mockResolvedValue(asPage(mockIncidents));
+    operationalDashboardService.getOperationalIncidentsPage.mockResolvedValue(asPage(mockIncidents));
     triageService.getDepartments.mockResolvedValue([]);
     notificationService.getNotifications.mockResolvedValue([]);
   });
@@ -456,6 +477,41 @@ describe('OperatorPanelPage — Integración de Triaje Operativo', () => {
     expect(screen.getByText(/Muro de Comentarios — Incidencia #1/i)).toBeInTheDocument();
   });
 
+  it('renderiza cabecera y cuerpo como hijos directos del dialog de comentarios sin wrapper intermedio', async () => {
+    renderPanel();
+
+    const commentsBtn = await screen.findByRole('button', {
+      name: 'Ver y redactar comentarios de la incidencia #1',
+    });
+    fireEvent.click(commentsBtn);
+
+    const modalTitle = screen.getByText(/Muro de Comentarios — Incidencia #1/i);
+    const dialog = modalTitle.closest('dialog');
+
+    expect(dialog).not.toBeNull();
+    expect(dialog.children).toHaveLength(2);
+    expect(dialog.children[0]).toHaveClass('modal-header', 'comments-modal-header');
+    expect(dialog.children[1]).toHaveClass('comments-modal-body');
+    expect(dialog.querySelector(':scope > div')).toBe(dialog.children[1]);
+  });
+
+  it('cierra el modal de comentarios al pulsar el backdrop y no al hacer clic en la cabecera', async () => {
+    renderPanel();
+
+    const commentsBtn = await screen.findByRole('button', {
+      name: 'Ver y redactar comentarios de la incidencia #1',
+    });
+    fireEvent.click(commentsBtn);
+
+    const modalTitle = screen.getByText(/Muro de Comentarios — Incidencia #1/i);
+    const dialog = modalTitle.closest('dialog');
+    fireEvent.click(dialog.querySelector('.comments-modal-header'));
+    expect(screen.getByText(/Muro de Comentarios — Incidencia #1/i)).toBeInTheDocument();
+
+    fireEvent.click(dialog);
+    expect(screen.queryByText(/Muro de Comentarios — Incidencia #1/i)).not.toBeInTheDocument();
+  });
+
   it('para rol TECHNICIAN adapta el encabezado a Mis Asignaciones Técnicas y oculta acciones de triaje exclusivo', async () => {
     authService.getUser.mockReturnValue({
       id: 44,
@@ -482,6 +538,16 @@ describe('OperatorPanelPage — Integración de Triaje Operativo', () => {
     expect(screen.getByRole('button', { name: 'Resolver incidencia #4' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Ver y redactar comentarios de la incidencia #3' })).toBeInTheDocument();
 
+    // Debe consultar el endpoint acotado al técnico, mostrar "Mis asignadas" y ocultar Departamento
+    expect(operationalDashboardService.getOperationalIncidentsPage).toHaveBeenCalledWith(
+      expect.any(Object),
+      0,
+      PAGE_SIZE
+    );
+    expect(incidentService.getIncidentsPage).not.toHaveBeenCalled();
+    expect(screen.getByText('Mis asignadas')).toBeInTheDocument();
+    expect(screen.queryByLabelText(/Departamento:/i)).not.toBeInTheDocument();
+
     // Acciones de operador ocultas para técnico
     expect(screen.queryByRole('button', { name: 'Validar incidencia #1' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Rechazar incidencia #1' })).not.toBeInTheDocument();
@@ -489,6 +555,46 @@ describe('OperatorPanelPage — Integración de Triaje Operativo', () => {
     expect(screen.queryByRole('button', { name: 'Cerrar incidencia #5' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Reabrir incidencia #5' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Prioridad asistida para incidencia #1' })).not.toBeInTheDocument();
+  });
+
+  it('muestra correctamente departamento y tecnico cuando el backend v2 devuelve activeAssignments', async () => {
+    authService.getUser.mockReturnValue({
+      id: 44,
+      fullName: 'Alvaro Gomez',
+      email: 'tech.obras1@urbanpulse.es',
+      role: 'TECHNICIAN',
+    });
+    operationalDashboardService.getOperationalIncidentsPage.mockResolvedValueOnce(
+      asPage([
+        {
+          id: 'uuid-inc-v2',
+          title: 'Socavon en calzada',
+          description: 'Deterioro grave en via publica.',
+          category: 'Pavimento y Aceras',
+          priority: 'HIGH',
+          status: 'ASSIGNED',
+          createdAt: '2026-12-19T10:00:00Z',
+          activeAssignments: [
+            {
+              id: 'uuid-asg-1',
+              departmentId: 'uuid-dept-1',
+              departmentName: 'Vias y Obras',
+              technicianId: 'uuid-tech-1',
+              technicianName: 'Alvaro Gomez',
+              isActive: true,
+            },
+          ],
+        },
+      ])
+    );
+
+    renderPanel();
+
+    expect(await screen.findByText('Socavon en calzada')).toBeInTheDocument();
+    const table = screen.getByRole('table');
+    expect(within(table).getByText(/Vias y Obras/i)).toBeInTheDocument();
+    expect(within(table).getByText(/Alvaro Gomez/i)).toBeInTheDocument();
+    expect(within(table).queryByText('Sin asignar')).not.toBeInTheDocument();
   });
 
   it('para rol OPERATOR oculta botones de campo (iniciar trabajo y resolver) mostrando únicamente triaje', async () => {

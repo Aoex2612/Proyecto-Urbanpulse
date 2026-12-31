@@ -21,8 +21,8 @@
   display: flex;
   flex-direction: column;
   justify-content: space-between;
-  background-color: var(--card-bg, #ffffff);
-  border: 1px solid var(--border, #e2e8f0);
+  background-color: var(--surface-raised);
+  border: 1px solid var(--border-subtle);
   border-radius: 10px;
   padding: 18px 16px;
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
@@ -56,8 +56,8 @@
 }
 
 .icon-wrap-sparkle {
-  background-color: #f5f3ff;
-  color: #7c3aed;
+  background-color: var(--accent-soft);
+  color: var(--accent-primary);
 }
 
 .analytics-kpi-icon {
@@ -68,7 +68,7 @@
 .analytics-kpi-label {
   font-size: 13px;
   font-weight: 600;
-  color: var(--text-muted, #475569);
+  color: var(--text-secondary);
   margin: 0;
   line-height: 1.3;
 }
@@ -81,7 +81,7 @@
   display: block;
   font-size: 26px;
   font-weight: 700;
-  color: var(--text-h, #0f172a);
+  color: var(--text-primary);
   letter-spacing: -0.5px;
   line-height: 1.15;
   margin-bottom: 6px;
@@ -97,7 +97,7 @@
 
 .analytics-kpi-subtext {
   font-size: 12px;
-  color: var(--text, #64748b);
+  color: var(--text-secondary);
   margin: 0;
   line-height: 1.4;
   display: flex;
@@ -185,7 +185,7 @@
 
 .analytics-kpi-help {
   font-size: 11px;
-  color: var(--text-muted, #94a3b8);
+  color: var(--text-secondary);
   display: block;
   line-height: 1.3;
 }
@@ -208,8 +208,8 @@
   }
 
   .icon-wrap-sparkle {
-    background-color: #2e1065;
-    color: #c084fc;
+    background-color: var(--accent-soft);
+    color: var(--accent-primary);
   }
 
   .analytics-kpi-value {

@@ -14,7 +14,7 @@
   align-items: center;
   justify-content: space-between;
   padding-bottom: 20px;
-  border-bottom: 1px solid var(--border, #e5e4e7);
+  border-bottom: 1px solid var(--border-subtle);
   margin-bottom: 28px;
   flex-wrap: wrap;
   gap: 16px;
@@ -29,7 +29,7 @@
 .operator-brand-title {
   font-size: 26px;
   font-weight: 700;
-  color: var(--text-h, #08060d);
+  color: var(--text-primary);
   margin: 0;
 }
 
@@ -37,11 +37,11 @@
   font-size: 12px;
   font-weight: 600;
   text-transform: uppercase;
-  background-color: rgba(2, 132, 199, 0.15);
-  color: #0284c7;
+  background-color: var(--accent-soft);
+  color: var(--accent-primary);
   padding: 4px 10px;
   border-radius: 9999px;
-  border: 1px solid rgba(2, 132, 199, 0.4);
+  border: 1px solid var(--accent-border);
 }
 
 .operator-header-actions {
@@ -56,17 +56,17 @@
   gap: 6px;
   font-size: 14px;
   font-weight: 500;
-  color: var(--text, #6b6375);
+  color: var(--text-secondary);
   text-decoration: none;
   padding: 8px 14px;
-  border: 1px solid var(--border, #e5e4e7);
+  border: 1px solid var(--border-subtle);
   border-radius: 6px;
   transition: all 0.2s ease;
 }
 
 .back-to-home-link:hover {
-  background-color: var(--code-bg, #f4f3ec);
-  color: var(--text-h, #08060d);
+  background-color: var(--surface-muted);
+  color: var(--text-primary);
 }
 
 .logout-button {
@@ -93,11 +93,11 @@
 }
 
 .operator-overview-card {
-  background-color: var(--bg, #ffffff);
-  border: 1px solid var(--border, #e5e4e7);
+  background-color: var(--surface-raised);
+  border: 1px solid var(--border-subtle);
   border-radius: 12px;
   padding: 24px;
-  box-shadow: var(--shadow, 0 4px 6px -2px rgba(0, 0, 0, 0.05));
+  box-shadow: var(--shadow-md);
 }
 
 .overview-header {
@@ -112,11 +112,11 @@
 .overview-title-group h2 {
   font-size: 22px;
   margin: 0 0 6px 0;
-  color: var(--text-h, #08060d);
+  color: var(--text-primary);
 }
 
 .overview-subtitle {
-  color: var(--text, #6b6375);
+  color: var(--text-secondary);
   font-size: 14px;
   margin: 0;
 }
@@ -131,7 +131,7 @@
 .user-badge-name {
   font-size: 14px;
   font-weight: 600;
-  color: var(--text-h, #08060d);
+  color: var(--text-primary);
 }
 
 .user-badge-role {
@@ -139,8 +139,8 @@
   font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
-  background-color: #0284c7;
-  color: #ffffff;
+  background-color: var(--accent-primary);
+  color: var(--text-inverse);
   padding: 2px 8px;
   border-radius: 4px;
 }
@@ -153,8 +153,8 @@
 }
 
 .stat-card {
-  background: var(--code-bg, #f4f3ec);
-  border: 1px solid var(--border, #e5e4e7);
+  background: var(--surface-muted);
+  border: 1px solid var(--border-subtle);
   border-radius: 8px;
   padding: 16px;
   display: flex;
@@ -166,27 +166,27 @@
   font-size: 12px;
   font-weight: 600;
   text-transform: uppercase;
-  color: var(--text, #6b6375);
+  color: var(--text-secondary);
   letter-spacing: 0.5px;
 }
 
 .stat-number {
   font-size: 26px;
   font-weight: 700;
-  color: var(--text-h, #08060d);
+  color: var(--text-primary);
 }
 
 .stat-help {
   font-size: 12px;
-  color: var(--text, #6b6375);
+  color: var(--text-secondary);
 }
 
 .triage-section {
-  background-color: var(--bg, #ffffff);
-  border: 1px solid var(--border, #e5e4e7);
+  background-color: var(--surface-raised);
+  border: 1px solid var(--border-subtle);
   border-radius: 12px;
   padding: 24px;
-  box-shadow: var(--shadow, 0 4px 6px -2px rgba(0, 0, 0, 0.05));
+  box-shadow: var(--shadow-md);
 }
 
 .section-header {
@@ -201,14 +201,14 @@
 .section-header h3 {
   font-size: 18px;
   font-weight: 600;
-  color: var(--text-h, #08060d);
+  color: var(--text-primary);
   margin: 0;
 }
 
 .triage-tag-info {
   font-size: 12px;
-  color: #0284c7;
-  background: rgba(2, 132, 199, 0.1);
+  color: var(--accent-primary);
+  background: var(--accent-soft);
   padding: 4px 10px;
   border-radius: 4px;
   font-weight: 500;
@@ -231,26 +231,26 @@
 .incidents-table th {
   text-align: left;
   padding: 12px 14px;
-  background: var(--code-bg, #f4f3ec);
-  color: var(--text-h, #08060d);
+  background: var(--surface-muted);
+  color: var(--text-primary);
   font-weight: 600;
   font-size: 12px;
   text-transform: uppercase;
   letter-spacing: 0.5px;
-  border-bottom: 1px solid var(--border, #e5e4e7);
+  border-bottom: 1px solid var(--border-subtle);
   white-space: nowrap;
 }
 
 .incidents-table td {
   padding: 14px;
-  border-bottom: 1px solid var(--border, #e5e4e7);
+  border-bottom: 1px solid var(--border-subtle);
   vertical-align: middle;
 }
 
 .incident-id {
   font-family: var(--mono);
   font-weight: 600;
-  color: var(--text-h, #08060d);
+  color: var(--text-primary);
 }
 
 .incident-title-cell {
@@ -259,13 +259,13 @@
 
 .incident-title {
   font-weight: 600;
-  color: var(--text-h, #08060d);
+  color: var(--text-primary);
   margin-bottom: 4px;
 }
 
 .incident-desc {
   font-size: 12px;
-  color: var(--text, #6b6375);
+  color: var(--text-secondary);
   margin: 0;
 }
 
@@ -298,17 +298,16 @@
 .status-select {
   padding: 6px 10px;
   font-size: 13px;
-  border: 1px solid var(--border, #e5e4e7);
+  border: 1px solid var(--border-subtle);
   border-radius: 6px;
-  background-color: var(--bg, #ffffff);
-  color: var(--text-h, #08060d);
+  background-color: var(--surface);
+  color: var(--text-primary);
   font-weight: 500;
   cursor: pointer;
 }
 
 .status-select:focus {
-  outline: none;
-  border-color: #0284c7;
+  border-color: var(--accent-primary);
 }
 
 .feedback-banner {
@@ -334,8 +333,8 @@
 }
 
 .security-notice-card {
-  background: var(--code-bg, #f4f3ec);
-  border: 1px dashed var(--border, #e5e4e7);
+  background: var(--surface-muted);
+  border: 1px dashed var(--border-subtle);
   border-radius: 10px;
   padding: 18px 20px;
 }
@@ -344,12 +343,12 @@
   margin: 0 0 6px 0;
   font-size: 14px;
   font-weight: 600;
-  color: var(--text-h, #08060d);
+  color: var(--text-primary);
 }
 
 .security-notice-card p {
   font-size: 13px;
-  color: var(--text, #6b6375);
+  color: var(--text-secondary);
   margin: 0;
   line-height: 1.45;
 }
@@ -360,21 +359,21 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background-color: var(--accent, #aa3bff);
-  color: #ffffff;
+  background-color: var(--accent-primary);
+  color: var(--text-inverse);
   padding: 8px 14px;
   font-size: 14px;
   font-weight: 600;
   border-radius: 6px;
   text-decoration: none;
   transition: all 0.2s ease;
-  box-shadow: 0 2px 4px rgba(170, 59, 255, 0.2);
+  box-shadow: var(--shadow-sm);
 }
 
 .operator-map-nav-link:hover {
-  background-color: #932ae6;
+  background-color: var(--accent-primary-hover);
   transform: translateY(-1px);
-  box-shadow: 0 4px 8px rgba(170, 59, 255, 0.3);
+  box-shadow: var(--shadow-md);
 }
 
 .operator-my-incidents-nav-link {
@@ -382,20 +381,20 @@
   align-items: center;
   gap: 6px;
   background-color: transparent;
-  color: var(--text-h, #08060d);
+  color: var(--text-primary);
   padding: 8px 14px;
   font-size: 14px;
   font-weight: 600;
   border-radius: 6px;
-  border: 1px solid var(--border, #e5e4e7);
+  border: 1px solid var(--border-subtle);
   text-decoration: none;
   transition: all 0.2s ease;
 }
 
 .operator-my-incidents-nav-link:hover {
-  background-color: var(--code-bg, #f4f3ec);
-  border-color: var(--accent, #aa3bff);
-  color: var(--accent, #aa3bff);
+  background-color: var(--surface-muted);
+  border-color: var(--accent-primary);
+  color: var(--accent-primary);
 }
 
 
@@ -412,8 +411,8 @@
 
 .btn-priority-assistant {
   background-color: transparent;
-  color: #7c3aed;
-  border: 1px dashed #c4b5fd;
+  color: var(--accent-primary);
+  border: 1px dashed var(--accent-border);
   border-radius: 4px;
   padding: 3px 8px;
   font-size: 11px;
@@ -424,9 +423,9 @@
 }
 
 .btn-priority-assistant:hover {
-  background-color: #f5f3ff;
-  border-color: #7c3aed;
-  color: #6d28d9;
+  background-color: var(--accent-soft);
+  border-color: var(--accent-primary);
+  color: var(--accent-primary-hover);
 }
 
 /* Badges de Departamentos Asignados */
@@ -482,15 +481,15 @@
 }
 
 .badge-status-validated {
-  background-color: #e0f2fe;
-  color: #0369a1;
-  border: 1px solid #bae6fd;
+  background-color: var(--accent-soft);
+  color: var(--accent-primary);
+  border: 1px solid var(--accent-border);
 }
 
 .badge-status-assigned {
-  background-color: #ede9fe;
-  color: #6d28d9;
-  border: 1px solid #ddd6fe;
+  background-color: var(--accent-soft);
+  color: var(--accent-primary);
+  border: 1px solid var(--accent-border);
 }
 
 .badge-status-in_progress {
@@ -553,12 +552,12 @@
 
 /* Acciones específicas */
 .btn-triage-validate {
-  background-color: #0284c7;
-  color: #ffffff;
+  background-color: var(--accent-primary);
+  color: var(--text-inverse);
 }
 
 .btn-triage-validate:hover:not(:disabled) {
-  background-color: #0369a1;
+  background-color: var(--accent-primary-hover);
 }
 
 .btn-triage-reject {
@@ -573,12 +572,12 @@
 }
 
 .btn-triage-assign {
-  background-color: #7c3aed;
-  color: #ffffff;
+  background-color: var(--accent-primary);
+  color: var(--text-inverse);
 }
 
 .btn-triage-assign:hover:not(:disabled) {
-  background-color: #6d28d9;
+  background-color: var(--accent-primary-hover);
 }
 
 .btn-triage-start {
@@ -619,13 +618,13 @@
 
 .btn-triage-reevaluate {
   background-color: transparent;
-  color: #0284c7;
-  border: 1px solid #bae6fd;
+  color: var(--accent-primary);
+  border: 1px solid var(--accent-border);
 }
 
 .btn-triage-reevaluate:hover:not(:disabled) {
-  background-color: #f0f9ff;
-  border-color: #0284c7;
+  background-color: var(--accent-soft);
+  border-color: var(--accent-primary);
 }
 
 .btn-triage-comments {
@@ -646,15 +645,16 @@
   max-height: 88vh;
   display: flex;
   flex-direction: column;
-  background-color: #ffffff;
+  background-color: var(--surface-raised);
+  border: 1px solid var(--border-subtle);
   border-radius: 12px;
   overflow: hidden;
-  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+  box-shadow: var(--shadow-lg);
 }
 
 .comments-modal-header {
   padding: 1.25rem 1.5rem;
-  border-bottom: 1px solid #e2e8f0;
+  border-bottom: 1px solid var(--border-subtle);
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
@@ -665,6 +665,7 @@
   padding: 1.25rem 1.5rem;
   overflow-y: auto;
   flex: 1;
+  min-height: 0;
 }
 
 /* Badge de sugerencia de posible duplicado */
@@ -700,14 +701,14 @@
   flex-wrap: wrap;
   gap: 12px;
   padding: 16px 20px;
-  background-color: #f8fafc;
-  border-top: 1px solid #e2e8f0;
+  background-color: var(--surface-muted);
+  border-top: 1px solid var(--border-subtle);
 }
 
 .operator-pagination .pagination-btn {
-  background-color: #ffffff;
-  color: #0f172a;
-  border: 1px solid #cbd5e1;
+  background-color: var(--surface);
+  color: var(--text-primary);
+  border: 1px solid var(--border-subtle);
   padding: 8px 14px;
   font-size: 13px;
   font-weight: 600;
@@ -717,9 +718,9 @@
 }
 
 .operator-pagination .pagination-btn:hover:not(:disabled) {
-  background-color: #0ea5e9;
-  color: #ffffff;
-  border-color: #0ea5e9;
+  background-color: var(--accent-primary);
+  color: var(--text-inverse);
+  border-color: var(--accent-primary);
 }
 
 .operator-pagination .pagination-btn:disabled {
@@ -730,5 +731,5 @@
 .operator-pagination .pagination-indicator {
   font-size: 13.5px;
   font-weight: 600;
-  color: #0f172a;
+  color: var(--text-primary);
 }

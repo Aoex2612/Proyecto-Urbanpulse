@@ -28,6 +28,16 @@ describe('ResolveIncidentModal', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    if (!HTMLDialogElement.prototype.showModal) {
+      HTMLDialogElement.prototype.showModal = function showModal() {
+        this.open = true;
+      };
+    }
+    if (!HTMLDialogElement.prototype.close) {
+      HTMLDialogElement.prototype.close = function close() {
+        this.open = false;
+      };
+    }
   });
 
   it('no renderiza nada si isOpen es falso o la incidencia es nula', () => {
@@ -186,7 +196,27 @@ describe('ResolveIncidentModal', () => {
     fireEvent.click(cancelBtn);
     expect(handleClose).toHaveBeenCalledTimes(1);
 
-    fireEvent.keyDown(window, { key: 'Escape' });
+    const dialog = screen.getByRole('dialog');
+    fireEvent(dialog, new Event('cancel', { bubbles: false, cancelable: true }));
     expect(handleClose).toHaveBeenCalledTimes(2);
+  });
+
+  it('cierra el modal al hacer clic en el backdrop y no al pulsar dentro del contenido', () => {
+    const handleClose = vi.fn();
+
+    render(
+      <ResolveIncidentModal
+        isOpen={true}
+        incident={mockMediumIncident}
+        onClose={handleClose}
+      />
+    );
+
+    const dialog = screen.getByRole('dialog');
+    fireEvent.click(dialog.querySelector('.modal-header'));
+    expect(handleClose).not.toHaveBeenCalled();
+
+    fireEvent.click(dialog);
+    expect(handleClose).toHaveBeenCalledTimes(1);
   });
 });

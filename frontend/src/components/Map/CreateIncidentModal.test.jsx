@@ -28,6 +28,13 @@ describe('CreateIncidentModal', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    HTMLDialogElement.prototype.showModal = vi.fn(function () {
+      this.open = true
+    })
+    HTMLDialogElement.prototype.close = vi.fn(function () {
+      this.open = false
+    })
+    localStorage.clear()
     globalThis.URL.createObjectURL = vi.fn(() => 'blob:http://localhost/fake-preview')
     globalThis.URL.revokeObjectURL = vi.fn()
     incidentService.reverseGeocode.mockResolvedValue({
@@ -409,5 +416,185 @@ describe('CreateIncidentModal', () => {
     await waitFor(() => {
       expect(screen.getAllByText(/Resolviendo dirección.../i).length).toBeGreaterThanOrEqual(1)
     })
+  })
+
+  it('cierra el modal al hacer clic en el backdrop y no al pulsar dentro del contenido', async () => {
+    const handleClose = vi.fn()
+
+    render(
+      <CreateIncidentModal
+        isOpen={true}
+        selectedLocation={mockLocation}
+        onClose={handleClose}
+      />
+    )
+
+    await waitFor(() => {
+      expect(incidentService.reverseGeocode).toHaveBeenCalled()
+    })
+
+    const dialog = screen.getByRole('dialog')
+    fireEvent.click(dialog.querySelector('.modal-header'))
+    expect(handleClose).not.toHaveBeenCalled()
+
+    fireEvent.click(dialog)
+    expect(handleClose).toHaveBeenCalledTimes(1)
+  })
+
+  it('restaura el foco al elemento previo al cerrar el modal', async () => {
+    const trigger = document.createElement('button')
+    trigger.textContent = 'Abrir incidencia'
+    document.body.appendChild(trigger)
+    trigger.focus()
+
+    const { rerender } = render(
+      <CreateIncidentModal
+        isOpen={true}
+        selectedLocation={mockLocation}
+        onClose={vi.fn()}
+      />
+    )
+
+    await waitFor(() => {
+      expect(document.activeElement).toBe(document.getElementById('incident-title'))
+    })
+
+    rerender(
+      <CreateIncidentModal
+        isOpen={false}
+        selectedLocation={mockLocation}
+        onClose={vi.fn()}
+      />
+    )
+
+    expect(document.activeElement).toBe(trigger)
+    trigger.remove()
+  })
+
+  it('muestra aviso ante fallo de subida y permite reintentar con éxito', async () => {
+    const handleCreated = vi.fn()
+    const createdIncident = { id: 201, title: 'Reintento exitoso' }
+    const file = new File(['image'], 'retry.jpg', { type: 'image/jpeg' })
+
+    incidentService.createIncident.mockResolvedValueOnce(createdIncident)
+    incidentService.uploadIncidentAttachment
+      .mockRejectedValueOnce(new Error('Fallo temporal'))
+      .mockResolvedValueOnce({ id: 77, incidentId: 201, fileName: 'retry.jpg' })
+
+    render(
+      <CreateIncidentModal
+        isOpen={true}
+        selectedLocation={mockLocation}
+        onCreated={handleCreated}
+      />
+    )
+
+    fireEvent.change(screen.getByLabelText(/Título/i), { target: { value: 'Reintento exitoso' } })
+    fireEvent.change(screen.getByLabelText(/Categoría/i), { target: { value: 'Alumbrado' } })
+    fireEvent.change(screen.getByLabelText(/Descripción/i), {
+      target: { value: 'Descripción suficientemente extensa.' },
+    })
+    fireEvent.change(screen.getByLabelText(/Seleccionar imagen adjunta/i), {
+      target: { files: [file] },
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /Guardar incidencia/i }))
+
+    const retryBtn = await screen.findByRole('button', { name: /Reintentar subida/i })
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    expect(handleCreated).not.toHaveBeenCalled()
+
+    fireEvent.click(retryBtn)
+
+    await waitFor(() => {
+      expect(incidentService.uploadIncidentAttachment).toHaveBeenCalledTimes(2)
+      expect(handleCreated).toHaveBeenCalledWith(createdIncident)
+    })
+  })
+
+  it('permite cerrar conservando la incidencia creada si falla la subida del adjunto', async () => {
+    const handleCreated = vi.fn()
+    const createdIncident = { id: 202, title: 'Sin adjunto' }
+    const file = new File(['image'], 'falla.jpg', { type: 'image/jpeg' })
+
+    incidentService.createIncident.mockResolvedValueOnce(createdIncident)
+    incidentService.uploadIncidentAttachment.mockRejectedValueOnce(new Error('Fallo permanente'))
+
+    render(
+      <CreateIncidentModal
+        isOpen={true}
+        selectedLocation={mockLocation}
+        onCreated={handleCreated}
+      />
+    )
+
+    fireEvent.change(screen.getByLabelText(/Título/i), { target: { value: 'Sin adjunto' } })
+    fireEvent.change(screen.getByLabelText(/Categoría/i), { target: { value: 'Alumbrado' } })
+    fireEvent.change(screen.getByLabelText(/Descripción/i), {
+      target: { value: 'Descripción suficientemente extensa.' },
+    })
+    fireEvent.change(screen.getByLabelText(/Seleccionar imagen adjunta/i), {
+      target: { files: [file] },
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /Guardar incidencia/i }))
+
+    const closeBtn = await screen.findByRole('button', { name: /^Cerrar$/i })
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+
+    fireEvent.click(closeBtn)
+
+    expect(incidentService.uploadIncidentAttachment).toHaveBeenCalledTimes(1)
+    expect(handleCreated).toHaveBeenCalledWith(createdIncident)
+  })
+
+  it('conserva la incidencia creada al cerrar con la X tras fallo de subida del adjunto', async () => {
+    const handleCreated = vi.fn()
+    const createdIncident = { id: 203, title: 'Cerrada con X' }
+    const file = new File(['image'], 'falla-x.jpg', { type: 'image/jpeg' })
+
+    incidentService.createIncident.mockResolvedValueOnce(createdIncident)
+    incidentService.uploadIncidentAttachment.mockRejectedValueOnce(new Error('Fallo permanente'))
+
+    render(
+      <CreateIncidentModal
+        isOpen={true}
+        selectedLocation={mockLocation}
+        onCreated={handleCreated}
+      />
+    )
+
+    fireEvent.change(screen.getByLabelText(/Título/i), { target: { value: 'Cerrada con X' } })
+    fireEvent.change(screen.getByLabelText(/Categoría/i), { target: { value: 'Alumbrado' } })
+    fireEvent.change(screen.getByLabelText(/Descripción/i), {
+      target: { value: 'Descripción suficientemente extensa.' },
+    })
+    fireEvent.change(screen.getByLabelText(/Seleccionar imagen adjunta/i), {
+      target: { files: [file] },
+    })
+
+    fireEvent.click(screen.getByRole('button', { name: /Guardar incidencia/i }))
+
+    await screen.findByRole('button', { name: /^Cerrar$/i })
+    fireEvent.click(screen.getByLabelText(/Cerrar modal/i))
+
+    expect(incidentService.uploadIncidentAttachment).toHaveBeenCalledTimes(1)
+    expect(handleCreated).toHaveBeenCalledWith(createdIncident)
+  })
+
+  it('no renderiza nada para el rol AUDITOR (solo lectura)', () => {
+    localStorage.setItem('user', JSON.stringify({ id: 1, role: 'AUDITOR' }))
+
+    const { container } = render(
+      <CreateIncidentModal
+        isOpen={true}
+        selectedLocation={mockLocation}
+      />
+    )
+
+    expect(container).toBeEmptyDOMElement()
+    expect(incidentService.reverseGeocode).not.toHaveBeenCalled()
+
+    localStorage.removeItem('user')
   })
 })

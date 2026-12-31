@@ -14,7 +14,7 @@
   align-items: center;
   justify-content: space-between;
   padding-bottom: 20px;
-  border-bottom: 1px solid var(--border, #e5e4e7);
+  border-bottom: 1px solid var(--border-subtle);
   margin-bottom: 24px;
   flex-wrap: wrap;
   gap: 16px;
@@ -29,7 +29,7 @@
 .brand-title {
   font-size: 28px;
   font-weight: 700;
-  color: var(--text-h, #08060d);
+  color: var(--text-primary);
   margin: 0;
 }
 
@@ -37,11 +37,11 @@
   font-size: 12px;
   font-weight: 600;
   text-transform: uppercase;
-  background-color: var(--accent-bg, rgba(170, 59, 255, 0.15));
-  color: var(--accent, #aa3bff);
+  background-color: var(--accent-soft);
+  color: var(--accent-primary);
   padding: 4px 10px;
   border-radius: 9999px;
-  border: 1px solid var(--accent-border, rgba(170, 59, 255, 0.4));
+  border: 1px solid var(--accent-border);
 }
 
 .home-header-actions {
@@ -54,8 +54,8 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background-color: #0284c7;
-  color: #ffffff;
+  background-color: var(--accent-primary);
+  color: var(--text-inverse);
   padding: 8px 14px;
   font-size: 14px;
   font-weight: 600;
@@ -65,7 +65,25 @@
 }
 
 .operator-nav-link:hover {
-  background-color: #0369a1;
+  background-color: var(--accent-primary-hover);
+}
+
+.home-operational-dashboard-nav-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background-color: #1d4ed8;
+  color: #ffffff;
+  padding: 8px 14px;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 6px;
+  text-decoration: none;
+  transition: background-color 0.2s ease;
+}
+
+.home-operational-dashboard-nav-link:hover {
+  background-color: #1e40af;
 }
 
 .home-analytics-nav-link {
@@ -175,21 +193,21 @@
 }
 
 .welcome-card {
-  background-color: var(--bg, #ffffff);
-  border: 1px solid var(--border, #e5e4e7);
+  background-color: var(--surface);
+  border: 1px solid var(--border-subtle);
   border-radius: 12px;
   padding: 28px;
-  box-shadow: var(--shadow, 0 4px 6px -2px rgba(0, 0, 0, 0.05));
+  box-shadow: var(--shadow-md);
 }
 
 .welcome-card h2 {
   font-size: 24px;
   margin: 0 0 8px 0;
-  color: var(--text-h, #08060d);
+  color: var(--text-primary);
 }
 
 .welcome-subtitle {
-  color: var(--text, #6b6375);
+  color: var(--text-secondary);
   font-size: 15px;
   margin-bottom: 20px;
 }
@@ -199,7 +217,7 @@
   flex-wrap: wrap;
   gap: 24px;
   padding-top: 16px;
-  border-top: 1px solid var(--border, #e5e4e7);
+  border-top: 1px solid var(--border-subtle);
 }
 
 .detail-item {
@@ -211,19 +229,19 @@
 .detail-label {
   font-size: 12px;
   text-transform: uppercase;
-  color: var(--text, #6b6375);
+  color: var(--text-secondary);
   font-weight: 600;
   letter-spacing: 0.5px;
 }
 
 .detail-value {
   font-size: 15px;
-  color: var(--text-h, #08060d);
+  color: var(--text-primary);
   font-weight: 500;
 }
 
 .role-tag {
-  color: #0284c7;
+  color: var(--accent-primary);
   font-weight: 600;
 }
 
@@ -231,11 +249,13 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
   gap: 20px;
+  content-visibility: auto;
+  contain-intrinsic-size: auto 400px;
 }
 
 .feature-card {
-  background-color: var(--bg, #ffffff);
-  border: 1px solid var(--border, #e5e4e7);
+  background-color: var(--surface);
+  border: 1px solid var(--border-subtle);
   border-radius: 10px;
   padding: 20px;
 }
@@ -243,20 +263,20 @@
 .feature-card h3 {
   font-size: 18px;
   margin: 0 0 8px 0;
-  color: var(--text-h, #08060d);
+  color: var(--text-primary);
 }
 
 .feature-card p {
   font-size: 14px;
-  color: var(--text, #6b6375);
+  color: var(--text-secondary);
   line-height: 1.5;
   margin: 0;
 }
 
 /* Tarjeta especial para usuarios autorizados con roles OPERATOR o ADMIN (RF-11, RF-12) */
 .operator-feature-card {
-  border-color: #38bdf8;
-  background: linear-gradient(180deg, rgba(56, 189, 248, 0.08) 0%, var(--bg, #ffffff) 100%);
+  border-color: var(--accent-border);
+  background: linear-gradient(180deg, var(--accent-soft) 0%, var(--surface) 100%);
   display: flex;
   flex-direction: column;
 }
@@ -266,8 +286,8 @@
   font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
-  color: #0284c7;
-  background-color: rgba(2, 132, 199, 0.12);
+  color: var(--accent-primary);
+  background-color: var(--accent-soft);
   padding: 2px 8px;
   border-radius: 4px;
   margin-bottom: 8px;
@@ -277,7 +297,7 @@
   display: inline-block;
   margin-top: auto;
   padding-top: 14px;
-  color: #0284c7;
+  color: var(--accent-primary);
   font-weight: 600;
   font-size: 14px;
   text-decoration: none;
@@ -293,21 +313,21 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  background-color: var(--accent, #aa3bff);
-  color: #ffffff;
+  background-color: var(--accent-primary);
+  color: var(--text-inverse);
   padding: 8px 14px;
   font-size: 14px;
   font-weight: 600;
   border-radius: 6px;
   text-decoration: none;
   transition: all 0.2s ease;
-  box-shadow: 0 2px 4px rgba(170, 59, 255, 0.2);
+  box-shadow: var(--shadow-sm);
 }
 
 .home-map-nav-link:hover {
-  background-color: #932ae6;
+  background-color: var(--accent-primary-hover);
   transform: translateY(-1px);
-  box-shadow: 0 4px 8px rgba(170, 59, 255, 0.3);
+  box-shadow: var(--shadow-md);
 }
 
 /* Enlace a Mis Incidencias en la cabecera */
@@ -316,27 +336,27 @@
   align-items: center;
   gap: 6px;
   background-color: transparent;
-  color: var(--text-h, #08060d);
+  color: var(--text-primary);
   padding: 8px 14px;
   font-size: 14px;
   font-weight: 600;
   border-radius: 6px;
-  border: 1px solid var(--border, #e5e4e7);
+  border: 1px solid var(--border-subtle);
   text-decoration: none;
   transition: all 0.2s ease;
 }
 
 .home-my-incidents-nav-link:hover {
-  background-color: var(--code-bg, #f4f3ec);
-  border-color: var(--accent, #aa3bff);
-  color: var(--accent, #aa3bff);
+  background-color: var(--surface-muted);
+  border-color: var(--accent-primary);
+  color: var(--accent-primary);
 }
 
 .my-incidents-feature-btn {
   display: inline-block;
   margin-top: auto;
   padding-top: 14px;
-  color: var(--accent, #aa3bff);
+  color: var(--accent-primary);
   font-weight: 600;
   font-size: 14px;
   text-decoration: none;
@@ -348,8 +368,8 @@
 
 /* Tarjeta destacada de mapa en el panel del ciudadano */
 .map-feature-card {
-  border-color: var(--accent, #aa3bff);
-  background: linear-gradient(180deg, var(--accent-bg, rgba(170, 59, 255, 0.08)) 0%, var(--bg, #ffffff) 100%);
+  border-color: var(--accent-primary);
+  background: linear-gradient(180deg, var(--accent-soft) 0%, var(--surface) 100%);
   display: flex;
   flex-direction: column;
 }
@@ -359,8 +379,8 @@
   font-size: 11px;
   font-weight: 700;
   text-transform: uppercase;
-  color: var(--accent, #aa3bff);
-  background-color: var(--accent-bg, rgba(170, 59, 255, 0.15));
+  color: var(--accent-primary);
+  background-color: var(--accent-soft);
   padding: 2px 8px;
   border-radius: 4px;
   margin-bottom: 8px;
@@ -370,7 +390,7 @@
   display: inline-block;
   margin-top: auto;
   padding-top: 14px;
-  color: var(--accent, #aa3bff);
+  color: var(--accent-primary);
   font-weight: 600;
   font-size: 14px;
   text-decoration: none;

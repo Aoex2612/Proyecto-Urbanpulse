@@ -1,4 +1,4 @@
-# ADR-15: Microservicio de Datos Externos con Ingesta Programada y Aislamiento de Proveedores
+# ADR-17: Microservicio de Datos Externos con Ingesta Programada y Aislamiento de Proveedores
 
 - **Estado:** Aceptado
 - **Fecha:** 2026-12-05

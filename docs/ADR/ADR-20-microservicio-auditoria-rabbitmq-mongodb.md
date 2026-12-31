@@ -1,9 +1,9 @@
-# ADR-16 — Microservicio de Auditoría con RabbitMQ, MongoDB, Outbox y Rol AUDITOR
+# ADR-20 — Microservicio de Auditoría con RabbitMQ, MongoDB, Outbox y Rol AUDITOR
 
-- **Estado:** Propuesto
+- **Estado:** Aceptado
 - **Fecha:** 2026-12-18
 - **Autores:** Equipo UrbanPulse (Bulbaseros)
-- **Relacionado con:** [DD-013](../SWDD/DD-013-evolucion-arquitectonica-requisitos-finalizacion.md), [ADR-02](ADR-02-autenticacion-jwt-bcrypt-rbac.md), [ADR-05](ADR-05-trazabilidad-inmutable-auditoria-estados.md), [ADR-12](ADR-12-identificadores-publicos-uuid-y-versionado-api-v2.md), [ADR-15](ADR-15-microservicio-datos-externos-aemet-emt.md), [Spec 018](../../features/018-microservicio-auditoria-rabbitmq/spec.md)
+- **Relacionado con:** [DD-013](../SWDD/DD-013-evolucion-arquitectonica-requisitos-finalizacion.md), [ADR-02](ADR-02-autenticacion-jwt-bcrypt-rbac.md), [ADR-05](ADR-05-trazabilidad-inmutable-auditoria-estados.md), [ADR-12](ADR-12-identificadores-publicos-uuid-y-versionado-api-v2.md), [ADR-17](ADR-17-microservicio-datos-externos-aemet-emt.md), [Spec 018](../../features/018-microservicio-auditoria-rabbitmq/spec.md)
 
 ## Contexto
 UrbanPulse necesita evolucionar desde una auditoría acoplada en PostgreSQL (`status_changes`) hacia un microservicio independiente de auditoría que registre de forma inmutable los 5 eventos clave de las incidencias (creación, cambio de estado, cambio de prioridad, asignación/reasignación y unificación de reportes), garantizando trazabilidad por `public_id` (UUID), acceso exclusivo para `AUDITOR` y `ADMIN`, resiliencia ante fallos del broker o del propio microservicio e idempotencia en el consumo.

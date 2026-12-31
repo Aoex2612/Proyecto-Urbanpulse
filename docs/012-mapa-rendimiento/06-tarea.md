@@ -2,7 +2,7 @@
 
 ## Resumen de implementacion
 
-Se han ampliado y actualizado las pruebas de integracion del cliente HTTP `incidentService` y de la pagina `MapPage` para validar el contrato unificado de `getMapClusters`, el aislamiento de componentes y la ausencia de PII (`ADR-14`):
+Se han ampliado y actualizado las pruebas de integracion del cliente HTTP `incidentService` y de la pagina `MapPage` para validar el contrato unificado de `getMapClusters`, el aislamiento de componentes y la ausencia de PII (`ADR-16`):
 
 - **`frontend/src/services/incidentService.test.js`**:
   - Anadida la suite `getMapClusters` verificando la limpieza de parametros vacios/nulos, el envio de `minLat`, `maxLat`, `minLng`, `maxLng`, `zoom`, filtros RBAC, fechas (`start`/`end`) y `signal` de `AbortController` a `/api/v2/incidents/map/clusters`.
@@ -16,7 +16,7 @@ Se han ampliado y actualizado las pruebas de integracion del cliente HTTP `incid
   - Verificado el contador de cabecera reflejando `totalElements` («X incidencias visibles») y su propagacion a `MapDateFilter`.
   - Verificado mediante conteo de renders sobre `React.memo` que los cambios en `toastMessage` no provocan re-render de `IncidentsMap`.
   - Verificado el flujo completo de alta (`handleIncidentCreated`) retirando el marcador temporal (`selectedLocation`), fijando `focusCoords` y recargando desde `getMapClusters`.
-  - Preservadas explicitamente las pruebas de ausencia de PII (`citizenEmail`, `description`, `urbanAssets`, `activeAssignments`) tanto en la carga inicial como tras aplicar filtros (`ADR-14`).
+  - Preservadas explicitamente las pruebas de ausencia de PII (`citizenEmail`, `description`, `urbanAssets`, `activeAssignments`) tanto en la carga inicial como tras aplicar filtros (`ADR-16`).
 
 ## Verificacion
 

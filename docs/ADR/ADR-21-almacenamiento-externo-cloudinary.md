@@ -1,4 +1,4 @@
-# ADR-022: Externalizar el almacenamiento de imágenes en Cloudinary con resiliencia dedicada
+# ADR-21: Externalizar el almacenamiento de imágenes en Cloudinary con resiliencia dedicada
 
 * Estado: aceptado
 * Fecha: 2026-12-18
@@ -27,3 +27,8 @@ Optamos por **integrar Cloudinary mediante su SDK oficial en el backend Core**, 
 * **Positivo:** Escalabilidad horizontal del backend sin volúmenes compartidos, URLs seguras `HTTPS` servidas por CDN, borrado remoto fiable y resiliencia ante caídas de Cloudinary.
 * **Negativo / riesgo:** Dependencia de un servicio externo y su cuota gratuita; latencia de red adicional en cada subida/borrado.
 * **Neutral / compromiso:** Se mantiene temporalmente `/uploads/**` en modo solo lectura para adjuntos históricos mientras se ejecuta el proceso de migración idempotente hacia Cloudinary.
+
+## Estrategia de compensación y borrado idempotente (issue #122)
+* **Subida compensada:** Si Cloudinary acepta la subida pero falla posteriormente la persistencia de `ArchivoAdjunto` en base de datos, `AttachmentService` invoca `cloudinaryStorageService.deleteImage(publicId)` como acción compensatoria. Si ese borrado secundario también falla, se registra en log (`ERROR`) con el `publicId` para limpieza posterior, sin ocultar la excepción original de persistencia.
+* **Borrado remoto:** Cuando el adjunto posee `cloudinaryPublicId`, se solicita primero el borrado en Cloudinary y solo después se elimina el registro de base de datos, evitando perder la referencia remota ante un fallo transitorio.
+* **Borrado local histórico:** Cuando el adjunto carece de `cloudinaryPublicId` y su `fileUrl` comienza por `/uploads/`, se resuelve la ruta dentro de `uploadDir` validando contra path traversal y se invoca `Files.deleteIfExists(...)`, garantizando un comportamiento idempotente si el archivo ya no existe en disco.

@@ -25,10 +25,10 @@
   justify-content: center;
   gap: 12px;
   padding: 24px 16px;
-  background-color: var(--code-bg, #f4f3ec);
-  border: 1px dashed var(--border, #e5e4e7);
+  background-color: var(--surface-muted);
+  border: 1px dashed var(--border-subtle);
   border-radius: 10px;
-  color: var(--text, #6b6375);
+  color: var(--text-secondary);
   font-size: 13.5px;
   font-weight: 500;
 }
@@ -36,8 +36,8 @@
 .timeline-spinner {
   width: 20px;
   height: 20px;
-  border: 2.5px solid rgba(170, 59, 255, 0.2);
-  border-top-color: var(--accent, #aa3bff);
+  border: 2.5px solid var(--accent-border);
+  border-top-color: var(--accent-primary);
   border-radius: 50%;
   animation: timelineSpin 0.8s linear infinite;
 }
@@ -89,10 +89,10 @@
   align-items: flex-start;
   gap: 14px;
   padding: 18px 20px;
-  background-color: var(--code-bg, #f4f3ec);
-  border: 1px solid var(--border, #e5e4e7);
+  background-color: var(--surface-muted);
+  border: 1px solid var(--border-subtle);
   border-radius: 10px;
-  color: var(--text, #6b6375);
+  color: var(--text-secondary);
   text-align: left;
 }
 
@@ -100,7 +100,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--accent, #aa3bff);
+  color: var(--accent-primary);
   flex-shrink: 0;
   padding-top: 2px;
 }
@@ -115,18 +115,18 @@
   margin: 0;
   font-size: 14px;
   font-weight: 700;
-  color: var(--text-h, #08060d);
+  color: var(--text-primary);
 }
 
 .timeline-empty-description {
   margin: 0;
   font-size: 13px;
   line-height: 1.45;
-  color: var(--text, #6b6375);
+  color: var(--text-secondary);
 }
 
 .timeline-empty-description strong {
-  color: var(--text-h, #08060d);
+  color: var(--text-primary);
 }
 
 /* ==========================================================================
@@ -152,8 +152,8 @@
   width: 2px;
   background: linear-gradient(
     to bottom,
-    var(--accent, #aa3bff),
-    rgba(170, 59, 255, 0.2)
+    var(--accent-primary),
+    var(--accent-soft)
   );
   border-radius: 1px;
 }
@@ -176,9 +176,9 @@
   width: 20px;
   height: 20px;
   border-radius: 50%;
-  background-color: var(--bg, #ffffff);
-  border: 2.5px solid var(--accent, #aa3bff);
-  box-shadow: 0 0 0 4px rgba(170, 59, 255, 0.15);
+  background-color: var(--surface);
+  border: 2.5px solid var(--accent-primary);
+  box-shadow: 0 0 0 4px var(--accent-soft);
   flex-shrink: 0;
   margin-top: 10px;
   transition: transform 0.2s ease, box-shadow 0.2s ease;
@@ -186,17 +186,17 @@
 
 .status-timeline-item:hover .timeline-marker {
   transform: scale(1.15);
-  box-shadow: 0 0 0 6px rgba(170, 59, 255, 0.25);
+  box-shadow: 0 0 0 6px var(--accent-border);
 }
 
 /* Tarjeta de hito */
 .timeline-card {
   flex: 1;
-  background-color: var(--bg, #ffffff);
-  border: 1px solid var(--border, #e5e4e7);
+  background-color: var(--surface);
+  border: 1px solid var(--border-subtle);
   border-radius: 10px;
   padding: 12px 16px;
-  box-shadow: var(--shadow, 0 2px 4px rgba(0, 0, 0, 0.04));
+  box-shadow: var(--shadow-md);
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -205,8 +205,8 @@
 }
 
 .timeline-card:hover {
-  border-color: rgba(170, 59, 255, 0.4);
-  box-shadow: 0 4px 10px rgba(0, 0, 0, 0.08);
+  border-color: var(--accent-border);
+  box-shadow: var(--shadow-md);
 }
 
 /* Cabecera de la tarjeta: Transición y Marca Temporal */
@@ -226,7 +226,7 @@
 }
 
 .timeline-arrow {
-  color: var(--text, #6b6375);
+  color: var(--text-secondary);
   font-weight: 700;
   font-size: 14px;
   user-select: none;
@@ -234,7 +234,7 @@
 
 .timeline-time {
   font-size: 12px;
-  color: var(--text, #6b6375);
+  color: var(--text-secondary);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
 }
@@ -245,7 +245,7 @@
   flex-direction: column;
   gap: 6px;
   padding-top: 4px;
-  border-top: 1px solid var(--border, #e5e4e7);
+  border-top: 1px solid var(--border-subtle);
 }
 
 .timeline-actor {
@@ -253,7 +253,7 @@
   align-items: center;
   gap: 6px;
   font-size: 12px;
-  color: var(--text, #6b6375);
+  color: var(--text-secondary);
 }
 
 .timeline-actor-icon {
@@ -263,29 +263,29 @@
 
 .timeline-actor-name {
   font-weight: 600;
-  color: var(--text-h, #08060d);
+  color: var(--text-primary);
 }
 
 .timeline-reason {
   margin: 0;
   font-size: 12.5px;
   line-height: 1.45;
-  color: var(--text-h, #08060d);
-  background-color: var(--code-bg, #f4f3ec);
+  color: var(--text-primary);
+  background-color: var(--surface-muted);
   padding: 8px 12px;
   border-radius: 6px;
-  border-left: 3px solid var(--accent, #aa3bff);
+  border-left: 3px solid var(--accent-primary);
 }
 
 .timeline-reason-label {
   font-weight: 600;
-  color: var(--text, #6b6375);
+  color: var(--text-secondary);
   margin-right: 4px;
 }
 
 .timeline-reason.empty {
   font-style: italic;
-  color: var(--text, #6b6375);
+  color: var(--text-secondary);
   background-color: transparent;
   padding: 0;
   border-left: none;
@@ -298,25 +298,25 @@
 @media (prefers-color-scheme: dark) {
   .status-timeline-loading,
   .status-timeline-empty {
-    background-color: #1a1b23;
-    border-color: #2e303a;
+    background-color: var(--surface-muted);
+    border-color: var(--border-subtle);
   }
 
   .timeline-marker {
-    background-color: #16171d;
+    background-color: var(--surface-raised);
   }
 
   .timeline-card {
-    background-color: #1a1b23;
-    border-color: #2e303a;
+    background-color: var(--surface-raised);
+    border-color: var(--border-subtle);
   }
 
   .timeline-card-body {
-    border-top-color: #2e303a;
+    border-top-color: var(--border-subtle);
   }
 
   .timeline-reason {
-    background-color: #16171d;
-    color: #e5e7eb;
+    background-color: var(--surface-muted);
+    color: var(--text-primary);
   }
 }
