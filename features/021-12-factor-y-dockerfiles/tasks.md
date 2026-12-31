@@ -24,11 +24,11 @@ _Checklist accionable derivada del `plan.md`. Tareas principales y subtareas peq
 - [ ] Validar contra los criterios de aceptación de `spec.md`.
 
 ## [ ] T04 — Frontend: configuración en runtime y cliente — RF-4, RF-10 · RNF: Reusabilidad, Compatibilidad
-- [ ] Crear `frontend/src/config/runtimeConfig.js` con `getApiUrl()` y `getAuditApiUrl()` resolviendo `window.__URBANPULSE_CONFIG__` > `import.meta.env.VITE_*` > defaults locales (`http://localhost:8080`, `http://localhost:8082`), con JSDoc.
-- [ ] Sustituir accesos directos a `import.meta.env` en `services/api.js`, `services/notificationService.js`, `services/auditService.js`, `components/Map/IncidentDetailModal.jsx` y `components/Map/IncidentReportsSection.jsx` por las funciones anteriores, manteniendo JSDoc.
-- [ ] Cargar `/config.js` en `frontend/index.html` antes del script principal y crear `frontend/public/config.js` por defecto vacío.
-- [ ] Añadir `frontend/src/config/runtimeConfig.test.js` verificando la precedencia runtime > build > defaults.
-- [ ] Ejecutar `cd frontend && npm test && npm run lint` y confirmar en verde.
+- [x] Crear `frontend/src/config/runtimeConfig.js` con `getApiUrl()` y `getAuditApiUrl()` resolviendo `window.__URBANPULSE_CONFIG__` > `import.meta.env.VITE_*` > defaults locales (`http://localhost:8080`, `http://localhost:8082`), con JSDoc.
+- [x] Sustituir accesos directos a `import.meta.env` en `services/api.js`, `services/notificationService.js`, `services/auditService.js`, `components/Map/IncidentDetailModal.jsx` y `components/Map/IncidentReportsSection.jsx` por las funciones anteriores, manteniendo JSDoc.
+- [x] Cargar `/config.js` en `frontend/index.html` antes del script principal y crear `frontend/public/config.js` por defecto vacío.
+- [x] Añadir `frontend/src/config/runtimeConfig.test.js` verificando la precedencia runtime > build > defaults.
+- [x] Ejecutar `cd frontend && npm test && npm run lint` y confirmar en verde.
 - [ ] Validar contra los criterios de aceptación de `spec.md`.
 
 ## [ ] T05 — Dockerfiles y `.dockerignore` de Backend y external-data-service — RF-12, RF-14, RF-15, RF-17, RF-22 · RNF: Reproducibilidad, Seguridad

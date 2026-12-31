@@ -5,8 +5,9 @@
  */
 
 import axios from 'axios';
+import { getApiUrl } from '../config/runtimeConfig';
 
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:8080';
+const API_BASE = getApiUrl();
 
 /**
  * Recupera la lista completa de notificaciones del usuario autenticado,

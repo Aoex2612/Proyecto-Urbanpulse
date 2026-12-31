@@ -5,15 +5,17 @@
  */
 
 import axios from 'axios';
+import { getApiUrl } from '../config/runtimeConfig';
 
 /**
  * Instancia configurada de Axios para realizar peticiones HTTP a la API REST de UrbanPulse.
- * Utiliza la variable de entorno `VITE_API_URL` o el valor por defecto `http://localhost:8080`.
+ * Utiliza la configuración de runtime, la variable de entorno `VITE_API_URL` o el valor
+ * por defecto `http://localhost:8080`.
  *
  * @type {import('axios').AxiosInstance}
  */
 const api = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || 'http://localhost:8080',
+  baseURL: getApiUrl(),
   headers: {
     'Content-Type': 'application/json',
   },

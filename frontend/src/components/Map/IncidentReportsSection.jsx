@@ -8,6 +8,7 @@ import { useState, useEffect, useCallback } from 'react';
 import incidentService from '../../services/incidentService';
 import { formatDate } from '../../utils/dateUtils';
 import logger from '../../utils/logger';
+import { getApiUrl } from '../../config/runtimeConfig';
 import './IncidentReportsSection.css';
 
 /** Tamano de pagina del listado de reportes. @type {number} */
@@ -30,7 +31,7 @@ export default function IncidentReportsSection({ incidentId, readOnly = false })
   const [error, setError] = useState(null);
   const [busyReportId, setBusyReportId] = useState(null);
 
-  const baseUrl = import.meta.env.VITE_API_URL || 'http://localhost:8080';
+  const baseUrl = getApiUrl();
 
   /**
    * Carga la pagina de reportes vinculados.
