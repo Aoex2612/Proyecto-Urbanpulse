@@ -186,6 +186,36 @@ class ExternalContextServiceTest {
     }
 
     @Test
+    @DisplayName("Debe conservar el timeout por defecto y aceptar uno configurable")
+    void constructor_whenTimeoutConfigured_usesProvidedValue() {
+        assertEquals(ExternalContextService.TIMEOUT_MILLIS, externalContextService.getTimeoutMillis());
+
+        ExternalContextService customService = new ExternalContextService(
+                restTemplate,
+                circuitBreaker,
+                observacionesRepository,
+                contextoIncidenciaRepository,
+                new UrbanContextMapper(),
+                externalDataClient,
+                new ExternalContextMapper(),
+                4200
+        );
+        assertEquals(4200, customService.getTimeoutMillis());
+
+        ExternalContextService defaultedService = new ExternalContextService(
+                restTemplate,
+                circuitBreaker,
+                observacionesRepository,
+                contextoIncidenciaRepository,
+                new UrbanContextMapper(),
+                externalDataClient,
+                new ExternalContextMapper(),
+                0
+        );
+        assertEquals(ExternalContextService.TIMEOUT_MILLIS, defaultedService.getTimeoutMillis());
+    }
+
+    @Test
     @DisplayName("Debe recuperar observaciones por incidentId")
     void shouldRetrieveObservationsByIncidentId() {
         ObservacionesExternas obs = new ObservacionesExternas();

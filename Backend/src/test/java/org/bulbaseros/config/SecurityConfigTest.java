@@ -102,6 +102,41 @@ class SecurityConfigTest {
     }
 
     /**
+     * Verifica que la configuración CORS admita una lista de orígenes separada por comas.
+     */
+    @Test
+    @DisplayName("Debería configurar CORS con lista de orígenes separada por comas")
+    void shouldConfigureCorsWithCommaSeparatedOrigins() {
+        SecurityConfig config = new SecurityConfig(null, null, null,
+                "https://urbanpulse.example.com, http://localhost:5173 ,http://localhost:3000");
+
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setRequestURI("/api/auth/login");
+
+        CorsConfiguration corsConfiguration = config.corsConfigurationSource().getCorsConfiguration(request);
+        assertNotNull(corsConfiguration, "La configuración CORS no debe ser nula");
+        assertEquals(List.of("https://urbanpulse.example.com", "http://localhost:5173", "http://localhost:3000"),
+                corsConfiguration.getAllowedOrigins());
+        assertEquals(Boolean.TRUE, corsConfiguration.getAllowCredentials());
+    }
+
+    /**
+     * Verifica que la configuración CORS utilice el origen por defecto cuando la lista está vacía.
+     */
+    @Test
+    @DisplayName("Debería usar http://localhost:5173 cuando cors.allowed-origins está vacío")
+    void shouldUseDefaultCorsOriginWhenAllowedOriginsIsBlank() {
+        SecurityConfig config = new SecurityConfig(null, null, null, "   ");
+
+        MockHttpServletRequest request = new MockHttpServletRequest();
+        request.setRequestURI("/api/auth/login");
+
+        CorsConfiguration corsConfiguration = config.corsConfigurationSource().getCorsConfiguration(request);
+        assertNotNull(corsConfiguration, "La configuración CORS no debe ser nula");
+        assertEquals(List.of("http://localhost:5173"), corsConfiguration.getAllowedOrigins());
+    }
+
+    /**
      * Verifica que el constructor por defecto inicialice instancias no nulas de las dependencias de seguridad.
      */
     @Test

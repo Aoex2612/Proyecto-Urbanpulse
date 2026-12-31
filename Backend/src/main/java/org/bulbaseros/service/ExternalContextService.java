@@ -67,6 +67,7 @@ public class ExternalContextService {
     private final UrbanContextMapper urbanContextMapper;
     private final ExternalDataClient externalDataClient;
     private final ExternalContextMapper externalContextMapper;
+    private final int timeoutMillis;
 
     @Value("${urbanpulse.external-context.traffic-url:" + DEFAULT_TRAFFIC_URL + "}")
     private String trafficApiUrl = DEFAULT_TRAFFIC_URL;
@@ -81,6 +82,7 @@ public class ExternalContextService {
      * @param urbanContextMapper Mapeador DTO de contexto exterior.
      * @param externalDataClient Cliente del microservicio de datos externos (AEMET y EMT).
      * @param externalContextMapper Mapeador de la respuesta externa y de las observaciones de AEMET.
+     * @param timeoutMs Timeout de conexión y lectura en milisegundos.
      */
     @Autowired
     public ExternalContextService(
@@ -90,15 +92,17 @@ public class ExternalContextService {
             ContextoIncidenciaRepository contextoIncidenciaRepository,
             UrbanContextMapper urbanContextMapper,
             ExternalDataClient externalDataClient,
-            ExternalContextMapper externalContextMapper) {
+            ExternalContextMapper externalContextMapper,
+            @Value("${urbanpulse.external-context.timeout-ms:" + TIMEOUT_MILLIS + "}") int timeoutMs) {
 
-        this.restTemplate = configureRestTemplate(restTemplateBuilder);
+        this.restTemplate = configureRestTemplate(restTemplateBuilder, timeoutMs);
         this.circuitBreaker = circuitBreaker;
         this.observacionesRepository = observacionesRepository;
         this.contextoIncidenciaRepository = contextoIncidenciaRepository;
         this.urbanContextMapper = urbanContextMapper;
         this.externalDataClient = externalDataClient;
         this.externalContextMapper = externalContextMapper;
+        this.timeoutMillis = resolveTimeout(timeoutMs);
     }
 
     /**
@@ -120,6 +124,31 @@ public class ExternalContextService {
             UrbanContextMapper urbanContextMapper,
             ExternalDataClient externalDataClient,
             ExternalContextMapper externalContextMapper) {
+        this(restTemplate, circuitBreaker, observacionesRepository, contextoIncidenciaRepository,
+                urbanContextMapper, externalDataClient, externalContextMapper, TIMEOUT_MILLIS);
+    }
+
+    /**
+     * Constructor secundario útil para inyección directa en pruebas unitarias con timeout explícito.
+     *
+     * @param restTemplate Cliente RestTemplate directo mockeable.
+     * @param circuitBreaker Componente CircuitBreaker.
+     * @param observacionesRepository Repositorio de observaciones.
+     * @param contextoIncidenciaRepository Repositorio de contexto de incidencias.
+     * @param urbanContextMapper Mapeador DTO.
+     * @param externalDataClient Cliente del microservicio de datos externos.
+     * @param externalContextMapper Mapeador de contexto externo.
+     * @param timeoutMs Timeout de conexión y lectura en milisegundos.
+     */
+    public ExternalContextService(
+            RestTemplate restTemplate,
+            CircuitBreaker circuitBreaker,
+            ObservacionesExternasRepository observacionesRepository,
+            ContextoIncidenciaRepository contextoIncidenciaRepository,
+            UrbanContextMapper urbanContextMapper,
+            ExternalDataClient externalDataClient,
+            ExternalContextMapper externalContextMapper,
+            int timeoutMs) {
 
         this.restTemplate = restTemplate;
         this.circuitBreaker = circuitBreaker;
@@ -128,6 +157,7 @@ public class ExternalContextService {
         this.urbanContextMapper = urbanContextMapper;
         this.externalDataClient = externalDataClient;
         this.externalContextMapper = externalContextMapper;
+        this.timeoutMillis = resolveTimeout(timeoutMs);
     }
 
     /**
@@ -302,18 +332,42 @@ public class ExternalContextService {
     }
 
     /**
-     * Configura el cliente HTTP {@link RestTemplate} con límites estrictos de conexión y lectura (3000 ms).
+     * Configura el cliente HTTP {@link RestTemplate} con los límites de conexión y lectura indicados.
+     *
+     * @param builder Generador de RestTemplate.
+     * @param timeoutMs Timeout de conexión y lectura en milisegundos.
+     * @return RestTemplate configurado.
      */
-    private RestTemplate configureRestTemplate(RestTemplateBuilder builder) {
+    private RestTemplate configureRestTemplate(RestTemplateBuilder builder, int timeoutMs) {
+        int effectiveTimeout = resolveTimeout(timeoutMs);
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(TIMEOUT_MILLIS);
-        factory.setReadTimeout(TIMEOUT_MILLIS);
+        factory.setConnectTimeout(effectiveTimeout);
+        factory.setReadTimeout(effectiveTimeout);
 
         return builder
                 .requestFactory(() -> factory)
-                .connectTimeout(Duration.ofMillis(TIMEOUT_MILLIS))
-                .readTimeout(Duration.ofMillis(TIMEOUT_MILLIS))
+                .connectTimeout(Duration.ofMillis(effectiveTimeout))
+                .readTimeout(Duration.ofMillis(effectiveTimeout))
                 .build();
+    }
+
+    /**
+     * Normaliza el timeout configurado usando el valor por defecto si no es positivo.
+     *
+     * @param timeoutMs Timeout recibido desde configuración.
+     * @return Timeout efectivo en milisegundos.
+     */
+    private static int resolveTimeout(int timeoutMs) {
+        return timeoutMs > 0 ? timeoutMs : TIMEOUT_MILLIS;
+    }
+
+    /**
+     * Obtiene el timeout configurado de conexión y lectura.
+     *
+     * @return Timeout en milisegundos.
+     */
+    public int getTimeoutMillis() {
+        return this.timeoutMillis;
     }
 
     public void setTrafficApiUrl(String trafficApiUrl) {
