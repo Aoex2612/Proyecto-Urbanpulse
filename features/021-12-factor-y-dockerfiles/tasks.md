@@ -39,10 +39,10 @@ _Checklist accionable derivada del `plan.md`. Tareas principales y subtareas peq
 - [ ] Validar contra los criterios de aceptación de `spec.md`.
 
 ## [ ] T06 — Frontend: Dockerfile, Nginx y configuración en arranque — depende de T04 — RF-12, RF-16, RF-17, RF-21, RF-22 · RNF: Reproducibilidad, Reusabilidad
-- [ ] Crear `frontend/Dockerfile` multi-stage (`node:20-alpine` con `npm ci` y `npm run build` / `nginx:1.27-alpine`), `EXPOSE 80` y healthcheck con `wget`.
-- [ ] Crear script de entrada en `/docker-entrypoint.d/` que genere `/usr/share/nginx/html/config.js` desde `VITE_API_URL` y `VITE_AUDIT_API_URL` con defaults locales.
-- [ ] Crear `frontend/nginx.conf` con fallback SPA (`try_files $uri $uri/ /index.html`) y cabecera `Cache-Control: no-store` para `/config.js`.
-- [ ] Crear `frontend/.dockerignore` excluyendo `node_modules`, `dist`, `coverage`, `.git`, `.env` y artefactos de desarrollo.
+- [x] Crear `frontend/Dockerfile` multi-stage (`node:20-alpine` con `npm ci` y `npm run build` / `nginx:1.27-alpine`), `EXPOSE 80` y healthcheck con `wget`.
+- [x] Crear script de entrada en `/docker-entrypoint.d/` que genere `/usr/share/nginx/html/config.js` desde `VITE_API_URL` y `VITE_AUDIT_API_URL` con defaults locales.
+- [x] Crear `frontend/nginx.conf` con fallback SPA (`try_files $uri $uri/ /index.html`) y cabecera `Cache-Control: no-store` para `/config.js`.
+- [x] Crear `frontend/.dockerignore` excluyendo `node_modules`, `dist`, `coverage`, `.git`, `.env` y artefactos de desarrollo.
 - [ ] Validar contra los criterios de aceptación de `spec.md`.
 
 ## [ ] T07 — Docker Compose y `.env.example` alineados — depende de T05, T06 — RF-13, RF-14, RF-15, RF-16, RF-18, RF-19, RF-20, RF-23, RF-24, RF-25 · RNF: Reproducibilidad, Observabilidad
