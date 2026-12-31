@@ -23,7 +23,7 @@ external-data:
   internal-api-key: ${EXTERNAL_INTERNAL_API_KEY:}
   aemet:
     api-key: ${AEMET_API_KEY:}
-    municipio: "29067"
+    municipio: ${AEMET_MUNICIPIO:29067}
     base-url: ${AEMET_BASE_URL:https://opendata.aemet.es/opendata}
     connect-timeout-ms: ${AEMET_CONNECT_TIMEOUT_MS:3000}
     read-timeout-ms: ${AEMET_READ_TIMEOUT_MS:3000}

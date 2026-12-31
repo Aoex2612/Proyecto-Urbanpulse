@@ -17,10 +17,10 @@ _Checklist accionable derivada del `plan.md`. Tareas principales y subtareas peq
 - [ ] Validar contra los criterios de aceptación de `spec.md`.
 
 ## [ ] T03 — external-data-service: revisión y externalización — RF-3, RF-11 · RNF: Compatibilidad
-- [ ] Revisar `external-data-service/src/main/resources/application.yml` y `application-dev.yml` para que toda la configuración use `${VARIABLE:default}`; añadir `external-data.aemet.municipio: ${AEMET_MUNICIPIO:29067}` y alinear defaults duplicados del perfil `dev`.
-- [ ] Verificar que `AemetClient`, `EmtClient`, `ContextService`, `EmtFreshnessPolicy`, configuraciones de clientes y filtro de clave interna consumen propiedades ya externalizadas, sin modificar lógica de negocio.
-- [ ] Confirmar que el servicio arranca sin credenciales opcionales de proveedores externos en modo degradado.
-- [ ] Ejecutar `cd external-data-service && mvn clean test` y confirmar la suite en verde.
+- [x] Revisar `external-data-service/src/main/resources/application.yml` y `application-dev.yml` para que toda la configuración use `${VARIABLE:default}`; añadir `external-data.aemet.municipio: ${AEMET_MUNICIPIO:29067}` y alinear defaults duplicados del perfil `dev`.
+- [x] Verificar que `AemetClient`, `EmtClient`, `ContextService`, `EmtFreshnessPolicy`, configuraciones de clientes y filtro de clave interna consumen propiedades ya externalizadas, sin modificar lógica de negocio.
+- [x] Confirmar que el servicio arranca sin credenciales opcionales de proveedores externos en modo degradado.
+- [x] Ejecutar `cd external-data-service && mvn clean test` y confirmar la suite en verde.
 - [ ] Validar contra los criterios de aceptación de `spec.md`.
 
 ## [ ] T04 — Frontend: configuración en runtime y cliente — RF-4, RF-10 · RNF: Reusabilidad, Compatibilidad
