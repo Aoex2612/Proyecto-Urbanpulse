@@ -2,6 +2,7 @@ package org.bulbaseros.service;
 
 import com.cloudinary.Cloudinary;
 import com.cloudinary.Uploader;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import org.bulbaseros.config.CloudinaryConfig;
 import org.bulbaseros.service.resilience.CircuitBreaker;
 import org.bulbaseros.service.resilience.CircuitState;
@@ -43,11 +44,13 @@ class CloudinaryStorageServiceTest {
     private CloudinaryConfig cloudinaryConfig;
 
     private CircuitBreaker circuitBreaker;
+    private SimpleMeterRegistry meterRegistry;
     private CloudinaryStorageService service;
 
     @BeforeEach
     void setUp() {
-        circuitBreaker = new CircuitBreaker(2, 0.5, 30_000L);
+        meterRegistry = new SimpleMeterRegistry();
+        circuitBreaker = new CircuitBreaker("cloudinary", 2, 0.5, 30_000L, meterRegistry);
         lenient().when(cloudinary.uploader()).thenReturn(uploader);
         lenient().when(cloudinaryConfig.hasCredentials()).thenReturn(true);
         service = new CloudinaryStorageService(cloudinary, cloudinaryConfig, circuitBreaker);
@@ -96,6 +99,11 @@ class CloudinaryStorageServiceTest {
                 () -> service.uploadImage("3".getBytes(), "c.jpg", "image/jpeg")
         );
         assertEquals(HttpStatus.SERVICE_UNAVAILABLE, ex.getStatusCode());
+        assertTrue(meterRegistry.find("urbanpulse_circuit_breaker_calls_total")
+                .tag("dependency", "cloudinary")
+                .tag("outcome", "rejected")
+                .counter()
+                .count() >= 1.0);
     }
 
     @Test

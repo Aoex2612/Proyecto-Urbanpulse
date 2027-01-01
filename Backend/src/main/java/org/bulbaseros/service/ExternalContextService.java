@@ -13,6 +13,7 @@ import org.bulbaseros.repository.ContextoIncidenciaRepository;
 import org.bulbaseros.repository.ObservacionesExternasRepository;
 import org.bulbaseros.service.resilience.CircuitBreaker;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.client.RestTemplateBuilder;
 import org.springframework.http.ResponseEntity;
@@ -61,7 +62,7 @@ public class ExternalContextService {
     public static final String DEFAULT_TRAFFIC_URL = "https://datosabiertos.malaga.eu/recursos/transporte/trafico/tramos/lineasTrafico.geojson";
 
     private final RestTemplate restTemplate;
-    private final CircuitBreaker circuitBreaker;
+    private final CircuitBreaker malagaOpenDataCircuitBreaker;
     private final ObservacionesExternasRepository observacionesRepository;
     private final ContextoIncidenciaRepository contextoIncidenciaRepository;
     private final UrbanContextMapper urbanContextMapper;
@@ -75,7 +76,9 @@ public class ExternalContextService {
      * Inyección de dependencias principal para el servicio de contexto externo.
      *
      * @param restTemplateBuilder Generador de RestTemplate con timeouts configurados.
-     * @param circuitBreaker Componente de resiliencia Circuit Breaker.
+     * @param malagaOpenDataCircuitBreaker Circuit breaker aislado para Málaga Open Data (tráfico).
+     * @param connectTimeoutMillis Timeout de conexión en milisegundos.
+     * @param readTimeoutMillis Timeout de lectura en milisegundos.
      * @param observacionesRepository Repositorio JPA para observaciones externas.
      * @param contextoIncidenciaRepository Repositorio JPA para vínculos de contexto de incidencias.
      * @param urbanContextMapper Mapeador DTO de contexto exterior.
@@ -85,15 +88,17 @@ public class ExternalContextService {
     @Autowired
     public ExternalContextService(
             RestTemplateBuilder restTemplateBuilder,
-            CircuitBreaker circuitBreaker,
+            @Qualifier("malagaOpenDataCircuitBreaker") CircuitBreaker malagaOpenDataCircuitBreaker,
+            @Value("${resilience.timeouts.malaga-open-data.connect-ms:" + TIMEOUT_MILLIS + "}") int connectTimeoutMillis,
+            @Value("${resilience.timeouts.malaga-open-data.read-ms:" + TIMEOUT_MILLIS + "}") int readTimeoutMillis,
             ObservacionesExternasRepository observacionesRepository,
             ContextoIncidenciaRepository contextoIncidenciaRepository,
             UrbanContextMapper urbanContextMapper,
             ExternalDataClient externalDataClient,
             ExternalContextMapper externalContextMapper) {
 
-        this.restTemplate = configureRestTemplate(restTemplateBuilder);
-        this.circuitBreaker = circuitBreaker;
+        this.restTemplate = configureRestTemplate(restTemplateBuilder, connectTimeoutMillis, readTimeoutMillis);
+        this.malagaOpenDataCircuitBreaker = malagaOpenDataCircuitBreaker;
         this.observacionesRepository = observacionesRepository;
         this.contextoIncidenciaRepository = contextoIncidenciaRepository;
         this.urbanContextMapper = urbanContextMapper;
@@ -105,7 +110,7 @@ public class ExternalContextService {
      * Constructor secundario útil para inyección directa en pruebas unitarias y mocks.
      *
      * @param restTemplate Cliente RestTemplate directo mockeable.
-     * @param circuitBreaker Componente CircuitBreaker.
+     * @param circuitBreaker Componente CircuitBreaker para tráfico municipal.
      * @param observacionesRepository Repositorio de observaciones.
      * @param contextoIncidenciaRepository Repositorio de contexto de incidencias.
      * @param urbanContextMapper Mapeador DTO.
@@ -122,7 +127,7 @@ public class ExternalContextService {
             ExternalContextMapper externalContextMapper) {
 
         this.restTemplate = restTemplate;
-        this.circuitBreaker = circuitBreaker;
+        this.malagaOpenDataCircuitBreaker = circuitBreaker;
         this.observacionesRepository = observacionesRepository;
         this.contextoIncidenciaRepository = contextoIncidenciaRepository;
         this.urbanContextMapper = urbanContextMapper;
@@ -150,12 +155,6 @@ public class ExternalContextService {
 
         if (incident.getLatitude() == null || incident.getLongitude() == null) {
             log.info("ExternalContextService: La incidencia {} no tiene coordenadas geográficas. Se omite contexto externo.", incident.getId());
-            return Collections.emptyList();
-        }
-
-        // Comprobación de resiliencia: si el circuito está abierto, degradación inmediata sin latencia (RF-14)
-        if (!circuitBreaker.allowExecution()) {
-            log.warn("ExternalContextService: Circuit breaker ABIERTO para servicios externos. Activando fallback silencioso para incidencia {}", incident.getId());
             return Collections.emptyList();
         }
 
@@ -282,10 +281,15 @@ public class ExternalContextService {
      * @return Lista de entidades {@link ObservacionesExternas} construidas.
      */
     protected List<ObservacionesExternas> fetchTrafficObservations(Double latitude, Double longitude) {
+        if (!malagaOpenDataCircuitBreaker.allowExecution()) {
+            log.warn("ExternalContextService: Circuit breaker 'malaga-open-data' ABIERTO. Se omite ingesta de tráfico.");
+            return Collections.emptyList();
+        }
         // Implementación base para ingesta de tráfico municipal (RF-11)
         try {
             ResponseEntity<String> response = restTemplate.getForEntity(trafficApiUrl, String.class);
             if (response.getStatusCode().is2xxSuccessful() && response.getBody() != null) {
+                malagaOpenDataCircuitBreaker.recordSuccess();
                 // Ingesta exitosa: registrar observación de tráfico fluido/regular
                 ObservacionesExternas traffic = new ObservacionesExternas();
                 traffic.setSource("Malaga-Traffic");
@@ -295,24 +299,29 @@ public class ExternalContextService {
                 traffic.setObservedAt(OffsetDateTime.now());
                 return List.of(traffic);
             }
+            malagaOpenDataCircuitBreaker.recordFailure();
         } catch (Exception ex) {
+            malagaOpenDataCircuitBreaker.recordFailure();
             log.debug("ExternalContextService: Ingesta de tráfico no disponible en este momento ({})", ex.getMessage());
         }
         return Collections.emptyList();
     }
 
     /**
-     * Configura el cliente HTTP {@link RestTemplate} con límites estrictos de conexión y lectura (3000 ms).
+     * Configura el cliente HTTP {@link RestTemplate} con límites estrictos de conexión y lectura.
      */
-    private RestTemplate configureRestTemplate(RestTemplateBuilder builder) {
+    private RestTemplate configureRestTemplate(
+            RestTemplateBuilder builder,
+            int connectTimeoutMillis,
+            int readTimeoutMillis) {
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(TIMEOUT_MILLIS);
-        factory.setReadTimeout(TIMEOUT_MILLIS);
+        factory.setConnectTimeout(connectTimeoutMillis);
+        factory.setReadTimeout(readTimeoutMillis);
 
         return builder
                 .requestFactory(() -> factory)
-                .connectTimeout(Duration.ofMillis(TIMEOUT_MILLIS))
-                .readTimeout(Duration.ofMillis(TIMEOUT_MILLIS))
+                .connectTimeout(Duration.ofMillis(connectTimeoutMillis))
+                .readTimeout(Duration.ofMillis(readTimeoutMillis))
                 .build();
     }
 
