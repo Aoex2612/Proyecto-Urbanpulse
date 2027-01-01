@@ -1,6 +1,6 @@
 # ADR-27: Aplicación de 12-Factor, configuración por entorno y contenedorización de los servicios desplegables
 
-* Estado: propuesto
+* Estado: aceptado
 * Fecha: 2026-12-31
 * Decisiones relacionadas: [ADR-02](ADR-02-autenticacion-jwt-bcrypt-rbac.md), [ADR-17](ADR-17-microservicio-datos-externos-aemet-emt.md), [ADR-20](ADR-20-microservicio-auditoria-rabbitmq-mongodb.md), [ADR-21](ADR-21-almacenamiento-externo-cloudinary.md), [ADR-26](ADR-26-despliegue-aws-capa-gratuita.md)
 

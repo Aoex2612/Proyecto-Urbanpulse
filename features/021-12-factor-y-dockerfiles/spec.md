@@ -1,5 +1,5 @@
 # Spec 021 — Externalización 12-Factor y contenedorización de Backend, external-data-service y frontend
-**Estado:** propuesta
+**Estado:** implementada
 
 ## Contexto y objetivo
 El proyecto aún no ofrece un despliegue reproducible de sus tres componentes desplegables: el Backend mantiene valores sensibles y dependientes del entorno (conexión a base de datos, puerto, CORS, integraciones externas) fijados en el código, `external-data-service` conserva configuración de entorno parcialmente fijada y el frontend depende de URLs incrustadas en la compilación sin una imagen de contenedor propia. Esta funcionalidad aplica los principios de la aplicación 12-Factor para externalizar toda la configuración sensible o dependiente del entorno y contenedorizar Backend, external-data-service y frontend, de modo que el mismo artefacto pueda ejecutarse en desarrollo local y en cualquier entorno posterior (incluido AWS) cambiando únicamente variables de entorno.
@@ -84,16 +84,16 @@ El proyecto aún no ofrece un despliegue reproducible de sus tres componentes de
 
 _Condiciones verificables que deben cumplirse para dar la feature por terminada. Redacta cada una de forma que se pueda comprobar con un sí/no. Marca `[x]` al cumplirse._
 
-- [ ] No queda ningún secreto ni configuración de entorno hardcodeada en el código y la configuración del Backend; todo se obtiene de variables de entorno con defaults de desarrollo.
-- [ ] `external-data-service` obtiene toda su configuración de entorno de variables de entorno y el frontend obtiene sus URLs de API al arrancar el contenedor sin reconstruir la imagen.
-- [ ] En desarrollo y tests, sin variables de entorno adicionales, los servicios arrancan con los defaults y todas las suites existentes pasan.
-- [ ] Con el perfil de producción activo, el Backend rechaza arrancar si el secreto JWT o la contraseña de base de datos faltan o son los valores de desarrollo, registrando un error sin exponer el valor.
-- [ ] Existen imágenes construibles para Backend, external-data-service y frontend, y `docker compose up -d --build` levanta los tres servicios junto con su infraestructura en el arranque por defecto.
-- [ ] Los tres contenedores tienen healthcheck y el arranque respeta las dependencias saludables.
-- [ ] La recarga directa de rutas internas del frontend contenedorizado devuelve la aplicación.
-- [ ] `.env.example` y `docker-compose.yml` están alineados y `cp .env.example .env && docker compose up -d --build` deja los tres servicios saludables.
-- [ ] `docs/development.md` y `docs/deployment.md` documentan variables, construcción, ejecución y requisitos de producción con los nombres reales.
-- [ ] Todos los RF cuentan con verificación automatizada o manual documentada en verde.
+- [x] No queda ningún secreto ni configuración de entorno hardcodeada en el código y la configuración del Backend; todo se obtiene de variables de entorno con defaults de desarrollo.
+- [x] `external-data-service` obtiene toda su configuración de entorno de variables de entorno y el frontend obtiene sus URLs de API al arrancar el contenedor sin reconstruir la imagen.
+- [x] En desarrollo y tests, sin variables de entorno adicionales, los servicios arrancan con los defaults y todas las suites existentes pasan.
+- [x] Con el perfil de producción activo, el Backend rechaza arrancar si el secreto JWT o la contraseña de base de datos faltan o son los valores de desarrollo, registrando un error sin exponer el valor.
+- [x] Existen imágenes construibles para Backend, external-data-service y frontend, y `docker compose up -d --build` levanta los tres servicios junto con su infraestructura en el arranque por defecto.
+- [x] Los tres contenedores tienen healthcheck y el arranque respeta las dependencias saludables.
+- [x] La recarga directa de rutas internas del frontend contenedorizado devuelve la aplicación.
+- [x] `.env.example` y `docker-compose.yml` están alineados y `cp .env.example .env && docker compose up -d --build` deja los tres servicios saludables.
+- [x] `docs/development.md` y `docs/deployment.md` documentan variables, construcción, ejecución y requisitos de producción con los nombres reales.
+- [x] Todos los RF cuentan con verificación automatizada o manual documentada en verde.
 
 ## Dudas abiertas
 - Ninguna por el momento.

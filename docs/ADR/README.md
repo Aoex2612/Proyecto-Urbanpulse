@@ -35,4 +35,4 @@
 | [ADR-24](ADR-24-documentacion-openapi-swagger.md) | Documentación OpenAPI 3 y Swagger UI generadas desde el código | Propuesto |
 | [ADR-25](ADR-25-observabilidad-integral-y-resiliencia-aislada.md) | Observabilidad integral y Circuit Breakers aislados por dependencia | Propuesto |
 | [ADR-26](ADR-26-despliegue-aws-capa-gratuita.md) | Despliegue de la arquitectura completa en AWS capa gratuita | Propuesto |
-| [ADR-27](ADR-27-12-factor-contenedores-y-configuracion-por-entorno.md) | 12-Factor, configuración por entorno y contenedorización de los servicios desplegables | Propuesto |
+| [ADR-27](ADR-27-12-factor-contenedores-y-configuracion-por-entorno.md) | 12-Factor, configuración por entorno y contenedorización de los servicios desplegables | Aceptado |
