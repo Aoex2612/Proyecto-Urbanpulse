@@ -20,6 +20,7 @@ import org.bulbaseros.repository.DepartamentoRepository;
 import org.bulbaseros.repository.IncidenciaRepository;
 import org.bulbaseros.repository.TareasRepository;
 import org.bulbaseros.repository.UserRepository;
+import org.bulbaseros.service.cache.OperationalDashboardKpisCache;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -56,6 +57,7 @@ public class AssignmentService {
     private final IncidenciaRepository incidenciaRepository;
     private final AssignmentMapper assignmentMapper;
     private final AssignmentMapperV2 assignmentMapperV2;
+    private OperationalDashboardKpisCache operationalDashboardKpisCache;
 
     @Autowired(required = false)
     private AuditOutboxService auditOutboxService;
@@ -81,6 +83,27 @@ public class AssignmentService {
         this.incidenciaRepository = incidenciaRepository;
         this.assignmentMapper = assignmentMapper;
         this.assignmentMapperV2 = assignmentMapperV2 != null ? assignmentMapperV2 : new AssignmentMapperV2();
+    }
+
+    /**
+     * Inyecta de forma opcional la caché de KPIs del Dashboard Operativo para invalidarla
+     * tras confirmar cambios en las asignaciones de departamentos o técnicos.
+     *
+     * @param operationalDashboardKpisCache Componente de gestión de caché de KPIs operativos.
+     */
+    @Autowired(required = false)
+    public void setOperationalDashboardKpisCache(OperationalDashboardKpisCache operationalDashboardKpisCache) {
+        this.operationalDashboardKpisCache = operationalDashboardKpisCache;
+    }
+
+    /**
+     * Programa la invalidación de la caché de KPIs operativos tras el commit transaccional
+     * si el componente de caché está disponible.
+     */
+    private void evictKpisCacheAfterCommit() {
+        if (operationalDashboardKpisCache != null) {
+            operationalDashboardKpisCache.evictAfterCommit();
+        }
     }
 
     /**
@@ -214,6 +237,7 @@ public class AssignmentService {
             );
         }
 
+        evictKpisCacheAfterCommit();
         return getActiveAssignments(incidentId);
     }
 
@@ -276,6 +300,7 @@ public class AssignmentService {
             incidenciaRepository.save(incident);
         }
 
+        evictKpisCacheAfterCommit();
         return assignmentMapper.toDtoList(remainingActiveTasks);
     }
 
@@ -301,6 +326,7 @@ public class AssignmentService {
             }
             tareasRepository.saveAll(activeTasks);
             tareasRepository.flush();
+            evictKpisCacheAfterCommit();
         }
     }
 
