@@ -42,6 +42,12 @@ _Checklist accionable derivada de `plan.md` y `spec.md` (con decisión arquitect
 - [x] Ejecutar `cd Backend && mvn clean test` confirmando que toda la suite pasa en verde sin regresiones y revisar la cobertura JaCoCo.
 - [x] Validar contra todos los criterios de aceptación de `spec.md`.
 
+## [x] Tarea 07: Evitar *thundering herd* mediante carga atómica `cache.get(key, Callable)` (revisión PR #137) - depende de Tarea 06 - RF: 18-19-22-23 | RNF: Coherencia temporal, Transparencia operativa, Verificabilidad
+- [x] Refactorizar `OperationalDashboardKpisCache.getOrCompute(...)` para usar `cache.get(key, Callable)` (omitiendo `NoOpCache`), desenvolviendo `Cache.ValueRetrievalException` y preservando el fallback transparente ante fallos internos de caché (`RF-18`, `RF-19`, `RF-22`, `RF-23`).
+- [x] Actualizar y ampliar `OperationalDashboardKpisCacheTest` con pruebas de *misses* concurrentes (4 hilos con `CountDownLatch` → 1 único cálculo), fallo interno de caché tras ejecutar el `loader` y propagación/recuperación ante excepción del `loader`.
+- [x] Ejecutar `mvn -f Backend/pom.xml clean test` verificando toda la suite en verde y actualizar métricas JaCoCo, `spec.md`, `plan.md`, `ADR-023`, `07-tarea.md`, `qa-note.md` y `constitution/roadmap.md`.
+- [x] Validar contra los criterios de aceptación actualizados de `spec.md` (`RF-22`, `RF-23`).
+
 ---
 ## Mantenimiento (checklist recurrente)
 

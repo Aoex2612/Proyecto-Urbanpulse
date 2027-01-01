@@ -2,15 +2,15 @@
 
 ## 1. Resumen de la validación y veredicto
 
-- **Fecha de validación:** 2026-12-28
-- **Rama:** `feature/022-cache-kpis-dashboard-operativo` (apilada sobre `feature/016-dashboard-operativo-operadores-tecnicos`)
+- **Fecha de última validación:** 2027-01-01 (actualizada tras revisión PR #137 — Tarea 07)
+- **Rama:** `feature/022-cache-kpis-dashboard-operativo`
 - **ADR asociado:** [ADR-023: Caché local en memoria con Spring Cache y Caffeine para KPIs del Dashboard Operativo](../ADR/ADR-023-cache-kpis-dashboard-operativo-caffeine.md)
 - **Especificación:** [spec.md](../../features/022-cache-kpis-dashboard-operativo/spec.md)
 - **Veredicto:** **✅ VALIDACIÓN EXITOSA**
 
-Se han verificado los **21 requisitos funcionales (`RF-1` a `RF-21`)**, los **5 requisitos no funcionales**, todos los casos límite y los criterios de aceptación definidos en `spec.md`.
+Se han verificado los **23 requisitos funcionales (`RF-1` a `RF-23`)**, los **5 requisitos no funcionales**, todos los casos límite y los criterios de aceptación definidos en `spec.md`.
 
-- **Suite Backend (`mvn -f Backend/pom.xml clean test`):** `BUILD SUCCESS` — **916 tests ejecutados, 0 fallos, 0 errores, 3 omitidos**.
+- **Suite Backend (`mvn -f Backend/pom.xml clean test`):** `BUILD SUCCESS` — **941 tests ejecutados, 0 fallos, 0 errores, 3 omitidos**.
 - **Tests omitidos (`@EnabledIfPostgresAvailable`):** 3 pruebas de integración contra PostgreSQL real (`OperationalDashboardPostgresIntegrationTest` y el resto de integración PostgreSQL) omitidas de forma limpia porque el contenedor PostgreSQL no estaba encendido durante la ejecución unitaria. Conforme a `AGENTS.md` y `sdd-validate`, no penalizan el veredicto.
 - **Comparativa de carga con k6:** No ejecutada en esta feature por estar explícitamente diferida en *Fuera de alcance* a la tarea de pruebas k6 de arquitectura final (Issue `#132` / tarjeta Trello `#50`).
 - **Frontend:** Sin cambios en interfaz ni en el contrato de respuesta (`RF-6`).
@@ -19,7 +19,7 @@ Se han verificado los **21 requisitos funcionales (`RF-1` a `RF-21`)**, los **5 
 
 ## 2. Tabla de trazabilidad de Requisitos Funcionales (EARS) y cobertura de tests
 
-**Cobertura funcional:** **21 / 21 RF cubiertos (100%)**
+**Cobertura funcional:** **23 / 23 RF cubiertos (100%)**
 
 | RF | Requisito (resumen) | Pruebas automatizadas que lo cubren | Estado |
 | :--- | :--- | :--- | :---: |
@@ -44,6 +44,8 @@ Se han verificado los **21 requisitos funcionales (`RF-1` a `RF-21`)**, los **5 
 | **RF-19** | Desactivación por configuración (`NoOpCacheManager`) mantiene operativa normal | `OperationalDashboardCacheConfigTest#cacheManagerDisabledDevuelveNoOpCacheManager`, `OperationalDashboardKpisCacheTest#disabledCacheUsesNoOpCacheManagerAndRecomputesEveryTime` | ✅ |
 | **RF-20** | Valores de configuración `<= 0` aplican fallback seguro (60 s / 500) con aviso | `OperationalDashboardCachePropertiesTest`, `OperationalDashboardKpisCacheTest#propertiesFallbackToSafeDefaultsWhenValuesAreNonPositive` | ✅ |
 | **RF-21** | Métricas Micrometer/Actuator expuestas sin doble registro (`cache.gets`, `cache.evictions`, `cache.size`) | `OperationalDashboardCacheSpringIntegrationTest` | ✅ |
+| **RF-22** | Misses concurrentes sobre la misma clave ejecutan un único cálculo (*thundering herd*) | `OperationalDashboardKpisCacheTest#getOrComputeExecutesLoaderOnlyOnceOnConcurrentMisses` | ✅ |
+| **RF-23** | Fallo del `loader` propaga excepción original sin almacenar ni bloquear intentos posteriores | `OperationalDashboardKpisCacheTest#getOrComputePropagatesLoaderExceptionWithoutBlockingSubsequentCalls` | ✅ |
 
 ---
 
@@ -53,11 +55,11 @@ Se han verificado los **21 requisitos funcionales (`RF-1` a `RF-21`)**, los **5 
 
 | Ámbito / Clase | Instrucciones | Líneas | Ramas |
 | :--- | :---: | :---: | :---: |
-| **Global Backend** | **83,2%** (19.606 / 23.567) | **84,8%** (4.185 / 4.935) | **65,4%** (1.763 / 2.696) |
+| **Global Backend** | **82,4%** (20.789 / 25.217) | **84,2%** (4.459 / 5.297) | **64,2%** (1.885 / 2.934) |
 | `OperationalDashboardCacheProperties` | **100,0%** (40 / 40) | **100,0%** (13 / 13) | **100,0%** (4 / 4) |
 | `OperationalDashboardCacheConfig` | **100,0%** (51 / 51) | **100,0%** (18 / 18) | **100,0%** (2 / 2) |
 | `OperationalDashboardCacheConfig$CacheErrorHandler` | **95,4%** (83 / 87) | **100,0%** (17 / 17) | **50,0%** (4 / 8) |
-| `OperationalDashboardKpisCache` | **99,1%** (116 / 117) | **97,3%** (36 / 37) | **80,0%** (8 / 10) |
+| `OperationalDashboardKpisCache` | **91,9%** (125 / 136) | **89,5%** (34 / 38) | **71,4%** (10 / 14) |
 | `OperationalDashboardKpisCache$TransactionSynchronization` | **100,0%** (10 / 10) | **100,0%** (3 / 3) | N/A |
 | `OperationalDashboardKpisCacheKey` | **98,0%** (100 / 102) | **100,0%** (14 / 14) | **95,0%** (19 / 20) |
 | `IncidentSpecifications` | **99,4%** (511 / 514) | **98,9%** (91 / 92) | **88,6%** (39 / 44) |

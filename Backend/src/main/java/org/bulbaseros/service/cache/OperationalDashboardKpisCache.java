@@ -5,19 +5,29 @@ import org.bulbaseros.config.OperationalDashboardCacheConfig;
 import org.bulbaseros.dto.v2.OperationalDashboardKpisResponseV2;
 import org.springframework.cache.Cache;
 import org.springframework.cache.CacheManager;
+import org.springframework.cache.support.NoOpCache;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 
 /**
  * Componente encargado de gestionar la lectura, almacenamiento e invalidación de la caché
  * de KPIs del Dashboard Operativo sobre la abstracción {@link CacheManager} de Spring.
  * <p>
- * Proporciona degradación transparente ante fallos internos en las operaciones de lectura,
- * escritura o limpieza (RF-18) e invalidación diferida al {@code afterCommit} cuando existe
- * sincronización transaccional activa para evitar datos inconsistentes ante rollbacks (RF-17).
+ * Utiliza la carga atómica nativa {@link Cache#get(Object, java.util.concurrent.Callable)}
+ * para evitar cálculos duplicados ante múltiples {@code misses} concurrentes sobre la misma clave
+ * (<em>thundering herd</em>, RF-22). Proporciona degradación transparente ante fallos internos
+ * de caché (RF-18), propagación directa de excepciones del {@code loader} sin bloquear intentos
+ * posteriores (RF-23) e invalidación diferida al {@code afterCommit} cuando existe sincronización
+ * transaccional activa para evitar datos inconsistentes ante rollbacks (RF-17).
+ * </p>
+ * <p>
+ * Si una invalidación total ({@link #evictNow()}) coincide durante el cálculo en vuelo de una
+ * lectura previa, se asume consistencia eventual acotada al TTL configurable (60 s por defecto).
  * </p>
  */
 @Slf4j
@@ -37,11 +47,13 @@ public class OperationalDashboardKpisCache {
 
     /**
      * Obtiene los KPIs asociados a la clave indicada desde la caché o, en caso de fallo de
-     * búsqueda o error interno de caché, los calcula mediante el {@code loader} proporcionado.
+     * búsqueda, los calcula una sola vez por clave concurrente mediante
+     * {@link Cache#get(Object, java.util.concurrent.Callable)} (RF-22).
      * <p>
-     * Si la caché no está disponible o produce cualquier {@link RuntimeException} al leer o
-     * escribir, registra un aviso en el log y continúa con el resultado calculado sin propagar
-     * la excepción (RF-18).
+     * Si el propio {@code loader} lanza una excepción, esta se desenvuelve y propaga sin
+     * almacenarse en caché ni reejecutarse como fallo de caché (RF-23). Si la caché no está
+     * disponible o produce cualquier otra {@link RuntimeException}, registra un aviso en el log
+     * y devuelve el resultado calculado directamente sin propagar el fallo de caché (RF-18).
      * </p>
      *
      * @param key    Clave canónica normalizada de la consulta.
@@ -53,40 +65,38 @@ public class OperationalDashboardKpisCache {
             Supplier<OperationalDashboardKpisResponseV2> loader
     ) {
         Cache cache = cacheManager.getCache(OperationalDashboardCacheConfig.OPERATIONAL_DASHBOARD_KPIS_CACHE);
-        if (cache == null) {
+        if (cache == null || cache instanceof NoOpCache) {
             return loader.get();
         }
 
+        AtomicBoolean loaderExecuted = new AtomicBoolean(false);
+        AtomicReference<OperationalDashboardKpisResponseV2> loadedValue = new AtomicReference<>();
+
         try {
-            OperationalDashboardKpisResponseV2 cached =
-                    cache.get(key, OperationalDashboardKpisResponseV2.class);
-            if (cached != null) {
-                return cached;
+            return cache.get(key, () -> {
+                loaderExecuted.set(true);
+                OperationalDashboardKpisResponseV2 computed = loader.get();
+                loadedValue.set(computed);
+                return computed;
+            });
+        } catch (Cache.ValueRetrievalException ex) {
+            Throwable cause = ex.getCause();
+            if (cause instanceof RuntimeException runtimeCause) {
+                throw runtimeCause;
             }
+            if (cause instanceof Error errorCause) {
+                throw errorCause;
+            }
+            throw ex;
         } catch (RuntimeException ex) {
             log.warn(
-                    "Error al leer la cache '{}' para la clave '{}'; se calcula directamente desde el origen de datos: {}",
+                    "Error al acceder a la cache '{}' para la clave '{}'; se devuelve el calculo directo desde el origen de datos: {}",
                     OperationalDashboardCacheConfig.OPERATIONAL_DASHBOARD_KPIS_CACHE,
                     key,
                     ex.getMessage()
             );
-            return loader.get();
+            return loaderExecuted.get() ? loadedValue.get() : loader.get();
         }
-
-        OperationalDashboardKpisResponseV2 computed = loader.get();
-        if (computed != null) {
-            try {
-                cache.put(key, computed);
-            } catch (RuntimeException ex) {
-                log.warn(
-                        "Error al almacenar en la cache '{}' para la clave '{}'; se devuelve el resultado calculado: {}",
-                        OperationalDashboardCacheConfig.OPERATIONAL_DASHBOARD_KPIS_CACHE,
-                        key,
-                        ex.getMessage()
-                );
-            }
-        }
-        return computed;
     }
 
     /**

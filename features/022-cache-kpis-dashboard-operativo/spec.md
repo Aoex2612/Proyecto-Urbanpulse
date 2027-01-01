@@ -46,6 +46,10 @@ En el Dashboard Operativo (Feature 016), cada consulta de los seis indicadores g
 - **RF-20:** SI se configura un valor no válido (menor o igual que cero) para el tiempo de caducidad o para el límite máximo de entradas, ENTONCES EL SISTEMA aplicará automáticamente el valor seguro por defecto (60 segundos o 500 entradas respectivamente) registrando un aviso.
 - **RF-21:** EL SISTEMA expondrá en la capa de observabilidad métricas cuantitativas de la caché de indicadores generales: contador de aciertos, contador de fallos de búsqueda, contador de expulsiones y tamaño actual de entradas almacenadas.
 
+### Concurrencia y manejo de errores del cálculo (H1, H3)
+- **RF-22:** CUANDO múltiples consultas simultáneas soliciten la misma combinación normalizada de filtros y ámbito sin una entrada vigente en caché, EL SISTEMA ejecutará un único cálculo sobre el origen de datos y compartirá su resultado con todas las consultas concurrentes.
+- **RF-23:** SI el cálculo de los indicadores sobre el origen de datos lanza una excepción durante un fallo de caché, ENTONCES EL SISTEMA propagará el error original sin almacenar ningún resultado parcial ni bloquear intentos posteriores.
+
 ## Requisitos no funcionales
 - **Seguridad y confidencialidad por rol:** Ningún usuario con rol `TECHNICIAN` puede recibir en ningún escenario una entrada de caché generada para otro técnico ni para el ámbito global (`OPERATOR`/`ADMIN`), ni viceversa.
 - **Control de memoria:** La caché debe operar siempre con capacidad acotada (límite máximo configurable de entradas) y caducidad automática acotada (60 segundos por defecto) para impedir crecimiento ilimitado de memoria bajo combinaciones variadas de filtros.
@@ -64,7 +68,8 @@ En el Dashboard Operativo (Feature 016), cada consulta de los seis indicadores g
 - **Botón manual de actualización del Dashboard Operativo:** Pulsar el botón manual de actualización reutiliza la consulta habitual de KPIs sin añadir parámetros de omisión de caché; devolverá el valor cacheado vigente si no hubo cambios en los últimos 60 segundos y el valor recalculado en cuanto exista cualquier modificación o expire el plazo.
 - **Valores de configuración inválidos (`<= 0`):** Configurar un tiempo de caducidad o límite de entradas igual o inferior a cero no bloquea el arranque ni deja la caché sin cota; se sustituye de forma segura por 60 segundos o 500 entradas con registro de aviso.
 - **Escrituras externas directas en base de datos:** Los cambios realizados directamente en base de datos sin pasar por los flujos de aplicación (por ejemplo, scripts administrativos) no disparan invalidación inmediata y pasan a ser visibles al vencer la caducidad automática de 60 segundos.
-- **Concurrencia de lecturas y escrituras:** Si un operador modifica una incidencia mientras otro consulta el dashboard, la invalidación se ejecuta al consolidarse el cambio de forma que las consultas posteriores reflejen el nuevo estado sin quedar bloqueadas con el valor anterior.
+- **Concurrencia de lecturas y escrituras:** Varias lecturas simultáneas sobre la misma clave en fallo de caché comparten un único cálculo (*single-flight* nativo por clave). Si una escritura confirma e invalida la caché mientras un cálculo de lectura previo ya está en vuelo, se acepta **consistencia eventual acotada al TTL configurable (60 segundos por defecto)** en lugar de introducir bloqueos globales o seguimiento manual de generaciones, dado que los KPIs son informativos y ya admiten hasta 60 segundos de desfase temporal por el reloj.
+- **Fallo del origen de datos durante un miss en caché:** Si el cálculo de KPIs falla (por ejemplo, error de base de datos), el error original se propaga sin envolver ni almacenar en caché, y la siguiente petición vuelve a intentar el cálculo con normalidad.
 - **Invalidación innecesaria o sobre acciones ajenas a los KPIs:** Acciones que no alteran ninguno de los seis KPIs (como añadir un comentario, subir una foto adjunta o confirmar un reporte ya vinculado) no invalidan la caché de indicadores.
 - **Saturación de combinaciones de filtros (p. ej. múltiples rangos de fechas):** Al superar el límite máximo configurado de entradas, las entradas sobrantes se expulsan de forma controlada sin lanzar errores ni agotar memoria.
 
@@ -86,6 +91,7 @@ En el Dashboard Operativo (Feature 016), cada consulta de los seis indicadores g
 - [x] Las entradas de caché expiran automáticamente tras 60 segundos (configurable, con fallback seguro si se configuran valores `<= 0`) y se invalidan inmediatamente al crear una incidencia o al modificar su estado, triaje, prioridad, asignaciones o al desvincular un reporte ciudadano.
 - [x] Un fallo interno en el mecanismo de caché o su desactivación por configuración permiten que la consulta de KPIs responda correctamente calculando en vivo sin error para el usuario.
 - [x] La capa de observabilidad expone las métricas de aciertos, fallos de búsqueda, expulsiones y tamaño actual de la caché de indicadores generales.
+- [x] Múltiples consultas concurrentes sobre el mismo fallo de caché ejecutan un único cálculo sobre el origen de datos, y un fallo del cálculo propaga el error original sin bloquear intentos posteriores.
 - [x] Todos los RF cuentan con pruebas automatizadas en verde y verificación manual del flujo principal.
 
 ## Dudas abiertas

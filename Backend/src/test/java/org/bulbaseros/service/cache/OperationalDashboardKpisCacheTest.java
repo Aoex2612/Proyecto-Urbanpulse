@@ -17,15 +17,23 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -137,7 +145,7 @@ class OperationalDashboardKpisCacheTest {
         Cache cache = mock(Cache.class);
         when(cacheManager.getCache(OperationalDashboardCacheConfig.OPERATIONAL_DASHBOARD_KPIS_CACHE))
                 .thenReturn(cache);
-        when(cache.get(any(), eq(OperationalDashboardKpisResponseV2.class)))
+        when(cache.get(any(), any(Callable.class)))
                 .thenThrow(new IllegalStateException("fallo de lectura"));
 
         OperationalDashboardKpisCache kpisCache = new OperationalDashboardKpisCache(cacheManager);
@@ -146,24 +154,121 @@ class OperationalDashboardKpisCacheTest {
         OperationalDashboardKpisResponseV2 result = kpisCache.getOrCompute(sampleKey(), () -> expected);
 
         assertSame(expected, result);
-        verify(cache, never()).put(any(), any());
     }
 
     @Test
-    void getOrComputeReturnsComputedValueWhenCachePutThrows() {
+    void getOrComputeReturnsAlreadyLoadedValueWhenCacheFailsAfterLoaderRuns() {
         CacheManager cacheManager = mock(CacheManager.class);
         Cache cache = mock(Cache.class);
         when(cacheManager.getCache(OperationalDashboardCacheConfig.OPERATIONAL_DASHBOARD_KPIS_CACHE))
                 .thenReturn(cache);
-        when(cache.get(any(), eq(OperationalDashboardKpisResponseV2.class))).thenReturn(null);
-        doThrow(new IllegalStateException("fallo de escritura")).when(cache).put(any(), any());
+        when(cache.get(any(), any(Callable.class))).thenAnswer(invocation -> {
+            Callable<?> loaderCallable = invocation.getArgument(1);
+            loaderCallable.call();
+            throw new IllegalStateException("fallo de almacenamiento interno");
+        });
 
         OperationalDashboardKpisCache kpisCache = new OperationalDashboardKpisCache(cacheManager);
+        AtomicInteger calls = new AtomicInteger();
         OperationalDashboardKpisResponseV2 expected = sampleResponse(9L);
 
-        OperationalDashboardKpisResponseV2 result = kpisCache.getOrCompute(sampleKey(), () -> expected);
+        OperationalDashboardKpisResponseV2 result = kpisCache.getOrCompute(sampleKey(), () -> {
+            calls.incrementAndGet();
+            return expected;
+        });
 
         assertSame(expected, result);
+        assertEquals(1, calls.get());
+    }
+
+    @Test
+    void getOrComputePropagatesLoaderExceptionWithoutBlockingSubsequentCalls() {
+        OperationalDashboardCacheProperties properties = new OperationalDashboardCacheProperties();
+        properties.setEnabled(true);
+        properties.setTtlSeconds(60L);
+        properties.setMaxSize(500L);
+
+        OperationalDashboardCacheConfig config = new OperationalDashboardCacheConfig();
+        CacheManager cacheManager = config.cacheManager(properties, Ticker.systemTicker());
+        OperationalDashboardKpisCache kpisCache = new OperationalDashboardKpisCache(cacheManager);
+        OperationalDashboardKpisCacheKey key = sampleKey();
+        AtomicInteger calls = new AtomicInteger();
+
+        IllegalStateException thrown = assertThrows(IllegalStateException.class, () ->
+                kpisCache.getOrCompute(key, () -> {
+                    calls.incrementAndGet();
+                    throw new IllegalStateException("fallo simulado en BD");
+                })
+        );
+
+        assertEquals("fallo simulado en BD", thrown.getMessage());
+        assertEquals(1, calls.get());
+
+        // El fallo no deja bloqueada ni contaminada la entrada: la siguiente llamada recalcula bien
+        OperationalDashboardKpisResponseV2 recovered = kpisCache.getOrCompute(key, () -> {
+            calls.incrementAndGet();
+            return sampleResponse(42L);
+        });
+
+        assertEquals(2, calls.get());
+        assertEquals(42L, recovered.getActiveIncidents());
+    }
+
+    @Test
+    void getOrComputeExecutesLoaderOnlyOnceOnConcurrentMisses() throws Exception {
+        OperationalDashboardCacheProperties properties = new OperationalDashboardCacheProperties();
+        properties.setEnabled(true);
+        properties.setTtlSeconds(60L);
+        properties.setMaxSize(500L);
+
+        OperationalDashboardCacheConfig config = new OperationalDashboardCacheConfig();
+        CacheManager cacheManager = config.cacheManager(properties, Ticker.systemTicker());
+        OperationalDashboardKpisCache kpisCache = new OperationalDashboardKpisCache(cacheManager);
+        OperationalDashboardKpisCacheKey key = sampleKey();
+
+        int threadCount = 4;
+        CountDownLatch ready = new CountDownLatch(threadCount);
+        CountDownLatch start = new CountDownLatch(1);
+        CountDownLatch loaderEntered = new CountDownLatch(1);
+        CountDownLatch releaseLoader = new CountDownLatch(1);
+        AtomicInteger loaderCalls = new AtomicInteger();
+        ExecutorService executor = Executors.newFixedThreadPool(threadCount);
+
+        try {
+            List<Future<OperationalDashboardKpisResponseV2>> futures = new ArrayList<>();
+            for (int i = 0; i < threadCount; i++) {
+                futures.add(executor.submit(() -> {
+                    ready.countDown();
+                    start.await();
+                    return kpisCache.getOrCompute(key, () -> {
+                        int callNum = loaderCalls.incrementAndGet();
+                        loaderEntered.countDown();
+                        try {
+                            releaseLoader.await(5, TimeUnit.SECONDS);
+                        } catch (InterruptedException e) {
+                            Thread.currentThread().interrupt();
+                            throw new RuntimeException(e);
+                        }
+                        return sampleResponse(callNum);
+                    });
+                }));
+            }
+
+            assertTrue(ready.await(5, TimeUnit.SECONDS));
+            start.countDown();
+            assertTrue(loaderEntered.await(5, TimeUnit.SECONDS));
+            releaseLoader.countDown();
+
+            OperationalDashboardKpisResponseV2 firstResult = futures.get(0).get(5, TimeUnit.SECONDS);
+            for (Future<OperationalDashboardKpisResponseV2> future : futures) {
+                assertSame(firstResult, future.get(5, TimeUnit.SECONDS));
+            }
+
+            assertEquals(1, loaderCalls.get());
+            assertEquals(1L, firstResult.getActiveIncidents());
+        } finally {
+            executor.shutdownNow();
+        }
     }
 
     @Test
