@@ -692,6 +692,31 @@ class MalagaOpenDataServiceTest {
             assertThat(defaultService.getRestTemplate()).isNotNull();
             assertThat(defaultService.getNominatimUrl()).isEqualTo(MalagaOpenDataService.DEFAULT_NOMINATIM_URL);
         }
+
+        @Test
+        @DisplayName("Constructor debe conservar timeout por defecto y aceptar timeout configurable")
+        void constructor_withTimeout_usesConfiguredValue() {
+            assertThat(service.getTimeoutMillis()).isEqualTo(MalagaOpenDataService.TIMEOUT_MILLIS);
+
+            MalagaOpenDataService customService = new MalagaOpenDataService(
+                    restTemplate, BASE_URL, ENDPOINT_PATH, MalagaOpenDataService.DEFAULT_NOMINATIM_URL, 4500);
+            assertThat(customService.getTimeoutMillis()).isEqualTo(4500);
+
+            MalagaOpenDataService defaultedService = new MalagaOpenDataService(
+                    restTemplate, BASE_URL, ENDPOINT_PATH, MalagaOpenDataService.DEFAULT_NOMINATIM_URL, -1);
+            assertThat(defaultedService.getTimeoutMillis()).isEqualTo(MalagaOpenDataService.TIMEOUT_MILLIS);
+        }
+
+        @Test
+        @DisplayName("Constructor con RestTemplateBuilder debe aceptar timeout configurable")
+        void constructor_withRestTemplateBuilderAndTimeout_usesConfiguredValue() {
+            RestTemplateBuilder builder = new RestTemplateBuilder();
+            MalagaOpenDataService customService = new MalagaOpenDataService(
+                    builder, BASE_URL, ENDPOINT_PATH, MalagaOpenDataService.DEFAULT_NOMINATIM_URL, 1250);
+
+            assertThat(customService.getTimeoutMillis()).isEqualTo(1250);
+            assertThat(customService.getRestTemplate()).isNotNull();
+        }
     }
 
     @Nested

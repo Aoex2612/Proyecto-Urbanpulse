@@ -4,6 +4,7 @@ import org.bulbaseros.security.CustomAccessDeniedHandler;
 import org.bulbaseros.security.JwtAuthenticationEntryPoint;
 import org.bulbaseros.security.JwtAuthenticationFilter;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -20,6 +21,7 @@ import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -41,32 +43,52 @@ import java.util.List;
 @EnableMethodSecurity
 public class SecurityConfig {
 
+    /** Orígenes CORS permitidos por defecto en desarrollo local. */
+    public static final String DEFAULT_ALLOWED_ORIGINS = "http://localhost:5173";
+
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
     private final JwtAuthenticationEntryPoint jwtAuthenticationEntryPoint;
     private final CustomAccessDeniedHandler customAccessDeniedHandler;
+    private final String allowedOrigins;
 
     /**
      * Constructor por defecto de la clase de configuración de seguridad.
-     * <p>Inicializa las dependencias de seguridad con instancias predeterminadas para permitir
-     * instanciación directa en contextos desacoplados de prueba.</p>
+     * <p>Inicializa las dependencias de seguridad con instancias predeterminadas y los orígenes
+     * CORS de desarrollo para permitir instanciación directa en contextos desacoplados de prueba.</p>
      */
     public SecurityConfig() {
-        this(null, null, null);
+        this(null, null, null, DEFAULT_ALLOWED_ORIGINS);
+    }
+
+    /**
+     * Constructor sobrecargado con dependencias de seguridad y orígenes CORS por defecto.
+     *
+     * @param jwtAuthenticationFilter     filtro perimetral para inspección y validación de tokens JWT.
+     * @param jwtAuthenticationEntryPoint manejador de respuestas estructuradas para errores 401 Unauthorized.
+     * @param customAccessDeniedHandler   manejador de respuestas estructuradas para errores 403 Forbidden.
+     */
+    public SecurityConfig(
+            JwtAuthenticationFilter jwtAuthenticationFilter,
+            JwtAuthenticationEntryPoint jwtAuthenticationEntryPoint,
+            CustomAccessDeniedHandler customAccessDeniedHandler) {
+        this(jwtAuthenticationFilter, jwtAuthenticationEntryPoint, customAccessDeniedHandler, DEFAULT_ALLOWED_ORIGINS);
     }
 
     /**
      * Constructor principal con inyección de dependencias para los componentes de autenticación,
-     * autorización y manejo de excepciones de seguridad.
+     * autorización, manejo de excepciones de seguridad y orígenes CORS configurables.
      *
      * @param jwtAuthenticationFilter    filtro perimetral para inspección y validación de tokens JWT.
      * @param jwtAuthenticationEntryPoint manejador de respuestas estructuradas para errores 401 Unauthorized.
      * @param customAccessDeniedHandler   manejador de respuestas estructuradas para errores 403 Forbidden.
+     * @param allowedOrigins              lista de orígenes CORS permitidos separada por comas.
      */
     @Autowired
     public SecurityConfig(
             @Autowired(required = false) JwtAuthenticationFilter jwtAuthenticationFilter,
             @Autowired(required = false) JwtAuthenticationEntryPoint jwtAuthenticationEntryPoint,
-            @Autowired(required = false) CustomAccessDeniedHandler customAccessDeniedHandler) {
+            @Autowired(required = false) CustomAccessDeniedHandler customAccessDeniedHandler,
+            @Value("${cors.allowed-origins:" + DEFAULT_ALLOWED_ORIGINS + "}") String allowedOrigins) {
         this.jwtAuthenticationFilter = (jwtAuthenticationFilter != null)
                 ? jwtAuthenticationFilter
                 : new JwtAuthenticationFilter();
@@ -76,6 +98,9 @@ public class SecurityConfig {
         this.customAccessDeniedHandler = (customAccessDeniedHandler != null)
                 ? customAccessDeniedHandler
                 : new CustomAccessDeniedHandler();
+        this.allowedOrigins = (allowedOrigins != null && !allowedOrigins.isBlank())
+                ? allowedOrigins
+                : DEFAULT_ALLOWED_ORIGINS;
     }
 
     /**
@@ -157,17 +182,18 @@ public class SecurityConfig {
 
     /**
      * Define la configuración de CORS (Cross-Origin Resource Sharing) permitiendo peticiones
-     * desde el cliente frontend de desarrollo.
+     * desde los orígenes configurados mediante {@code cors.allowed-origins}.
      *
-     * <p>Permite el origen {@code http://localhost:5173}, los métodos HTTP GET, POST, PUT, DELETE y OPTIONS,
-     * y las cabeceras requeridas como {@code Authorization} y {@code Content-Type}.</p>
+     * <p>La propiedad admite una lista de orígenes separada por comas; si está vacía se utiliza
+     * {@code http://localhost:5173} por defecto. Permite los métodos HTTP GET, POST, PUT, PATCH,
+     * DELETE y OPTIONS, y las cabeceras requeridas como {@code Authorization} y {@code Content-Type}.</p>
      *
      * @return fuente de configuración CORS basada en URLs {@link CorsConfigurationSource}.
      */
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         CorsConfiguration configuration = new CorsConfiguration();
-        configuration.setAllowedOrigins(List.of("http://localhost:5173"));
+        configuration.setAllowedOrigins(parseAllowedOrigins());
         configuration.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
         configuration.setAllowedHeaders(List.of("Authorization", "Content-Type", "Accept", "X-Requested-With", "Origin", "Access-Control-Request-Method", "Access-Control-Request-Headers"));
         configuration.setExposedHeaders(List.of("Authorization", "Content-Type"));
@@ -176,6 +202,19 @@ public class SecurityConfig {
         UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
         source.registerCorsConfiguration("/**", configuration);
         return source;
+    }
+
+    /**
+     * Parsea la lista de orígenes CORS permitidos separada por comas, eliminando espacios en blanco.
+     *
+     * @return lista de orígenes válidos o la lista con el origen por defecto si no hay ninguno.
+     */
+    private List<String> parseAllowedOrigins() {
+        List<String> origins = Arrays.stream(allowedOrigins.split(","))
+                .map(String::trim)
+                .filter(origin -> !origin.isEmpty())
+                .toList();
+        return origins.isEmpty() ? List.of(DEFAULT_ALLOWED_ORIGINS) : origins;
     }
 
     /**

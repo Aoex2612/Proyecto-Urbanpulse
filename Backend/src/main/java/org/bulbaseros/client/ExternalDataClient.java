@@ -49,6 +49,7 @@ public class ExternalDataClient {
 
     private final RestTemplate restTemplate;
     private final CircuitBreaker circuitBreaker;
+    private final int timeoutMillis;
 
     @Value("${external-data.service-url:" + DEFAULT_SERVICE_URL + "}")
     private String serviceUrl = DEFAULT_SERVICE_URL;
@@ -57,14 +58,28 @@ public class ExternalDataClient {
     private String internalApiKey = "";
 
     /**
-     * Constructor principal inyectado por Spring.
+     * Constructor principal inyectado por Spring con timeout configurable.
      *
      * @param restTemplateBuilder generador de {@link RestTemplate} con timeouts configurados
      * @param circuitBreaker componente de resiliencia compartido
+     * @param timeoutMs tiempo máximo de conexión y lectura en milisegundos
      */
     @Autowired
+    public ExternalDataClient(
+            RestTemplateBuilder restTemplateBuilder,
+            CircuitBreaker circuitBreaker,
+            @Value("${external-data.timeout-ms:" + TIMEOUT_MILLIS + "}") int timeoutMs) {
+        this(configureRestTemplate(restTemplateBuilder, timeoutMs), circuitBreaker, timeoutMs);
+    }
+
+    /**
+     * Constructor sobrecargado con {@link RestTemplateBuilder} y timeout por defecto.
+     *
+     * @param restTemplateBuilder generador de {@link RestTemplate}
+     * @param circuitBreaker componente de resiliencia compartido
+     */
     public ExternalDataClient(RestTemplateBuilder restTemplateBuilder, CircuitBreaker circuitBreaker) {
-        this(configureRestTemplate(restTemplateBuilder), circuitBreaker);
+        this(restTemplateBuilder, circuitBreaker, TIMEOUT_MILLIS);
     }
 
     /**
@@ -74,8 +89,20 @@ public class ExternalDataClient {
      * @param circuitBreaker componente de resiliencia compartido
      */
     public ExternalDataClient(RestTemplate restTemplate, CircuitBreaker circuitBreaker) {
+        this(restTemplate, circuitBreaker, TIMEOUT_MILLIS);
+    }
+
+    /**
+     * Constructor para pruebas con un {@link RestTemplate} ya configurado y timeout explícito.
+     *
+     * @param restTemplate cliente HTTP a utilizar
+     * @param circuitBreaker componente de resiliencia compartido
+     * @param timeoutMs tiempo máximo de conexión y lectura en milisegundos
+     */
+    public ExternalDataClient(RestTemplate restTemplate, CircuitBreaker circuitBreaker, int timeoutMs) {
         this.restTemplate = restTemplate;
         this.circuitBreaker = circuitBreaker;
+        this.timeoutMillis = resolveTimeout(timeoutMs);
     }
 
     /**
@@ -127,21 +154,42 @@ public class ExternalDataClient {
     }
 
     /**
-     * Configura el {@link RestTemplate} con timeouts estrictos de conexión y lectura.
+     * Configura el {@link RestTemplate} con los timeouts de conexión y lectura indicados.
      *
      * @param builder generador de clientes HTTP
+     * @param timeoutMs tiempo máximo de conexión y lectura en milisegundos
      * @return instancia configurada
      */
-    private static RestTemplate configureRestTemplate(RestTemplateBuilder builder) {
+    private static RestTemplate configureRestTemplate(RestTemplateBuilder builder, int timeoutMs) {
+        int effectiveTimeout = resolveTimeout(timeoutMs);
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-        factory.setConnectTimeout(TIMEOUT_MILLIS);
-        factory.setReadTimeout(TIMEOUT_MILLIS);
+        factory.setConnectTimeout(effectiveTimeout);
+        factory.setReadTimeout(effectiveTimeout);
 
         return builder
                 .requestFactory(() -> factory)
-                .connectTimeout(Duration.ofMillis(TIMEOUT_MILLIS))
-                .readTimeout(Duration.ofMillis(TIMEOUT_MILLIS))
+                .connectTimeout(Duration.ofMillis(effectiveTimeout))
+                .readTimeout(Duration.ofMillis(effectiveTimeout))
                 .build();
+    }
+
+    /**
+     * Normaliza el timeout configurado usando el valor por defecto si no es positivo.
+     *
+     * @param timeoutMs timeout recibido desde configuración
+     * @return timeout efectivo en milisegundos
+     */
+    private static int resolveTimeout(int timeoutMs) {
+        return timeoutMs > 0 ? timeoutMs : TIMEOUT_MILLIS;
+    }
+
+    /**
+     * Obtiene el timeout configurado de conexión y lectura.
+     *
+     * @return timeout en milisegundos
+     */
+    public int getTimeoutMillis() {
+        return timeoutMillis;
     }
 
     /**

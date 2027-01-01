@@ -19,6 +19,7 @@ import {
 import { formatDate } from '../../utils/dateUtils';
 import { restoreFocusOrFallback } from '../../utils/dialogFocus';
 import logger from '../../utils/logger';
+import { getApiUrl } from '../../config/runtimeConfig';
 import StatusTimeline from '../Timeline/StatusTimeline';
 import { IncidentCommentsSection } from '../Comments';
 import IncidentAssetCard from './IncidentAssetCard';
@@ -260,7 +261,7 @@ export default function IncidentDetailModal({
   const reporterName =
     incident.citizenName || incident.citizenEmail || 'Ciudadano de UrbanPulse';
 
-  const baseUrl = import.meta.env.VITE_API_URL || 'http://localhost:8080';
+  const baseUrl = getApiUrl();
 
   const displayedAttachments = citizenReport
     ? (Array.isArray(citizenReport.attachments) ? citizenReport.attachments : [])

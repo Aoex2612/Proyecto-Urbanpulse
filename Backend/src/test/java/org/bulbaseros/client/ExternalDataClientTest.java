@@ -145,4 +145,16 @@ class ExternalDataClientTest {
         assertThat(openBreaker.isOpen()).isTrue();
         mockServer.verify();
     }
+
+    @Test
+    @DisplayName("Debe conservar el timeout por defecto y aceptar uno configurable")
+    void constructor_whenTimeoutConfigured_usesProvidedValue() {
+        assertThat(client.getTimeoutMillis()).isEqualTo(ExternalDataClient.TIMEOUT_MILLIS);
+
+        ExternalDataClient customClient = new ExternalDataClient(restTemplate, circuitBreaker, 2500);
+        assertThat(customClient.getTimeoutMillis()).isEqualTo(2500);
+
+        ExternalDataClient defaultedClient = new ExternalDataClient(restTemplate, circuitBreaker, 0);
+        assertThat(defaultedClient.getTimeoutMillis()).isEqualTo(ExternalDataClient.TIMEOUT_MILLIS);
+    }
 }

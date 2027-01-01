@@ -28,6 +28,40 @@ services:
       - "${EXTERNAL_MONGO_PORT:-27017}:27017"
     volumes:
       - external_mongo_data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--eval", "db.adminCommand('ping').ok", "--quiet"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - urbanpulse_network
+
+  external-data-service:
+    build: ./external-data-service
+    container_name: urbanpulse_external_data_service
+    restart: unless-stopped
+    environment:
+      EXTERNAL_DATA_MONGO_URI: mongodb://external-mongo:27017/urbanpulse_external
+      EXTERNAL_INTERNAL_API_KEY: ${EXTERNAL_INTERNAL_API_KEY:-}
+      AEMET_API_KEY: ${AEMET_API_KEY:-}
+      AEMET_MUNICIPIO: ${AEMET_MUNICIPIO:-29067}
+      AEMET_BASE_URL: ${AEMET_BASE_URL:-https://opendata.aemet.es/opendata}
+      AEMET_CONNECT_TIMEOUT_MS: ${AEMET_CONNECT_TIMEOUT_MS:-3000}
+      AEMET_READ_TIMEOUT_MS: ${AEMET_READ_TIMEOUT_MS:-3000}
+      AEMET_REFRESH_MS: ${AEMET_REFRESH_MS:-3600000}
+      EMT_CATALOG_URL: ${EMT_CATALOG_URL:-https://datosabiertos.malaga.eu/recursos/transporte/EMT/EMTlineasYParadas/lineasyparadas.geojson}
+      EMT_ARRIVALS_URL: "${EMT_ARRIVALS_URL:-https://www.emtmalaga.es/emt-no-oficial-api/api/GetEstimacionesByStopCode?stopCode={stopCode}}"
+      EMT_CONNECT_TIMEOUT_MS: ${EMT_CONNECT_TIMEOUT_MS:-3000}
+      EMT_READ_TIMEOUT_MS: ${EMT_READ_TIMEOUT_MS:-3000}
+      EMT_REFRESH_MS: ${EMT_REFRESH_MS:-180000}
+      EMT_MAX_AGE_MS: ${EMT_MAX_AGE_MS:-300000}
+      EMT_MAX_CONCURRENCY: ${EMT_MAX_CONCURRENCY:-4}
+      CONTEXT_DEFAULT_RADIUS_METERS: ${CONTEXT_DEFAULT_RADIUS_METERS:-1000}
+    ports:
+      - "${EXTERNAL_DATA_SERVICE_PORT:-8081}:8081"
+    depends_on:
+      external-mongo:
+        condition: service_healthy
     networks:
       - urbanpulse_network
 
@@ -48,6 +82,67 @@ services:
       interval: 10s
       timeout: 5s
       retries: 5
+    networks:
+      - urbanpulse_network
+
+  backend:
+    build: ./Backend
+    container_name: urbanpulse_backend
+    restart: unless-stopped
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB:-urban_pulse_db}
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER:-admin}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD:-database}
+      JWT_SECRET: ${JWT_SECRET:-change-me-jwt-secret-min-32-chars}
+      JWT_EXPIRATION: ${JWT_EXPIRATION:-86400000}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173}
+      APP_UPLOAD_DIR: ${APP_UPLOAD_DIR:-uploads}
+      MAX_FILE_SIZE: ${MAX_FILE_SIZE:-5MB}
+      MAX_REQUEST_SIZE: ${MAX_REQUEST_SIZE:-5MB}
+      MALAGA_OPENDATA_BASE_URL: ${MALAGA_OPENDATA_BASE_URL:-https://datosabiertos.malaga.eu}
+      MALAGA_OPENDATA_ENDPOINT_PATH: ${MALAGA_OPENDATA_ENDPOINT_PATH:-/api/action/datastore_search}
+      MALAGA_OPENDATA_TIMEOUT_MS: ${MALAGA_OPENDATA_TIMEOUT_MS:-3000}
+      NOMINATIM_BASE_URL: ${NOMINATIM_BASE_URL:-https://nominatim.openstreetmap.org/reverse}
+      EXTERNAL_DATA_SERVICE_URL: http://external-data-service:8081
+      EXTERNAL_INTERNAL_API_KEY: ${EXTERNAL_INTERNAL_API_KEY:-}
+      EXTERNAL_DATA_TIMEOUT_MS: ${EXTERNAL_DATA_TIMEOUT_MS:-3000}
+      EXTERNAL_CONTEXT_TRAFFIC_URL: ${EXTERNAL_CONTEXT_TRAFFIC_URL:-https://datosabiertos.malaga.eu/recursos/transporte/trafico/tramos/lineasTrafico.geojson}
+      EXTERNAL_CONTEXT_TIMEOUT_MS: ${EXTERNAL_CONTEXT_TIMEOUT_MS:-3000}
+      AUDIT_OUTBOX_CONFIRM_TIMEOUT_MS: ${AUDIT_OUTBOX_CONFIRM_TIMEOUT_MS:-5000}
+      AUDIT_OUTBOX_PUBLISH_DELAY_MS: ${AUDIT_OUTBOX_PUBLISH_DELAY_MS:-5000}
+      CLOUDINARY_CLOUD_NAME: ${CLOUDINARY_CLOUD_NAME:-}
+      CLOUDINARY_API_KEY: ${CLOUDINARY_API_KEY:-}
+      CLOUDINARY_API_SECRET: ${CLOUDINARY_API_SECRET:-}
+      CLOUDINARY_FOLDER: ${CLOUDINARY_FOLDER:-urbanpulse/incidents}
+      CLOUDINARY_TIMEOUT_MS: ${CLOUDINARY_TIMEOUT_MS:-5000}
+      RABBITMQ_HOST: rabbitmq
+      RABBITMQ_PORT: 5672
+      RABBITMQ_USER: ${RABBITMQ_USER:-urbanpulse}
+      RABBITMQ_PASSWORD: ${RABBITMQ_PASSWORD:-urbanpulse_dev}
+    ports:
+      - "${BACKEND_PORT:-8080}:8080"
+    volumes:
+      - backend_uploads:/app/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
+    networks:
+      - urbanpulse_network
+
+  frontend:
+    build: ./frontend
+    container_name: urbanpulse_frontend
+    restart: unless-stopped
+    environment:
+      VITE_API_URL: ${VITE_API_URL:-http://localhost:8080}
+      VITE_AUDIT_API_URL: ${VITE_AUDIT_API_URL:-http://localhost:8082}
+    ports:
+      - "${FRONTEND_PORT:-5173}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
     networks:
       - urbanpulse_network
 
@@ -150,6 +245,7 @@ volumes:
   postgres_data:
   external_mongo_data:
   rabbitmq_data:
+  backend_uploads:
   mongo_audit_data:
   prometheus_data:
   grafana_data:

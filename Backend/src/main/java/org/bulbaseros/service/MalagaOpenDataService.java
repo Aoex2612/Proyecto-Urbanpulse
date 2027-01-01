@@ -116,13 +116,31 @@ public class MalagaOpenDataService {
     private final ObjectMapper objectMapper;
 
     /**
-     * Crea una factoria de clientes HTTP con timeouts de 3000 ms y configuracion SSL permisiva
+     * Timeout configurado de conexion y lectura en milisegundos.
+     */
+    private final int timeoutMillis;
+
+    /**
+     * Crea una factoria de clientes HTTP con timeout por defecto (3000 ms) y configuracion SSL permisiva
      * para evitar excepciones {@code SunCertPathBuilderException} producidas por certificados
      * de administraciones publicas con cadenas intermedias no presentes en el truststore JVM.
      *
      * @return {@link SimpleClientHttpRequestFactory} con soporte TLS permisivo y timeouts estrictos.
      */
     public static SimpleClientHttpRequestFactory createSecureClientHttpRequestFactory() {
+        return createSecureClientHttpRequestFactory(TIMEOUT_MILLIS);
+    }
+
+    /**
+     * Crea una factoria de clientes HTTP con timeout configurable y configuracion SSL permisiva
+     * para evitar excepciones {@code SunCertPathBuilderException} producidas por certificados
+     * de administraciones publicas con cadenas intermedias no presentes en el truststore JVM.
+     *
+     * @param timeoutMs Tiempo maximo de conexion y lectura en milisegundos.
+     * @return {@link SimpleClientHttpRequestFactory} con soporte TLS permisivo y timeouts estrictos.
+     */
+    public static SimpleClientHttpRequestFactory createSecureClientHttpRequestFactory(int timeoutMs) {
+        int effectiveTimeout = resolveTimeout(timeoutMs);
         try {
             SSLContext sslContext = SSLContext.getInstance("TLS");
             TrustManager[] trustAllCerts = new TrustManager[]{
@@ -146,30 +164,42 @@ public class MalagaOpenDataService {
                     super.prepareConnection(connection, httpMethod);
                 }
             };
-            factory.setConnectTimeout(TIMEOUT_MILLIS);
-            factory.setReadTimeout(TIMEOUT_MILLIS);
+            factory.setConnectTimeout(effectiveTimeout);
+            factory.setReadTimeout(effectiveTimeout);
             return factory;
         } catch (Exception e) {
             SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
-            factory.setConnectTimeout(TIMEOUT_MILLIS);
-            factory.setReadTimeout(TIMEOUT_MILLIS);
+            factory.setConnectTimeout(effectiveTimeout);
+            factory.setReadTimeout(effectiveTimeout);
             return factory;
         }
     }
 
     /**
-     * Construye un cliente {@link RestTemplate} con factoria segura y timeouts estrictos.
+     * Construye un cliente {@link RestTemplate} con factoria segura y timeouts configurables.
      *
-     * @param builder Generador de clientes RestTemplate inyectado por Spring Boot.
+     * @param builder   Generador de clientes RestTemplate inyectado por Spring Boot.
+     * @param timeoutMs Tiempo maximo de conexion y lectura en milisegundos.
      * @return Instancia configurada de RestTemplate.
      */
-    private static RestTemplate createCustomRestTemplate(RestTemplateBuilder builder) {
+    private static RestTemplate createCustomRestTemplate(RestTemplateBuilder builder, int timeoutMs) {
+        int effectiveTimeout = resolveTimeout(timeoutMs);
         return builder
-                .requestFactory(MalagaOpenDataService::createSecureClientHttpRequestFactory)
-                .connectTimeout(Duration.ofMillis(TIMEOUT_MILLIS))
-                .readTimeout(Duration.ofMillis(TIMEOUT_MILLIS))
+                .requestFactory(() -> createSecureClientHttpRequestFactory(effectiveTimeout))
+                .connectTimeout(Duration.ofMillis(effectiveTimeout))
+                .readTimeout(Duration.ofMillis(effectiveTimeout))
                 .defaultHeader(HttpHeaders.USER_AGENT, "UrbanPulse-App/1.0")
                 .build();
+    }
+
+    /**
+     * Normaliza el timeout configurado usando el valor por defecto si no es positivo.
+     *
+     * @param timeoutMs Timeout recibido desde configuracion.
+     * @return Timeout efectivo en milisegundos.
+     */
+    private static int resolveTimeout(int timeoutMs) {
+        return timeoutMs > 0 ? timeoutMs : TIMEOUT_MILLIS;
     }
 
     /**
@@ -179,13 +209,27 @@ public class MalagaOpenDataService {
      * @param baseUrl             URL base inyectada desde propiedades de configuracion.
      * @param endpointPath        Ruta del endpoint territorial inyectada desde configuracion.
      * @param nominatimUrl        URL base del servicio de respaldo Nominatim.
+     * @param timeoutMs           Timeout de conexion y lectura en milisegundos.
      */
     @Autowired
     public MalagaOpenDataService(RestTemplateBuilder restTemplateBuilder,
                                  @Value("${malaga.opendata.base-url:" + DEFAULT_BASE_URL + "}") String baseUrl,
                                  @Value("${malaga.opendata.endpoint-path:" + DEFAULT_ENDPOINT_PATH + "}") String endpointPath,
-                                 @Value("${nominatim.base-url:" + DEFAULT_NOMINATIM_URL + "}") String nominatimUrl) {
-        this(createCustomRestTemplate(restTemplateBuilder), baseUrl, endpointPath, nominatimUrl);
+                                 @Value("${nominatim.base-url:" + DEFAULT_NOMINATIM_URL + "}") String nominatimUrl,
+                                 @Value("${malaga.opendata.timeout-ms:" + TIMEOUT_MILLIS + "}") int timeoutMs) {
+        this(createCustomRestTemplate(restTemplateBuilder, timeoutMs), baseUrl, endpointPath, nominatimUrl, timeoutMs);
+    }
+
+    /**
+     * Constructor sobrecargado con {@link RestTemplateBuilder} para compatibilidad con firmas previas.
+     *
+     * @param restTemplateBuilder Creador de clientes RestTemplate.
+     * @param baseUrl             URL base inyectada.
+     * @param endpointPath        Ruta del endpoint.
+     * @param nominatimUrl        URL base del servicio de respaldo Nominatim.
+     */
+    public MalagaOpenDataService(RestTemplateBuilder restTemplateBuilder, String baseUrl, String endpointPath, String nominatimUrl) {
+        this(restTemplateBuilder, baseUrl, endpointPath, nominatimUrl, TIMEOUT_MILLIS);
     }
 
     /**
@@ -196,7 +240,7 @@ public class MalagaOpenDataService {
      * @param endpointPath        Ruta del endpoint.
      */
     public MalagaOpenDataService(RestTemplateBuilder restTemplateBuilder, String baseUrl, String endpointPath) {
-        this(restTemplateBuilder, baseUrl, endpointPath, DEFAULT_NOMINATIM_URL);
+        this(restTemplateBuilder, baseUrl, endpointPath, DEFAULT_NOMINATIM_URL, TIMEOUT_MILLIS);
     }
 
     /**
@@ -208,10 +252,25 @@ public class MalagaOpenDataService {
      * @param nominatimUrl URL base del servicio de fallback Nominatim.
      */
     public MalagaOpenDataService(RestTemplate restTemplate, String baseUrl, String endpointPath, String nominatimUrl) {
+        this(restTemplate, baseUrl, endpointPath, nominatimUrl, TIMEOUT_MILLIS);
+    }
+
+    /**
+     * Constructor parametrizado para pruebas unitarias con {@link RestTemplate}, integracion de respaldo
+     * y timeout configurable.
+     *
+     * @param restTemplate Instancia de cliente HTTP a utilizar.
+     * @param baseUrl      URL base del servicio remoto.
+     * @param endpointPath Ruta del endpoint de consulta territorial.
+     * @param nominatimUrl URL base del servicio de fallback Nominatim.
+     * @param timeoutMs    Timeout de conexion y lectura en milisegundos.
+     */
+    public MalagaOpenDataService(RestTemplate restTemplate, String baseUrl, String endpointPath, String nominatimUrl, int timeoutMs) {
         this.restTemplate = restTemplate;
         this.baseUrl = (baseUrl != null && !baseUrl.isBlank()) ? baseUrl : DEFAULT_BASE_URL;
         this.endpointPath = (endpointPath != null && !endpointPath.isBlank()) ? endpointPath : DEFAULT_ENDPOINT_PATH;
         this.nominatimUrl = (nominatimUrl != null && !nominatimUrl.isBlank()) ? nominatimUrl : null;
+        this.timeoutMillis = resolveTimeout(timeoutMs);
         this.objectMapper = new ObjectMapper();
     }
 
@@ -245,6 +304,7 @@ public class MalagaOpenDataService {
         this.baseUrl = DEFAULT_BASE_URL;
         this.endpointPath = DEFAULT_ENDPOINT_PATH;
         this.nominatimUrl = DEFAULT_NOMINATIM_URL;
+        this.timeoutMillis = TIMEOUT_MILLIS;
         this.objectMapper = new ObjectMapper();
     }
 
@@ -264,6 +324,15 @@ public class MalagaOpenDataService {
      */
     public String getNominatimUrl() {
         return this.nominatimUrl;
+    }
+
+    /**
+     * Obtiene el timeout configurado de conexion y lectura.
+     *
+     * @return Timeout en milisegundos.
+     */
+    public int getTimeoutMillis() {
+        return this.timeoutMillis;
     }
 
     /**
@@ -348,8 +417,8 @@ public class MalagaOpenDataService {
             }
 
         } catch (ResourceAccessException e) {
-            log.warn("Timeout o fallo de conectividad (limite 3000 ms) al consultar datos abiertos de Malaga para ({}, {}): {}",
-                    latitude, longitude, e.getMessage());
+            log.warn("Timeout o fallo de conectividad (limite {} ms) al consultar datos abiertos de Malaga para ({}, {}): {}",
+                    timeoutMillis, latitude, longitude, e.getMessage());
         } catch (HttpStatusCodeException e) {
             log.warn("Error HTTP {} recibido desde datos abiertos de Malaga para ({}, {}): {}",
                     e.getStatusCode(), latitude, longitude, e.getMessage());

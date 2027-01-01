@@ -1,10 +1,12 @@
 /**
  * Cliente API para el microservicio independiente de auditoría (audit-service).
- * Consume `VITE_AUDIT_API_URL` enviando el token JWT en cada petición.
+ * Consume la URL resuelta en runtime o `VITE_AUDIT_API_URL` enviando el token JWT
+ * en cada petición.
  */
 
-const AUDIT_API_BASE_URL =
-  import.meta.env.VITE_AUDIT_API_URL || 'http://localhost:8082';
+import { getAuditApiUrl } from '../config/runtimeConfig';
+
+const AUDIT_API_BASE_URL = getAuditApiUrl();
 
 /**
  * Construye las cabeceras HTTP incluyendo el token JWT almacenado en sesión.

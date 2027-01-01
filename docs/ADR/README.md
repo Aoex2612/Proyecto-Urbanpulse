@@ -2,7 +2,7 @@
 
 Índice único y cronológico de las decisiones de arquitectura del proyecto. Cada decisión tiene un identificador exclusivo, un único archivo fuente y enlaces relativos al resto de documentación.
 
-- **Serie normalizada:** [ADR-01](ADR-01-persistencia-enums-jpa.md) a [ADR-26](ADR-26-despliegue-aws-capa-gratuita.md), sin identificadores duplicados.
+- **Serie normalizada:** [ADR-01](ADR-01-persistencia-enums-jpa.md) a [ADR-27](ADR-27-12-factor-contenedores-y-configuracion-por-entorno.md), sin identificadores duplicados.
 - **Plantilla:** [ADR-NN](ADR-NN.md).
 - **Documento de arquitectura final:** [DD-013](../SWDD/DD-013-evolucion-arquitectonica-requisitos-finalizacion.md).
 - **Índice de Design Docs:** [SWDD](../SWDD/README.md).
@@ -35,3 +35,4 @@
 | [ADR-24](ADR-24-documentacion-openapi-swagger.md) | Documentación OpenAPI 3 y Swagger UI generadas desde el código | Propuesto |
 | [ADR-25](ADR-25-observabilidad-integral-y-resiliencia-aislada.md) | Observabilidad integral y Circuit Breakers aislados por dependencia | Propuesto |
 | [ADR-26](ADR-26-despliegue-aws-capa-gratuita.md) | Despliegue de la arquitectura completa en AWS capa gratuita | Propuesto |
+| [ADR-27](ADR-27-12-factor-contenedores-y-configuracion-por-entorno.md) | 12-Factor, configuración por entorno y contenedorización de los servicios desplegables | Aceptado |

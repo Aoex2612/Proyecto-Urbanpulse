@@ -27,6 +27,7 @@ Proyecto desarrollado para la asignatura Desarrollo Software en Plataformas en l
 3. [Estructura del repositorio](#estructura-del-repositorio)
 4. [Requisitos previos](#requisitos-previos)
 5. [Instalación y ejecución](#instalación-y-ejecución)
+   - [Arranque rápido con Docker Compose](#arranque-rápido-con-docker-compose)
    - [Paso 1: Base de datos (Docker)](#paso-1-base-de-datos-docker)
    - [Paso 2: Backend (Spring Boot)](#paso-2-backend-spring-boot)
    - [Paso 2.1: Microservicio de Datos Externos (AEMET y EMT)](#paso-21-microservicio-de-datos-externos-aemet-y-emt)
@@ -84,9 +85,15 @@ El proyecto sigue una arquitectura desacoplada basada en microservicios/monolito
 ```text
 .
 ├── Backend/                 # Servidor de API REST y lógica de negocio (Java 21 / Spring Boot)
+│   ├── Dockerfile           # Imagen multi-stage (Maven / Temurin 21 JRE Alpine, usuario no root)
 │   ├── pom.xml              # Fichero de configuración y dependencias Maven
 │   └── src/                 # Código fuente (config, controller, dto, entity, mappers, security, service) y tests
+├── external-data-service/   # Microservicio de datos externos AEMET y EMT (Java 21 / Spring Boot)
+│   ├── Dockerfile           # Imagen multi-stage equivalente
+│   └── src/                 # Código fuente y tests del microservicio
 ├── frontend/                # Aplicación cliente web SPA (React 19 / Vite)
+│   ├── Dockerfile           # Imagen multi-stage (Node / Nginx con configuración runtime)
+│   ├── nginx.conf           # Fallback SPA y cabeceras de /config.js
 │   ├── package.json         # Dependencias y scripts de Node.js
 │   ├── vite.config.js       # Configuración de Vite
 │   └── src/                 # Vistas (pages), componentes, estilos y servicios Axios
@@ -99,11 +106,11 @@ El proyecto sigue una arquitectura desacoplada basada en microservicios/monolito
 │   ├── roadmap.md           # Hoja de ruta y estado de las funcionalidades
 │   └── tech-stack.md        # Especificación técnica detallada y convenciones
 ├── docs/                    # Documentación técnica de diseño
-│   ├── ADR/                 # Architectural Decision Records (ADR-01 a ADR-26)
+│   ├── ADR/                 # Architectural Decision Records (ADR-01 a ADR-27)
 │   ├── SWDD/                # Software Design Documents (DD-001 a DD-012), enlazados a los ADR
 │   └── api.md               # Especificación de contratos de API REST
 ├── features/                # Especificaciones del flujo SDD = Spec-Driven Development (spec.md, plan.md, tasks.md)
-├── docker-compose.yml       # Orquestación del contenedor PostgreSQL
+├── docker-compose.yml       # Orquestación de contenedores (infraestructura, Backend, external-data-service y frontend)
 └── README.md                # Este documento
 ```
 
@@ -122,12 +129,39 @@ Para ejecutar y desarrollar en este proyecto se requiere:
 
 ## Instalación y ejecución
 
+### Arranque rápido con Docker Compose
+
+Con Docker Desktop (Docker Compose v2+) es posible levantar el stack completo (PostgreSQL, `external-mongo`, RabbitMQ, Backend, `external-data-service` y frontend servido con Nginx) sin instalar Java ni Node:
+
+1. Crear el fichero `.env` desde la plantilla:
+   ```bash
+   cp .env.example .env
+   ```
+   Ajusta las variables necesarias; el catálogo completo está documentado en [`docs/development.md`](docs/development.md#9-variables-de-entorno-y-seguridad).
+2. Construir y levantar los servicios:
+   ```bash
+   docker compose up -d --build
+   ```
+3. Comprobar que todos los contenedores están saludables y que los servicios responden:
+   ```bash
+   docker compose ps
+   curl -f http://localhost:8080/actuator/health
+   curl -f http://localhost:8081/actuator/health
+   ```
+   El frontend queda disponible en `http://localhost:5173`; su configuración runtime (`/config.js`) se genera al arrancar a partir de `VITE_API_URL` y `VITE_AUDIT_API_URL`.
+4. Para detener el stack:
+   ```bash
+   docker compose down
+   ```
+
+Los pasos siguientes describen el flujo de desarrollo local con los runtimes instalados, que sigue funcionando igual: levanta solo la infraestructura necesaria (`docker compose up -d postgres rabbitmq` y `external-mongo` para el microservicio) y ejecuta cada componente en local.
+
 ### Paso 1: Base de datos (Docker)
 
-Desde la **raíz del proyecto**, levanta el contenedor de PostgreSQL (que ejecutará automáticamente el script de inicialización con las tablas y datos semilla):
+Desde la **raíz del proyecto**, levanta PostgreSQL (que ejecutará automáticamente el script de inicialización con las tablas y datos semilla) y RabbitMQ:
 
 ```bash
-docker compose up -d
+docker compose up -d postgres rabbitmq
 ```
 
 Para verificar que la base de datos está lista y saludable:
@@ -188,7 +222,7 @@ docker exec -it db_postgres psql -U admin -d urban_pulse_db -c "SELECT email, ro
    ```bash
    npm run dev
    ```
-   La aplicación web estará disponible en `http://localhost:5173`.
+   La aplicación web estará disponible en `http://localhost:5173`. Las URLs de API se resuelven en runtime mediante `VITE_API_URL` y `VITE_AUDIT_API_URL` (o los valores locales `http://localhost:8080` y `http://localhost:8082` si no se definen).
 
 4. Ejecutar la suite de pruebas del frontend:
    ```bash
@@ -224,7 +258,7 @@ La base de datos incluye usuarios semilla precargados con contraseñas seguras h
 
 - **Misión y Gobernanza:** Consulta los principios rectores en [`constitution/mission.md`](constitution/mission.md).
 - **Especificación Técnica:** Revisa las directrices de arquitectura y límites en [`constitution/tech-stack.md`](constitution/tech-stack.md).
-- **Decisiones de Arquitectura:** Registradas en [`docs/ADR/`](docs/ADR/) (ver [`ADR-01: Persistencia de Enums con JPA`](docs/ADR/ADR-01-persistencia-enums-jpa.md)). La serie está numerada de forma única y cronológica de [`ADR-01`](docs/ADR/ADR-01-persistencia-enums-jpa.md) a [`ADR-26`](docs/ADR/ADR-26-despliegue-aws-capa-gratuita.md), con índice completo en [`docs/ADR/README.md`](docs/ADR/README.md).
+- **Decisiones de Arquitectura:** Registradas en [`docs/ADR/`](docs/ADR/) (ver [`ADR-01: Persistencia de Enums con JPA`](docs/ADR/ADR-01-persistencia-enums-jpa.md)). La serie está numerada de forma única y cronológica de [`ADR-01`](docs/ADR/ADR-01-persistencia-enums-jpa.md) a [`ADR-27`](docs/ADR/ADR-27-12-factor-contenedores-y-configuracion-por-entorno.md), con índice completo en [`docs/ADR/README.md`](docs/ADR/README.md).
 - **Software Design Documents (DD):** Propuestas y revisiones de diseño en [`docs/SWDD`](docs/SWDD/), una por ADR y por funcionalidad, construidas con la plantilla [`.github/SOFTWARE_DESIGN_DOCUMENT_TEMPLATE.md`](.github/SOFTWARE_DESIGN_DOCUMENT_TEMPLATE.md). Cada DD enlaza sus ADR y cada ADR enlaza al DD correspondiente.
 - **Gestión de Funcionalidades (SDD = Spec-Driven Development):** Cada funcionalidad cuenta con su especificación (`spec.md`), plan (`plan.md`) y tareas (`tasks.md`) dentro de [`features/`](features/). No debe confundirse con los Software Design Documents anteriores.
 

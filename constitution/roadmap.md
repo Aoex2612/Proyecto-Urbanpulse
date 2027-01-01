@@ -25,6 +25,7 @@ _Orden y estado de las features. Es la vista de "qué hay hecho, qué toca ahora
 
 ## Siguiente 🔜
 
+- **021 · Externalización 12-Factor y contenedorización de Backend, external-data-service y frontend** (Issue #125) — Configuración por variables de entorno con defaults de desarrollo, validador de secretos en perfil `prod`, Dockerfiles multi-stage, configuración runtime del frontend, Docker Compose con healthchecks y documentación de variables (`features/021-12-factor-y-dockerfiles/`).
 - **Gestión e inventario de activos urbanos** — Consulta, alta y vinculación de elementos de mobiliario e infraestructura urbana con incidencias.
 
 ## Backlog / ideas 💡
