@@ -246,6 +246,63 @@ class CircuitBreakerTest {
         assertFalse(trafficCb.isOpen());
     }
 
+    @Test
+    @DisplayName("HALF_OPEN debe permitir solo un probe concurrente y no ser consumido por isOpen() ni getState()")
+    void shouldAllowOnlySingleConcurrentProbeInHalfOpen() throws Exception {
+        CircuitBreaker cb = new CircuitBreaker("external-data-service", 2, 0.50, 100L, new SimpleMeterRegistry());
+        cb.recordFailure();
+        cb.recordFailure();
+        assertTrue(cb.isOpen());
+
+        Thread.sleep(150L);
+        // getState() e isOpen() no deben consumir el probe
+        assertEquals(CircuitState.HALF_OPEN, cb.getState());
+        assertFalse(cb.isOpen());
+
+        java.util.concurrent.CountDownLatch startLatch = new java.util.concurrent.CountDownLatch(1);
+        java.util.concurrent.atomic.AtomicInteger allowedCount = new java.util.concurrent.atomic.AtomicInteger(0);
+        java.util.concurrent.atomic.AtomicInteger rejectedCount = new java.util.concurrent.atomic.AtomicInteger(0);
+
+        Thread t1 = new Thread(() -> {
+            try {
+                startLatch.await();
+                if (cb.allowExecution()) {
+                    allowedCount.incrementAndGet();
+                } else {
+                    rejectedCount.incrementAndGet();
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+        Thread t2 = new Thread(() -> {
+            try {
+                startLatch.await();
+                if (cb.allowExecution()) {
+                    allowedCount.incrementAndGet();
+                } else {
+                    rejectedCount.incrementAndGet();
+                }
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+
+        t1.start();
+        t2.start();
+        startLatch.countDown();
+        t1.join();
+        t2.join();
+
+        assertEquals(1, allowedCount.get());
+        assertEquals(1, rejectedCount.get());
+
+        // Tras registrar éxito, el circuito vuelve a CLOSED y permite nuevas llamadas
+        cb.recordSuccess();
+        assertEquals(CircuitState.CLOSED, cb.getState());
+        assertTrue(cb.allowExecution());
+    }
+
     private double stateGaugeValue(SimpleMeterRegistry registry, String dependency) {
         Gauge gauge = registry.find("urbanpulse_circuit_breaker_state")
                 .tag("dependency", dependency)

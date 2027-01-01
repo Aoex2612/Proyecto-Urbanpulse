@@ -87,6 +87,8 @@ public class CircuitBreaker {
 
     private CircuitState state = CircuitState.CLOSED;
     private long lastStateChangedTimestamp = System.currentTimeMillis();
+    private boolean probeInFlight = false;
+    private long probeStartedTimestamp = 0L;
 
     /**
      * Constructor predeterminado con los valores de configuración de la especificación
@@ -190,6 +192,19 @@ public class CircuitBreaker {
                     log.info("CircuitBreaker: Cooldown de {} ms expirado. Transicionando de OPEN a HALF_OPEN.", cooldownMillis);
                     state = CircuitState.HALF_OPEN;
                     lastStateChangedTimestamp = now;
+                    probeInFlight = true;
+                    probeStartedTimestamp = now;
+                    return true;
+                }
+                if (rejectedCounter != null) {
+                    rejectedCounter.increment();
+                }
+                return false;
+            }
+            if (state == CircuitState.HALF_OPEN) {
+                if (!probeInFlight || (now - probeStartedTimestamp >= cooldownMillis)) {
+                    probeInFlight = true;
+                    probeStartedTimestamp = now;
                     return true;
                 }
                 if (rejectedCounter != null) {
@@ -204,13 +219,20 @@ public class CircuitBreaker {
     }
 
     /**
-     * Indica si el circuito se encuentra actualmente en estado abierto (OPEN).
+     * Indica si el circuito se encuentra actualmente en estado abierto (OPEN) sin mutar el estado
+     * ni consumir el intento de prueba (probe) de {@link CircuitState#HALF_OPEN}.
      *
      * @return {@code true} si el estado actual es {@link CircuitState#OPEN} y aún no ha expirado el cooldown;
      *         {@code false} en caso contrario.
      */
     public boolean isOpen() {
-        return !allowExecution();
+        lock.lock();
+        try {
+            return state == CircuitState.OPEN
+                    && (System.currentTimeMillis() - lastStateChangedTimestamp < cooldownMillis);
+        } finally {
+            lock.unlock();
+        }
     }
 
     /**
@@ -230,6 +252,7 @@ public class CircuitBreaker {
             if (state == CircuitState.HALF_OPEN) {
                 log.info("CircuitBreaker: Llamada de prueba exitosa en HALF_OPEN. Restableciendo circuito a CLOSED.");
                 state = CircuitState.CLOSED;
+                probeInFlight = false;
                 callHistory.clear();
                 lastStateChangedTimestamp = System.currentTimeMillis();
             } else if (state == CircuitState.CLOSED) {
@@ -258,6 +281,7 @@ public class CircuitBreaker {
             if (state == CircuitState.HALF_OPEN) {
                 log.warn("CircuitBreaker: Fallo en llamada de prueba en HALF_OPEN. Reabriendo circuito a OPEN.");
                 state = CircuitState.OPEN;
+                probeInFlight = false;
                 lastStateChangedTimestamp = System.currentTimeMillis();
             } else if (state == CircuitState.CLOSED) {
                 addExecutionResult(false);
@@ -294,6 +318,8 @@ public class CircuitBreaker {
         lock.lock();
         try {
             state = CircuitState.CLOSED;
+            probeInFlight = false;
+            probeStartedTimestamp = 0L;
             callHistory.clear();
             lastStateChangedTimestamp = System.currentTimeMillis();
             log.info("CircuitBreaker: Reseteado manualmente a estado CLOSED.");
